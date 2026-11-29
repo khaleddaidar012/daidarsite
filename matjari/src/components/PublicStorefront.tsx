@@ -20,6 +20,7 @@ import {
   Download,
   Home,
   LayoutGrid,
+  LayoutDashboard,
   ZoomIn,
   CheckCircle2,
 } from 'lucide-react';
@@ -41,6 +42,7 @@ interface PublicStorefrontProps {
   onBackToDashboard: () => void;
   onUpgradeClick?: () => void;
   previewMode?: boolean;
+  isStoreOwner?: boolean;
   themeOverride?: StoreThemeId;
   embeddedPreview?: boolean;
   pwaInstall?: {
@@ -68,6 +70,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   onBackToDashboard,
   onUpgradeClick,
   previewMode = false,
+  isStoreOwner = false,
   themeOverride,
   embeddedPreview = false,
   pwaInstall,
@@ -396,21 +399,30 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           />
         )}
 
-        {previewMode && !embeddedPreview && (
-          <div className="bg-[#0e1f38] text-sky-200 text-xs py-2 px-3 sm:px-6 border-b border-sky-950">
+        {(isStoreOwner || previewMode) && !embeddedPreview && (
+          <div className="bg-[#071B33] text-sky-100 text-xs py-2 px-3 sm:px-6 border-b border-sky-900/80">
             <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-bold text-[11px] sm:text-xs truncate max-w-[210px] sm:max-w-none">
-                <Sparkles className="w-3.5 h-3.5 text-[#00b4d8] shrink-0" />
-                <span className="truncate">{isArabic ? 'معاينة المتجر' : 'Store preview'}</span>
+              <span className="flex items-center gap-2 font-bold text-[11px] sm:text-xs truncate">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
+                <span className="truncate">
+                  {isStoreOwner
+                    ? isArabic
+                      ? 'أنت تتصفح متجرك الآن كصاحب المتجر (لا يظهر هذا الشريط لعملائك)'
+                      : 'Viewing as store owner (hidden from your customers)'
+                    : isArabic
+                      ? 'معاينة المتجر'
+                      : 'Store preview'}
+                </span>
               </span>
               <button
                 type="button"
                 onClick={onBackToDashboard}
-                className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white hover:text-[#00b4d8] font-black flex items-center gap-1 text-[11px] transition-all shrink-0 whitespace-nowrap cursor-pointer"
-                title={isArabic ? 'العودة للوحة التحكم' : 'Return to dashboard'}
+                className="px-3.5 py-1.5 rounded-full bg-[#0084d6] hover:bg-[#0070b8] text-white font-black flex items-center gap-1.5 text-[11px] sm:text-xs shadow-sm transition-all shrink-0 whitespace-nowrap cursor-pointer"
+                title={isArabic ? 'العودة لإدارة المتجر' : 'Return to Store Management'}
               >
-                <span>{isArabic ? 'العودة للوحة التحكم' : 'Back to dashboard'}</span>
-                <ArrowRight className={`w-3.5 h-3.5 ${isArabic ? '' : 'rotate-180'}`} />
+                <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                <span>{isStoreOwner ? (isArabic ? 'العودة لإدارة المتجر' : 'Manage Store') : isArabic ? 'العودة للوحة التحكم' : 'Back to dashboard'}</span>
+                <ArrowRight className={`w-3.5 h-3.5 shrink-0 ${isArabic ? '' : 'rotate-180'}`} />
               </button>
             </div>
           </div>

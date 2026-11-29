@@ -13,8 +13,9 @@ import { Footer } from './components/Footer';
 import FloatingWhatsAppButton from '../../shared/FloatingWhatsAppButton';
 import { buildDaidarSupportWhatsAppUrl } from '../../shared/whatsapp';
 import { useLanguage } from './context/LanguageContext';
-import { storefrontUrl,openStorePreview } from './services/storefront-url';
+import { storefrontUrl, openStorePreview } from './services/storefront-url';
 import { syncPwaMetadata, usePwaInstall } from './hooks/usePwaInstall';
+import { PwaInstallSheet } from './components/PwaInstallSheet';
 import {
   PwaInstallSheet,
   PwaInstallSuccessToast,
@@ -27,6 +28,8 @@ const integratedWithHub = import.meta.env.VITE_MATJARI_HUB_INTEGRATED === '1';
 
 export const App: React.FC = () => {
   const { isArabic } = useLanguage();
+  const pwa = usePwaInstall();
+
 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [currentStore, setCurrentStore] = useState<Store | null>(null);
@@ -56,17 +59,17 @@ export const App: React.FC = () => {
     autoPromptEnabled: !isLoading && Boolean(pwaContextKey),
   });
 
-  useEffect(()=>{
-    if(view!=='storefront')return;
-    const title=document.title;document.title=storefrontStore?.name||'متجر إلكتروني';
-    const icons=Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]'));
-    const saved=icons.map(icon=>({icon,href:icon.href}));
-    const generic='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0284c7"/><path d="M14 27h36l-5-13H19zM18 30v21h28V30M28 51V37h9v14" fill="white"/></svg>');
-    const href=storefrontStore?.logo_data||generic;
-    saved.forEach(({icon})=>{icon.href=href});
-    const created=icons.length?null:document.createElement('link');if(created){created.rel='icon';created.href=href;document.head.appendChild(created)}
-    return()=>{document.title=title;saved.forEach(({icon,href})=>{icon.href=href});created?.remove()};
-  },[view,storefrontStore?.name,storefrontStore?.logo_data]);
+  useEffect(() => {
+    if (view !== 'storefront') return;
+    const title = document.title; document.title = storefrontStore?.name || 'متجر إلكتروني';
+    const icons = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]'));
+    const saved = icons.map(icon => ({ icon, href: icon.href }));
+    const generic = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0284c7"/><path d="M14 27h36l-5-13H19zM18 30v21h28V30M28 51V37h9v14" fill="white"/></svg>');
+    const href = storefrontStore?.logo_data || generic;
+    saved.forEach(({ icon }) => { icon.href = href });
+    const created = icons.length ? null : document.createElement('link'); if (created) { created.rel = 'icon'; created.href = href; document.head.appendChild(created) }
+    return () => { document.title = title; saved.forEach(({ icon, href }) => { icon.href = href }); created?.remove() };
+  }, [view, storefrontStore?.name, storefrontStore?.logo_data]);
 
   // Helper to safely navigate and keep URL synchronized with browser history
   const navigateTo = (newView: AppView, params?: { storeId?: string; tab?: 'overview' | 'subscription' }) => {
@@ -125,20 +128,38 @@ export const App: React.FC = () => {
       try {
         setIsLoading(true);
         // Custom domains resolve the store on the server, never from an editable URL.
-        const shortSlug=window.location.pathname.match(/^\/s\/([a-z0-9-]+)\/?$/)?.[1];
-        if(shortSlug){
-          const response=await fetch('/api/store/short-link?slug='+encodeURIComponent(shortSlug),{cache:'no-store'});
-          if(!response.ok)throw new Error('المتجر غير موجود');
-          const mapping=await response.json();
-          const [store,products]=await Promise.all([api.getStore(mapping.store_id),api.getProducts(mapping.store_id)]);
-          setStorefrontStore(store);setStorefrontProducts(products);setStorefrontPreview(false);setView('storefront');setIsLoading(false);return;
+        const shortSlug = window.location.pathname.match(/^\/s\/([a-z0-9-]+)\/?$/)?.[1];
+        if (shortSlug) {
+          const response = await fetch('/api/store/short-link?slug=' + encodeURIComponent(shortSlug), { cache: 'no-store' });
+          if (!response.ok) throw new Error('المتجر غير موجود');
+          const mapping = await response.json();
+          const [store, products, session] = await Promise.all([
+            api.getStore(mapping.store_id),
+            api.getProducts(mapping.store_id),
+            api.session().catch(() => null),
+          ]);
+          if (session) {
+            setCurrentUser(session.user);
+            setCurrentStore(session.store);
+            setCurrentSubscription(session.subscription);
+          }
+          setStorefrontStore(store); setStorefrontProducts(products); setStorefrontPreview(false); setView('storefront'); setIsLoading(false); return;
         }
-        const domainResponse = await fetch('/api/store/domain-store', {cache:'no-store'});
-        if(domainResponse.ok){
-          const mapping=await domainResponse.json();
-          if(mapping.store_id){
-            const [store,products]=await Promise.all([api.getStore(mapping.store_id),api.getProducts(mapping.store_id)]);
-            setStorefrontStore(store);setStorefrontProducts(products);setStorefrontPreview(false);setView('storefront');setIsLoading(false);return;
+        const domainResponse = await fetch('/api/store/domain-store', { cache: 'no-store' });
+        if (domainResponse.ok) {
+          const mapping = await domainResponse.json();
+          if (mapping.store_id) {
+            const [store, products, session] = await Promise.all([
+              api.getStore(mapping.store_id),
+              api.getProducts(mapping.store_id),
+              api.session().catch(() => null),
+            ]);
+            if (session) {
+              setCurrentUser(session.user);
+              setCurrentStore(session.store);
+              setCurrentSubscription(session.subscription);
+            }
+            setStorefrontStore(store); setStorefrontProducts(products); setStorefrontPreview(false); setView('storefront'); setIsLoading(false); return;
           }
         }
         const params = new URLSearchParams(window.location.search);
@@ -158,7 +179,7 @@ export const App: React.FC = () => {
         // Restore identity only from the server's HttpOnly session cookie.
         localStorage.removeItem('my_store_user');
         const session = await api.session();
-        if(session&&params.get('ecosystem_resume')){window.location.assign('/api/store/ecosystem/continue');return}
+        if (session && params.get('ecosystem_resume')) { window.location.assign('/api/store/ecosystem/continue'); return }
         if (session) {
           setCurrentUser(session.user);
           setCurrentStore(session.store);
@@ -175,7 +196,7 @@ export const App: React.FC = () => {
 
         // 1. Direct Public Storefront View (?view=storefront&store_id=...)
         if (urlView === 'storefront' && urlStoreId) {
-          setStorefrontPreview(params.get('preview') === '1');
+          setStorefrontPreview(params.get('preview') === '1' && Boolean(session));
           const store = await api.getStore(urlStoreId);
           if (store) {
             setStorefrontStore(store);
@@ -264,7 +285,7 @@ export const App: React.FC = () => {
     setCurrentStore(store);
     setCurrentSubscription(subscription);
     const params = new URLSearchParams(window.location.search);
-    if(params.has('ecosystem_resume')){window.location.assign('/api/store/ecosystem/continue');return}
+    if (params.has('ecosystem_resume')) { window.location.assign('/api/store/ecosystem/continue'); return }
     const desiredTab = params.get('tab') === 'subscription' ? 'subscription' : storeOwnerTab;
     setStoreOwnerTab(desiredTab);
     navigateTo(user.role === 'super_admin' ? 'super_admin' : 'store_owner', user.role === 'super_admin' ? undefined : { tab: desiredTab });
@@ -430,6 +451,14 @@ export const App: React.FC = () => {
 
   // 1. PUBLIC STOREFRONT (Customer view for individual store)
   if (view === 'storefront' && storefrontStore) {
+    // Strictly server-verified ownership check: NEVER shown to customers or other merchants
+    const isVerifiedStoreOwner = Boolean(
+      currentUser &&
+      currentUser.role === 'merchant' &&
+      (currentStore?.id === storefrontStore.id || currentUser.store_id === storefrontStore.id)
+    );
+    const isAdminPreview = Boolean(storefrontPreview && currentUser?.role === 'super_admin');
+
     return (
       <>
         <NetworkStatusBanner
@@ -440,7 +469,8 @@ export const App: React.FC = () => {
         />
         <PublicStorefront
           store={storefrontStore}
-          previewMode={storefrontPreview}
+          previewMode={isAdminPreview}
+          isStoreOwner={isVerifiedStoreOwner}
           products={storefrontProducts}
           cart={cart}
           onAddToCart={handleAddToCart}
@@ -453,11 +483,20 @@ export const App: React.FC = () => {
             onInstall: () => void pwa.triggerInstall(),
           }}
           onBackToDashboard={() => {
-            // Clean up the URL when returning from storefront
+            const lang = isArabic ? 'ar' : 'en';
+            const dashboardPath = `/${lang}/hub/stores/?view=store_owner`;
             if (currentUser?.role === 'super_admin') {
               navigateTo('super_admin');
-            } else if (currentUser?.role === 'merchant') {
-              navigateTo('store_owner');
+            } else if (isVerifiedStoreOwner) {
+              if (window.location.pathname.startsWith('/s/')) {
+                setView('store_owner');
+                window.history.pushState({}, '', dashboardPath);
+              } else if (window.location.pathname.includes('/hub/stores')) {
+                navigateTo('store_owner');
+              } else {
+                // Custom domain -> redirect cleanly back to the main Hub dashboard origin
+                window.location.assign(`https://daidarsoluations.com${dashboardPath}`);
+              }
             } else {
               navigateTo('landing');
             }
