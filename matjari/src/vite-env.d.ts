@@ -107,4 +107,8 @@ declare module 'lucide-react' {
   export const Bell: LucideIcon;
   export const Headphones: LucideIcon;
   export const Boxes: LucideIcon;
+  export const QrCode: LucideIcon;
+  export const Printer: LucideIcon;
+  export const RotateCcw: LucideIcon;
+  export const Loader2: LucideIcon;
 }

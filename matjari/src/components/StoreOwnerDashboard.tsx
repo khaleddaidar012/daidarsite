@@ -18,6 +18,7 @@ import { UpgradeBanner } from './UpgradeBanner';
 import { StoreThemePicker } from './StoreThemePicker';
 import { StoreLogoUploader } from './StoreLogoUploader';
 import { PwaInstallButton } from './PwaInstallSheet';
+import { StoreQrPrintModal } from './StoreQrPrintModal';
 import { DEFAULT_STORE_THEME, resolveStoreThemeId } from '../../../shared/store-themes';
 import { useLanguage } from '../context/LanguageContext';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
@@ -51,6 +52,7 @@ import {
   Download,
   TrendingUp,
   CheckCircle2,
+  QrCode,
   User as UserIcon,
 } from 'lucide-react';
 
@@ -123,6 +125,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   const [orderFilter, setOrderFilter] = useState<OrderStatus | ''>('');
   const [selectedOrder, setSelectedOrder] = useState<StoreOrder | null>(null);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [autoOpenAddProduct, setAutoOpenAddProduct] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [newStoreTheme, setNewStoreTheme] = useState<StoreThemeId>(DEFAULT_STORE_THEME);
@@ -255,7 +258,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
           setOrders(next);
           syncOrderNotifications(next, store.id, tabRef.current === 'orders');
         })
-        .catch(() => {});
+        .catch(() => { });
     };
     const timer = window.setInterval(poll, 30000);
     return () => window.clearInterval(timer);
@@ -657,13 +660,13 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
             subtitle={
               effectiveStatus === 'expired'
                 ? text(
-                    'انتهى اشتراكك المدفوع؛ جدّد اشتراكك لاستعادة جميع المزايا.',
-                    'Your paid subscription expired. Renew to restore full access.'
-                  )
+                  'انتهى اشتراكك المدفوع؛ جدّد اشتراكك لاستعادة جميع المزايا.',
+                  'Your paid subscription expired. Renew to restore full access.'
+                )
                 : text(
-                    'متجرك يعمل حاليًا على الباقة المجانية. اشترك لترقية الحساب وتفعيل المزايا.',
-                    'Your store is on the Free Plan. Subscribe to upgrade your account.'
-                  )
+                  'متجرك يعمل حاليًا على الباقة المجانية. اشترك لترقية الحساب وتفعيل المزايا.',
+                  'Your store is on the Free Plan. Subscribe to upgrade your account.'
+                )
             }
             actionLabel={text('الاشتراك والترقية', 'Subscribe & upgrade')}
           />
@@ -781,13 +784,12 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   }}
                   disabled={soon}
                   aria-current={tab === id ? 'page' : undefined}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-extrabold transition-all ${
-                    tab === id
-                      ? 'bg-[#071B33] text-white shadow-sm'
-                      : soon
-                        ? 'cursor-not-allowed bg-slate-50 text-slate-400'
-                        : 'text-slate-600 hover:bg-slate-100 cursor-pointer'
-                  }`}
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-extrabold transition-all ${tab === id
+                    ? 'bg-[#071B33] text-white shadow-sm'
+                    : soon
+                      ? 'cursor-not-allowed bg-slate-50 text-slate-400'
+                      : 'text-slate-600 hover:bg-slate-100 cursor-pointer'
+                    }`}
                 >
                   <Icon size={17} />
                   <span>{label}</span>
@@ -812,13 +814,13 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                 <p>
                   {!store.is_active
                     ? text(
-                        'تقدر تعاين متجرك وتراجع بياناته. لاستكمال التفعيل، افتح «الاشتراك» وأرسل الإيصال للمراجعة.',
-                        'Preview your store while activation is pending. Open Subscription to activate.'
-                      )
+                      'تقدر تعاين متجرك وتراجع بياناته. لاستكمال التفعيل، افتح «الاشتراك» وأرسل الإيصال للمراجعة.',
+                      'Preview your store while activation is pending. Open Subscription to activate.'
+                    )
                     : text(
-                        'بياناتك وطلباتك محفوظة. افتح «الاشتراك» لإرسال طلب التجديد.',
-                        'Your data is safe. Open Subscription to renew.'
-                      )}
+                      'بياناتك وطلباتك محفوظة. افتح «الاشتراك» لإرسال طلب التجديد.',
+                      'Your data is safe. Open Subscription to renew.'
+                    )}
                 </p>
                 <a href={support} target="_blank" rel="noreferrer" className="inline-block mt-2 font-black underline">
                   {text('التواصل مع الدعم', 'Contact support')}
@@ -1011,6 +1013,19 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
                     <button
                       type="button"
+                      onClick={() => setIsQrModalOpen(true)}
+                      className="min-h-[56px] rounded-2xl border border-sky-200 bg-sky-50/70 hover:bg-sky-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0084d6] text-white shadow-sm">
+                        <QrCode className="w-5 h-5" />
+                      </span>
+                      <span className="text-xs sm:text-sm font-black text-sky-950 leading-snug">
+                        {text('طباعة رابط المتجر QR', 'Print Store QR')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => openTab('settings')}
                       className="min-h-[56px] rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
                     >
@@ -1061,23 +1076,52 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
                 {/* Store Link & Custom Domain Card */}
                 <section className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-4">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="flex flex-col gap-4">
                     <div className="min-w-0">
                       <h3 className="font-black text-slate-900">{text('رابط متجرك المباشر', 'Your direct store link')}</h3>
                       <p dir="ltr" className="mt-2 break-all rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs sm:text-sm font-mono font-bold text-sky-800">
                         {storeUrl}
                       </p>
                     </div>
-                    {!hasDomain && (
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() => openTab('domains')}
-                        className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-4 py-2.5 text-xs sm:text-sm font-black text-sky-800 cursor-pointer"
+                        onClick={() => void copy()}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-4 py-2 text-xs sm:text-sm font-black text-slate-800 transition-colors cursor-pointer"
                       >
-                        <Globe size={17} />
-                        <span>{text('ربط دومين خاص لمتجرك', 'Connect custom domain')}</span>
+                        {copied ? <Check size={16} className="text-emerald-600" /> : <Copy size={16} className="text-emerald-600" />}
+                        <span>{copied ? text('تم النسخ!', 'Copied!') : text('نسخ الرابط', 'Copy link')}</span>
                       </button>
-                    )}
+
+                      <button
+                        type="button"
+                        onClick={() => onPreviewStore(store.id)}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-4 py-2 text-xs sm:text-sm font-black text-slate-800 transition-colors cursor-pointer"
+                      >
+                        <ExternalLink size={16} className="text-sky-600" />
+                        <span>{text('معاينة المتجر', 'Preview store')}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsQrModalOpen(true)}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#0084d6] hover:bg-[#0070b8] px-4 py-2 text-xs sm:text-sm font-black text-white shadow-sm transition-colors cursor-pointer"
+                      >
+                        <QrCode size={17} />
+                        <span>{text('طباعة رابط المتجر QR', 'Print Store QR')}</span>
+                      </button>
+
+                      {!hasDomain && (
+                        <button
+                          type="button"
+                          onClick={() => openTab('domains')}
+                          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-4 py-2 text-xs sm:text-sm font-black text-sky-800 cursor-pointer"
+                        >
+                          <Globe size={16} />
+                          <span>{text('ربط دومين خاص لمتجرك', 'Connect custom domain')}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {!hasDomain && (
@@ -1175,11 +1219,10 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setOrderFilter('')}
-                      className={`shrink-0 min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${
-                        orderFilter === ''
-                          ? 'bg-[#071B33] text-white border-[#071B33]'
-                          : 'bg-white text-slate-600 border-slate-200'
-                      }`}
+                      className={`shrink-0 min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${orderFilter === ''
+                        ? 'bg-[#071B33] text-white border-[#071B33]'
+                        : 'bg-white text-slate-600 border-slate-200'
+                        }`}
                     >
                       {text('كل الحالات', 'All')}
                     </button>
@@ -1188,11 +1231,10 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                         key={st.value}
                         type="button"
                         onClick={() => setOrderFilter(st.value)}
-                        className={`shrink-0 min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${
-                          orderFilter === st.value
-                            ? 'bg-[#0084d6] text-white border-[#0084d6]'
-                            : 'bg-white text-slate-600 border-slate-200'
-                        }`}
+                        className={`shrink-0 min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${orderFilter === st.value
+                          ? 'bg-[#0084d6] text-white border-[#0084d6]'
+                          : 'bg-white text-slate-600 border-slate-200'
+                          }`}
                       >
                         {st.label}
                       </button>
@@ -1671,9 +1713,8 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   type="button"
                   onClick={() => openTab(id)}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-all active:scale-95 ${
-                    isCurrent ? 'text-[#0084d6]' : 'text-slate-500'
-                  }`}
+                  className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-all active:scale-95 ${isCurrent ? 'text-[#0084d6]' : 'text-slate-500'
+                    }`}
                 >
                   {isCurrent && (
                     <span className="absolute top-0 inset-x-3 h-[3px] rounded-b-full bg-[#0084d6]" />
@@ -1697,9 +1738,8 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
               type="button"
               onClick={() => setIsMoreOpen(true)}
               aria-expanded={isMoreOpen}
-              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-all active:scale-95 ${
-                isMoreOpen || isMoreTabActive ? 'text-[#0084d6]' : 'text-slate-500'
-              }`}
+              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-all active:scale-95 ${isMoreOpen || isMoreTabActive ? 'text-[#0084d6]' : 'text-slate-500'
+                }`}
             >
               {(isMoreOpen || isMoreTabActive) && (
                 <span className="absolute top-0 inset-x-3 h-[3px] rounded-b-full bg-[#0084d6]" />
@@ -1711,6 +1751,19 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
             </button>
           </div>
         </nav>
+      )}
+
+      {/* Store QR Code Print & A4 PDF Preview Modal */}
+      {store && (
+        <StoreQrPrintModal
+          open={isQrModalOpen}
+          onClose={() => setIsQrModalOpen(false)}
+          store={store}
+          storeUrl={storeUrl}
+          hasCustomDomain={hasDomain}
+          isArabic={ar}
+          onToast={showToast}
+        />
       )}
 
       {/* Floating Support WhatsApp Button — lifted cleanly above Mobile Bottom Navigation */}
