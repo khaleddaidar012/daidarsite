@@ -178,6 +178,18 @@ async function test() {
     sqlite.prepare('UPDATE stores SET is_active=0 WHERE id=?').run(b.store.id);
     assert.equal((await call('auth/activate-free', 'POST', {}, c2)).status, 403);
     const freeStoreSession = await data(await call('auth/session', 'GET', undefined, c2)); assert.equal(freeStoreSession.store.is_active, 0); assert.equal(freeStoreSession.store.needs_upgrade, true); assert.equal(freeStoreSession.store.is_paid_subscription, false); assert.equal(freeStoreSession.subscription.plan_name, 'الباقة المجانية'); assert.equal(freeStoreSession.subscription.status, 'awaiting_activation'); assert.equal(freeStoreSession.subscription.start_date, null); assert.equal(freeStoreSession.subscription.end_date, null);
+    // Regression: Admin renewing a legacy Free Plan (active, price=0, far-future end_date) must upgrade it to a paid Basic Plan and clear needs_upgrade
+    sqlite.prepare("UPDATE subscriptions SET plan_name='اشتراك مجاني',status='active',price=0,end_date='2030-01-23' WHERE store_id=?").run(b.store.id);
+    sqlite.prepare('UPDATE stores SET is_active=1 WHERE id=?').run(b.store.id);
+    assert.equal((await data(await call('store?id=' + b.store.id))).store.needs_upgrade, true);
+    const upgradedRenew = await data(await call(`admin/merchants/${b.store.id}/renew-subscription`, 'POST', { months: 12 }, ac));
+    assert.equal(upgradedRenew.subscription.is_paid, true);
+    assert.equal(upgradedRenew.subscription.plan_name, 'الباقة الأساسية');
+    assert.equal(Number(upgradedRenew.subscription.price), 4200);
+    assert.notEqual(upgradedRenew.subscription.end_date, '2031-01-23');
+    assert.equal((await data(await call('store?id=' + b.store.id))).store.needs_upgrade, false);
+    assert.equal((await data(await call('store?id=' + b.store.id))).store.is_paid_subscription, true);
+    assert.equal((await data(await call('auth/session', 'GET', undefined, c2))).store.needs_upgrade, false);
     const originalSub = sqlite.prepare('SELECT start_date,end_date FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(a.store.id);
     sqlite.prepare("UPDATE subscriptions SET start_date='2020-01-01',end_date='2020-12-31' WHERE store_id=?").run(a.store.id);
     const expiredSession = await data(await call('auth/session', 'GET', undefined, c1)); assert.equal(expiredSession.store.effective_status, 'expired'); assert.equal(expiredSession.store.needs_upgrade, true); assert.equal(expiredSession.store.is_paid_subscription, false);

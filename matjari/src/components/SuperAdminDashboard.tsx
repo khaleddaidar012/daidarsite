@@ -1298,7 +1298,19 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 {selectedMerchantForRenew.store.name}
               </div>
               <div>• {t('current_plan')} {selectedMerchantForRenew.subscription.plan_name || t('annual_plan')}</div>
-              <div>• {t('current_expiry')} {selectedMerchantForRenew.subscription.end_date}</div>
+              <div>
+                • {t('current_expiry')}{' '}
+                {selectedMerchantForRenew.subscription.is_paid !== false && selectedMerchantForRenew.subscription.end_date
+                  ? selectedMerchantForRenew.subscription.end_date
+                  : (isArabic ? 'غير مشترك في باقة مدفوعة بعد' : 'Not on a paid plan yet')}
+              </div>
+              {selectedMerchantForRenew.subscription.is_paid === false && renewMode === 'add' && (
+                <div className="pt-1 font-bold text-emerald-700 dark:text-emerald-300">
+                  {isArabic
+                    ? '✓ سيؤدي التأكيد إلى ترقية المتجر من الباقة المجانية إلى الباقة الأساسية المدفوعة وإزالة شريط الترقية فورًا.'
+                    : '✓ Confirming upgrades this store from the Free Plan to the paid Basic Plan immediately.'}
+                </div>
+              )}
             </div>
 
             {/* Operation Type Switcher: Add (+) or Deduct/Subtract (-) */}
@@ -1376,11 +1388,26 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 
               {/* Live Expected Expiry Date Preview */}
               {(() => {
-                const cur = selectedMerchantForRenew.subscription.end_date;
-                if (!cur) return null;
-                const parts = cur.split('-').map(Number);
-                if (parts.length !== 3) return null;
-                const d = new Date(parts[0], parts[1] - 1 + renewMonths, parts[2]);
+                const isFreeUpgrade = selectedMerchantForRenew.subscription.is_paid === false && renewMode === 'add';
+                const cur = isFreeUpgrade ? null : selectedMerchantForRenew.subscription.end_date;
+                const today = new Date();
+                let baseYear = today.getFullYear();
+                let baseMonth = today.getMonth();
+                let baseDay = today.getDate();
+                if (cur) {
+                  const parts = cur.split('-').map(Number);
+                  if (parts.length === 3) {
+                    const existingDate = new Date(parts[0], parts[1] - 1, parts[2]);
+                    if (renewMode === 'subtract' || existingDate > today) {
+                      baseYear = parts[0];
+                      baseMonth = parts[1] - 1;
+                      baseDay = parts[2];
+                    }
+                  }
+                } else if (renewMode === 'subtract') {
+                  return null;
+                }
+                const d = new Date(baseYear, baseMonth + renewMonths, baseDay);
                 const yyyy = d.getFullYear();
                 const mm = String(d.getMonth() + 1).padStart(2, '0');
                 const dd = String(d.getDate()).padStart(2, '0');

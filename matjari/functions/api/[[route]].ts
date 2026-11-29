@@ -1,7 +1,7 @@
 import { currentActor, publicUser, newSession, passwordHash, passwordMatches, digest, token, cookie, rateLimit, type Actor } from '../../lib/auth';
 import { type EcoEnv, type EcoDB } from '../../../shared/ecosystem';
 import { syncStoreResource } from '../../lib/ecosystem';
-import { displayStorePlan, effectiveStoreStatus, hasActivePaidSubscription, needsStoreUpgrade, serializeStoreSubscription, storeIsAvailable } from '../../lib/store-status';
+import { displayStorePlan, effectiveStoreStatus, hasActivePaidSubscription, isPaidStoreSubscription, needsStoreUpgrade, serializeStoreSubscription, storeIsAvailable } from '../../lib/store-status';
 import { domainRoutes, type DomainEnv } from '../../lib/domains';
 import {shortLinkRoutes} from '../../lib/short-links';
 import {storePlanName} from '../../lib/subscription-plans';
@@ -246,7 +246,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const subId=existingSub?.id||'sub-'+crypto.randomUUID();
       await db.batch([
         db.prepare("UPDATE employee_store_renewal_requests SET status='approved',review_token=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'").bind(reviewToken,actor!.id,renewal.id),
-        db.prepare("UPDATE subscriptions SET start_date=CASE WHEN status='awaiting_activation' THEN date('now') ELSE start_date END,plan_name=CASE WHEN status='awaiting_activation' THEN 'الباقة الأساسية' ELSE plan_name END,price=CASE WHEN status='awaiting_activation' THEN 350*? ELSE price END,end_date=date(CASE WHEN status='active' AND end_date>date('now') THEN end_date ELSE date('now') END,'+'||?||' month'),status='active',updated_at=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(months,months,subId,renewal.id,reviewToken),
+        db.prepare("UPDATE subscriptions SET start_date=CASE WHEN status='awaiting_activation' OR COALESCE(price,0)<=0 THEN date('now') ELSE start_date END,plan_name=CASE WHEN status='awaiting_activation' OR COALESCE(price,0)<=0 THEN 'الباقة الأساسية' ELSE plan_name END,price=CASE WHEN status='awaiting_activation' OR COALESCE(price,0)<=0 THEN 350*? ELSE price END,end_date=date(CASE WHEN status='active' AND COALESCE(price,0)>0 AND end_date>date('now') THEN end_date ELSE date('now') END,'+'||?||' month'),status='active',updated_at=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(months,months,subId,renewal.id,reviewToken),
         db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,created_at,updated_at) SELECT ?,?,'الباقة الأساسية','active',date('now'),date('now','+'||?||' month'),350*?,datetime('now'),datetime('now') WHERE NOT EXISTS(SELECT 1 FROM subscriptions WHERE store_id=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(subId,renewal.store_id,months,months,renewal.store_id,renewal.id,reviewToken),
         db.prepare("UPDATE stores SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,renewal.id,reviewToken),
         db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,renewal.id,reviewToken),
@@ -581,26 +581,40 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const validDelta = isNaN(monthsDelta) || monthsDelta === 0 ? 12 : monthsDelta;
         const modifier = validDelta >= 0 ? `+${validDelta} month` : `${validDelta} month`;
 
-        const existingSub = await db.prepare('SELECT * FROM subscriptions WHERE store_id = ? ORDER BY created_at DESC LIMIT 1').bind(storeId).first();
+        const existingSub = await db.prepare('SELECT * FROM subscriptions WHERE store_id = ? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as any;
 
         if (existingSub) {
-          const baseDateExpr = validDelta >= 0
-            ? "CASE WHEN end_date > date('now') THEN end_date ELSE date('now') END"
-            : "end_date";
+          const upgradingFromFree = validDelta > 0 && !isPaidStoreSubscription(existingSub);
+          if (upgradingFromFree) {
+            await db.prepare(`
+              UPDATE subscriptions 
+              SET plan_name = 'الباقة الأساسية',
+                  price = ?,
+                  start_date = date('now'),
+                  end_date = date('now', ?),
+                  status = 'active',
+                  updated_at = datetime('now')
+              WHERE id = ?
+            `).bind(350 * validDelta, modifier, existingSub.id).run();
+          } else {
+            const baseDateExpr = validDelta >= 0
+              ? "CASE WHEN end_date > date('now') THEN end_date ELSE date('now') END"
+              : "end_date";
 
-          await db.prepare(`
-            UPDATE subscriptions 
-            SET end_date = date(${baseDateExpr}, ?),
-                status = CASE WHEN date(${baseDateExpr}, ?) >= date('now') THEN 'active' ELSE 'expired' END,
-                updated_at = datetime('now')
-            WHERE id = ?
-          `).bind(modifier, modifier, (existingSub as any).id).run();
+            await db.prepare(`
+              UPDATE subscriptions 
+              SET end_date = date(${baseDateExpr}, ?),
+                  status = CASE WHEN date(${baseDateExpr}, ?) >= date('now') THEN 'active' ELSE 'expired' END,
+                  updated_at = datetime('now')
+              WHERE id = ?
+            `).bind(modifier, modifier, existingSub.id).run();
+          }
         } else {
           const subId = 'sub-' + Date.now();
           await db.prepare(`
             INSERT INTO subscriptions (id, store_id, plan_name, status, start_date, end_date, price)
-            VALUES (?, ?, 'الباقة المجددة', 'active', date('now'), date('now', ?), 1000)
-          `).bind(subId, storeId, modifier).run();
+            VALUES (?, ?, 'الباقة الأساسية', 'active', date('now'), date('now', ?), ?)
+          `).bind(subId, storeId, modifier, 350 * Math.max(1, validDelta)).run();
         }
 
         const updatedSub = await db.prepare('SELECT * FROM subscriptions WHERE store_id = ? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as any;
@@ -611,7 +625,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
           ]);
         }
         await syncStoreResource(env,storeId);
-        return new Response(JSON.stringify({ success: true, subscription: updatedSub }), { headers });
+        return new Response(JSON.stringify({ success: true, subscription: serializeStoreSubscription(updatedSub) }), { headers });
       }
     }
 
