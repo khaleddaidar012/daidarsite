@@ -99,39 +99,93 @@ export function ArticleReaderClient({ locale }: { locale: Locale }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f7fafd] dark:bg-[#0b1628] pt-28 pb-20">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-4xl">
-        {/* Back link */}
-        <div className="mb-7">
+    <div className="min-h-screen bg-[#f4f8fd] dark:bg-[#081324] pb-20">
+      {/* Matching Deep-Navy-to-Cyan Top Reader Header */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#04142c] via-[#072959] to-[#044a8a] text-white pt-28 pb-24">
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          <div className="absolute -top-24 start-1/3 h-64 w-96 rounded-full bg-[#38bdf8]/20 blur-[100px]" />
+        </div>
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-4xl relative z-10">
           <Link
             href={`/${locale}/articles`}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#dce6f2] dark:border-[#1e3456] bg-white dark:bg-[#132038] px-4 py-2 text-xs sm:text-sm font-bold text-[#0f2744] dark:text-[#e8f0fb] hover:border-[#0284c7] hover:text-[#0284c7] transition-colors"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-4 py-2 text-xs sm:text-sm font-bold text-white backdrop-blur-md transition-colors mb-6"
           >
             <BackArrow size={15} />
             {t.articles.backToArticles}
           </Link>
-        </div>
 
+          {status === 'ready' && article && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Link
+                    href={`/${locale}/articles`}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#38bdf8]/20 border border-[#7dd3fc]/40 px-3.5 py-1 text-xs font-extrabold text-[#e0f2fe]"
+                  >
+                    <Tag size={12} className="text-[#38bdf8]" />
+                    {locale === 'ar'
+                      ? article.category_name_ar
+                      : article.category_name_en || article.category_name_ar}
+                  </Link>
+                  <time
+                    dateTime={new Date(article.published_at).toISOString()}
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#cde4fb]"
+                  >
+                    <Calendar size={14} className="text-[#38bdf8]" />
+                    {formatArticleDate(article.published_at, locale)}
+                  </time>
+                  {article.content && (
+                    <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#cde4fb]">
+                      <Clock size={14} className="text-[#38bdf8]" />
+                      {(() => {
+                        const mins = estimateReadingMinutes(article.content)
+                        if (mins === 1) return t.articles.readingOneMinute
+                        return locale === 'ar'
+                          ? `${mins.toLocaleString('ar-EG')} ${t.articles.readingMinutes}`
+                          : `${mins} ${t.articles.readingMinutes}`
+                      })()}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void copyArticleUrl()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-md transition-colors cursor-pointer"
+                >
+                  {copied ? <Check size={14} className="text-[#4ade80]" /> : <Share2 size={14} />}
+                  <span>{copied ? t.articles.copied : t.articles.copyLink}</span>
+                </button>
+              </div>
+
+              <h1 className="text-2xl sm:text-4xl font-black text-white leading-[1.35] text-balance">
+                {article.title}
+              </h1>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content Card Overlapping Header */}
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-4xl -mt-14 relative z-20">
         {status === 'loading' ? (
-          <div className="rounded-3xl border border-[#dde6f0] dark:border-[#1e3456] bg-white dark:bg-[#132038] p-6 sm:p-10 space-y-6 animate-pulse">
-            <div className="h-6 w-32 rounded-lg bg-[#e6eef7] dark:bg-[#1a2d48]" />
-            <div className="h-10 w-4/5 rounded-xl bg-[#e6eef7] dark:bg-[#1a2d48]" />
-            <div className="aspect-[16/10] w-full rounded-2xl bg-[#e6eef7] dark:bg-[#1a2d48]" />
+          <div className="rounded-3xl border border-[#dce7f4] dark:border-[#1e3558] bg-white dark:bg-[#0f1f38] p-6 sm:p-10 space-y-6 animate-pulse shadow-lg">
+            <div className="aspect-[16/10] w-full rounded-2xl bg-[#e4eef8] dark:bg-[#1a3052]" />
             <div className="space-y-3 pt-2">
-              <div className="h-4 w-full rounded bg-[#eef3f8] dark:bg-[#1a2d48]" />
-              <div className="h-4 w-5/6 rounded bg-[#eef3f8] dark:bg-[#1a2d48]" />
-              <div className="h-4 w-4/6 rounded bg-[#eef3f8] dark:bg-[#1a2d48]" />
+              <div className="h-4 w-full rounded bg-[#eaf2fa] dark:bg-[#1a3052]" />
+              <div className="h-4 w-5/6 rounded bg-[#eaf2fa] dark:bg-[#1a3052]" />
+              <div className="h-4 w-4/6 rounded bg-[#eaf2fa] dark:bg-[#1a3052]" />
             </div>
           </div>
         ) : status === 'not_found' ? (
-          <div className="rounded-3xl border border-[#dde6f0] dark:border-[#1e3456] bg-white dark:bg-[#132038] p-10 sm:p-14 text-center">
-            <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-[#e6f4fe] dark:bg-[#102542] text-[#0284c7] dark:text-[#38bdf8]">
+          <div className="rounded-3xl border border-[#dce7f4] dark:border-[#1e3558] bg-white dark:bg-[#0f1f38] p-10 sm:p-14 text-center shadow-lg">
+            <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-[#e6f4fe] dark:bg-[#142c4e] text-[#0284c7] dark:text-[#38bdf8]">
               <FileQuestion size={28} />
             </span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0f2744] dark:text-[#e8f0fb] mb-3">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0b1f3a] dark:text-[#eef5fd] mb-3">
               {t.articles.notFoundTitle}
             </h1>
-            <p className="text-sm sm:text-base text-[#4a6080] dark:text-[#94b4d4] max-w-md mx-auto mb-7 leading-relaxed">
+            <p className="text-sm sm:text-base text-[#4e6682] dark:text-[#9cb6d3] max-w-md mx-auto mb-7 leading-relaxed">
               {t.articles.notFoundDesc}
             </p>
             <Link href={`/${locale}/articles`} className="btn-primary inline-flex items-center gap-2 text-sm">
@@ -140,12 +194,12 @@ export function ArticleReaderClient({ locale }: { locale: Locale }) {
             </Link>
           </div>
         ) : status === 'error' ? (
-          <div className="rounded-3xl border border-red-200 dark:border-red-900/50 bg-white dark:bg-[#132038] p-10 text-center">
+          <div className="rounded-3xl border border-red-200 dark:border-red-900/50 bg-white dark:bg-[#0f1f38] p-10 text-center shadow-lg">
             <AlertCircle size={36} className="mx-auto text-red-500 mb-3" />
-            <h1 className="text-xl font-extrabold text-[#0f2744] dark:text-[#e8f0fb] mb-2">
+            <h1 className="text-xl font-extrabold text-[#0b1f3a] dark:text-[#eef5fd] mb-2">
               {t.articles.errorTitle}
             </h1>
-            <p className="text-sm text-[#4a6080] dark:text-[#94b4d4] mb-6">{t.articles.errorDesc}</p>
+            <p className="text-sm text-[#4e6682] dark:text-[#9cb6d3] mb-6">{t.articles.errorDesc}</p>
             <button
               type="button"
               onClick={() => void loadArticle(slug)}
@@ -157,61 +211,10 @@ export function ArticleReaderClient({ locale }: { locale: Locale }) {
           </div>
         ) : article ? (
           <article className="space-y-8">
-            <div className="rounded-3xl border border-[#dde6f0] dark:border-[#1e3456] bg-white dark:bg-[#132038] overflow-hidden shadow-[0_8px_32px_rgba(15,39,68,0.06)]">
-              {/* Header Meta */}
-              <div className="p-6 sm:p-10 pb-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <Link
-                      href={`/${locale}/articles`}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#e6f4fe] dark:bg-[#102542] border border-[#bae6fd]/80 dark:border-[#1e3a5f] px-3 py-1.5 text-xs font-bold text-[#0284c7] dark:text-[#38bdf8]"
-                    >
-                      <Tag size={12} />
-                      {locale === 'ar'
-                        ? article.category_name_ar
-                        : article.category_name_en || article.category_name_ar}
-                    </Link>
-
-                    <time
-                      dateTime={new Date(article.published_at).toISOString()}
-                      className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#5c738f] dark:text-[#94b4d4]"
-                    >
-                      <Calendar size={14} />
-                      {formatArticleDate(article.published_at, locale)}
-                    </time>
-
-                    {article.content && (
-                      <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#5c738f] dark:text-[#94b4d4]">
-                        <Clock size={14} />
-                        {(() => {
-                          const mins = estimateReadingMinutes(article.content)
-                          if (mins === 1) return t.articles.readingOneMinute
-                          return locale === 'ar'
-                            ? `${mins.toLocaleString('ar-EG')} ${t.articles.readingMinutes}`
-                            : `${mins} ${t.articles.readingMinutes}`
-                        })()}
-                      </span>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => void copyArticleUrl()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#dce6f2] dark:border-[#1e3456] bg-[#f7fafd] dark:bg-[#0f1d34] px-3 py-1.5 text-xs font-bold text-[#425874] dark:text-[#9cb8d6] hover:border-[#0284c7] hover:text-[#0284c7] transition-colors cursor-pointer"
-                  >
-                    {copied ? <Check size={14} className="text-emerald-600" /> : <Share2 size={14} />}
-                    <span>{copied ? t.articles.copied : t.articles.copyLink}</span>
-                  </button>
-                </div>
-
-                <h1 className="text-2xl sm:text-4xl font-extrabold text-[#0f2744] dark:text-[#f0f6fe] leading-[1.35] text-balance">
-                  {article.title}
-                </h1>
-              </div>
-
+            <div className="rounded-3xl border border-[#dce7f4] dark:border-[#1e3558] bg-white dark:bg-[#0f1f38] overflow-hidden shadow-[0_14px_42px_rgba(8,28,58,0.09)]">
               {/* Cover Image */}
-              <div className="px-6 sm:px-10">
-                <div className="aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#eaf3fb] dark:bg-[#0b1628] border border-[#e5edf5] dark:border-[#1e3456]">
+              <div className="p-4 sm:p-6 pb-0">
+                <div className="aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#07162b] border border-[#e5eef7] dark:border-[#1c3355]">
                   <img
                     src={article.cover_url}
                     alt={article.cover_alt || article.title}
@@ -228,15 +231,20 @@ export function ArticleReaderClient({ locale }: { locale: Locale }) {
               </div>
             </div>
 
-            {/* Bottom CTA */}
-            <div className="rounded-3xl bg-gradient-to-br from-[#0f2744] via-[#13355c] to-[#0284c7] p-7 sm:p-9 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-lg">
-              <div className="space-y-1.5 max-w-xl">
-                <h2 className="text-xl sm:text-2xl font-extrabold">{t.articles.ctaTitle}</h2>
-                <p className="text-sm sm:text-base text-sky-100/90 leading-relaxed">{t.articles.ctaDesc}</p>
+            {/* Matching Deep-Navy Bottom CTA */}
+            <div className="rounded-3xl bg-gradient-to-br from-[#04142c] via-[#072959] to-[#044a8a] p-7 sm:p-9 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-xl border border-[#1a457a]">
+              <div className="flex items-center gap-4 max-w-xl">
+                <div className="hidden sm:grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/10 border border-white/20 p-2">
+                  <img src="/logo-light.png" alt="دعيدر" className="h-full w-full object-contain" />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="text-xl sm:text-2xl font-black">{t.articles.ctaTitle}</h2>
+                  <p className="text-sm text-[#cde4fb] leading-relaxed">{t.articles.ctaDesc}</p>
+                </div>
               </div>
               <Link
                 href={`/${locale}/request`}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-extrabold text-[#0f2744] hover:bg-sky-50 transition-colors shrink-0"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-[#0284c7] to-[#0ea5e9] hover:from-[#0ea5e9] hover:to-[#38bdf8] px-6 py-3.5 text-sm font-extrabold text-white shadow-lg transition-all shrink-0"
               >
                 {t.nav.requestService}
                 <ForwardArrow size={16} />

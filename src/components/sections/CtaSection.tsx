@@ -1,6 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, MessageCircle, Sparkles } from 'lucide-react'
-import { getTranslations } from '@/locales'
+import { CalendarCheck, MessageCircle } from 'lucide-react'
 import type { Locale } from '@/types'
 
 interface CtaSectionProps {
@@ -8,69 +7,69 @@ interface CtaSectionProps {
 }
 
 export function CtaSection({ locale }: CtaSectionProps) {
-  const t = getTranslations(locale)
-  const isRTL = locale === 'ar'
-  const ArrowIcon = isRTL ? ArrowLeft : ArrowRight
+  const isAr = locale === 'ar'
 
   return (
     <section
       id="contact"
-      className="py-16 lg:py-24 bg-gradient-to-b from-[#f1f6fb] to-[#e9f2fa] dark:from-[#091323] dark:to-[#070f1d]"
+      className="relative overflow-hidden bg-gradient-to-br from-[#04142c] via-[#072858] to-[#044785] text-white py-14 lg:py-16 border-t border-[#173f70]"
       aria-labelledby="cta-heading"
     >
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#08192f] via-[#0f2b4c] to-[#0a4478] text-white p-8 sm:p-12 lg:p-16 text-center shadow-[0_24px_60px_rgba(8,25,47,0.28)] border border-[#1d4470]">
-          {/* Architectural Grid + Ambient Glows */}
-          <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-            <div
-              className="absolute inset-0 opacity-[0.14]"
-              style={{
-                backgroundImage:
-                  'linear-gradient(to right, rgba(125,211,252,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(125,211,252,0.28) 1px, transparent 1px)',
-                backgroundSize: '34px 34px',
-              }}
-            />
-            <div className="absolute -top-24 start-1/4 h-64 w-64 rounded-full bg-[#38bdf8]/25 blur-3xl" />
-            <div className="absolute -bottom-24 end-1/4 h-64 w-64 rounded-full bg-[#0284c7]/30 blur-3xl" />
-            <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-[#7dd3fc]/60 to-transparent" />
+      {/* Subtle Luminous Waves */}
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        <div className="absolute -top-20 start-1/4 h-56 w-80 rounded-full bg-[#38bdf8]/20 blur-3xl" />
+        <div className="absolute -bottom-24 end-1/4 h-56 w-80 rounded-full bg-[#0284c7]/25 blur-3xl" />
+        <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-[#7dd3fc]/50 to-transparent" />
+      </div>
+
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        <div className="flex flex-col lg:flex-row items-center justify-between gap-7">
+          {/* Right Side: Real Daidar Logo + Headline */}
+          <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-start">
+            <div className="h-16 w-16 shrink-0 rounded-2xl bg-white/10 border border-white/20 p-3 backdrop-blur-md grid place-items-center shadow-inner">
+              <img
+                src="/logo-light.png"
+                alt="شعار دعيدر للحلول البرمجية"
+                width={44}
+                height={44}
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <div>
+              <h2
+                id="cta-heading"
+                className="text-2xl sm:text-3xl lg:text-4xl font-black text-white leading-tight"
+              >
+                {isAr ? 'هل لديك فكرة مشروع؟' : 'Have a Project in Mind?'}
+              </h2>
+              <p className="text-sm sm:text-base text-[#cde4fb] mt-1.5 max-w-xl leading-relaxed">
+                {isAr
+                  ? 'دعنا نحولها إلى حل رقمي ناجح يدعم نمو أعمالك.'
+                  : 'Let us turn it into a reliable digital solution that drives real business growth.'}
+              </p>
+            </div>
           </div>
 
-          <div className="relative z-10 max-w-2xl mx-auto">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/20 px-4 py-1.5 text-xs font-bold text-sky-200 mb-5 backdrop-blur-sm">
-              <Sparkles size={14} className="text-[#7dd3fc]" aria-hidden="true" />
-              <span>{t.about.companyName} · «{t.about.slogan}»</span>
-            </span>
-
-            <h2
-              id="cta-heading"
-              className="text-3xl sm:text-4xl lg:text-[2.6rem] font-extrabold mb-4 leading-tight text-white text-balance"
+          {/* Left Side: Dual Action Buttons (Exact Mockup Arrangement) */}
+          <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
+            <Link
+              href={`/${locale}/request`}
+              id="cta-request-btn"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-[#0284c7] to-[#0ea5e9] hover:from-[#0ea5e9] hover:to-[#38bdf8] px-7 py-3.5 text-sm font-extrabold text-white shadow-[0_10px_28px_rgba(14,165,233,0.4)] transition-all active:scale-95"
             >
-              {t.cta.title}
-            </h2>
-            <p className="text-base sm:text-lg text-sky-100/85 mb-9 leading-relaxed max-w-xl mx-auto">
-              {t.cta.subtitle}
-            </p>
-
-            <div className="flex flex-wrap justify-center gap-3.5">
-              <Link
-                href={`/${locale}/request`}
-                id="cta-request-btn"
-                className="inline-flex items-center gap-2 px-8 py-4 bg-[#38bdf8] hover:bg-[#0ea5e9] text-[#08192f] font-extrabold text-sm rounded-xl transition-all duration-200 active:scale-[0.98] shadow-[0_8px_24px_rgba(56,189,248,0.4)]"
-              >
-                {t.cta.requestProject}
-                <ArrowIcon size={16} />
-              </Link>
-              <a
-                href="https://wa.me/201061532875"
-                target="_blank"
-                rel="noopener noreferrer"
-                id="cta-whatsapp-btn"
-                className="inline-flex items-center gap-2 px-7 py-4 bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm rounded-xl transition-all duration-200 active:scale-[0.98] backdrop-blur-sm"
-              >
-                <MessageCircle size={17} />
-                {t.cta.whatsapp}
-              </a>
-            </div>
+              <CalendarCheck size={17} />
+              <span>{isAr ? 'اطلب استشارة مجانية' : 'Request Free Consultation'}</span>
+            </Link>
+            <a
+              href="https://wa.me/201061532875"
+              target="_blank"
+              rel="noopener noreferrer"
+              id="cta-whatsapp-btn"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 hover:bg-white/20 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-md transition-all active:scale-95"
+            >
+              <MessageCircle size={17} className="text-[#4ade80]" />
+              <span>{isAr ? 'تواصل معنا' : 'Contact Us'}</span>
+            </a>
           </div>
         </div>
       </div>

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { Menu, X, Globe, Sun, Moon, Blocks, ArrowLeft, ArrowRight } from 'lucide-react'
+import { Menu, X, Globe, Sun, Moon, Blocks, Send } from 'lucide-react'
 import { getTranslations } from '@/locales'
 import { useTheme } from '@/components/providers/ThemeProvider'
 import type { Locale } from '@/types'
@@ -21,33 +21,29 @@ export function Navbar({ locale }: NavbarProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
 
-  const isRTL = locale === 'ar'
-  const ArrowIcon = isRTL ? ArrowLeft : ArrowRight
   const otherLocale: Locale = locale === 'ar' ? 'en' : 'ar'
   const localePath = pathname.replace(`/${locale}`, `/${otherLocale}`)
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 16)
+    const handleScroll = () => setScrolled(window.scrollY > 12)
     window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
   useEffect(() => {
-    if (isMenuOpen) {
-      document.body.style.overflow = 'hidden'
-    } else {
+    document.body.style.overflow = isMenuOpen ? 'hidden' : ''
+    return () => {
       document.body.style.overflow = ''
     }
-    return () => { document.body.style.overflow = '' }
   }, [isMenuOpen])
 
   const navLinks = [
     { href: `/${locale}`, label: t.nav.home },
     { href: `/${locale}#about`, label: t.about.sectionLabel },
     { href: `/${locale}#services`, label: t.nav.services },
+    { href: `/${locale}#hub-ecosystem`, label: locale === 'ar' ? 'منتجاتنا' : 'Products' },
     { href: `/${locale}/portfolio`, label: t.nav.portfolio },
     { href: `/${locale}/articles`, label: t.nav.articles },
-    { href: `/${locale}/hub`, label: locale === 'ar' ? 'دعيدر هب' : 'Daidar Hub' },
   ]
 
   const isActive = (href: string) => {
@@ -61,31 +57,25 @@ export function Navbar({ locale }: NavbarProps) {
       className={clsx(
         'fixed top-0 inset-x-0 z-40 transition-all duration-300 backdrop-blur-xl',
         scrolled
-          ? 'bg-white/95 dark:bg-[#091323]/95 border-b border-[#d5e2f0] dark:border-[#1c3152] shadow-[0_8px_28px_rgba(12,34,62,0.08)]'
-          : 'bg-white/85 dark:bg-[#091323]/85 border-b border-[#e5eef6] dark:border-[#162742]'
+          ? 'bg-white/95 dark:bg-[#071324]/95 border-b border-[#d5e2f0] dark:border-[#1a3052] shadow-[0_10px_30px_rgba(6,24,52,0.09)]'
+          : 'bg-white/92 dark:bg-[#071324]/90 border-b border-[#e6eff8] dark:border-[#142642]'
       )}
       style={{
         paddingLeft: 'env(safe-area-inset-left, 0px)',
         paddingRight: 'env(safe-area-inset-right, 0px)',
       }}
     >
-      {/* Crisp brand top accent line */}
-      <div
-        aria-hidden="true"
-        className="h-[2.5px] w-full bg-gradient-to-l from-[#0f2744] via-[#0284c7] to-[#38bdf8]"
-      />
-
       <nav
-        className="container mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-3"
+        className="container mx-auto px-4 sm:px-6 lg:px-8 h-[74px] flex items-center justify-between gap-3"
         aria-label="Main navigation"
       >
-        {/* Brand Identity */}
+        {/* Real Daidar Brand Logo + Name */}
         <Link
           href={`/${locale}`}
           className="flex items-center gap-3 focus-visible:ring-2 focus-visible:ring-[#38bdf8] rounded-xl group shrink-0"
           aria-label="دعيدر للحلول البرمجية - الصفحة الرئيسية"
         >
-          <div className="relative w-10 h-10 rounded-xl bg-[#f3f8fd] dark:bg-[#11223d] border border-[#dce8f5] dark:border-[#1e3557] p-1.5 flex-shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-sm">
+          <div className="relative w-10 h-10 rounded-xl bg-[#f1f7fd] dark:bg-[#0f223e] border border-[#d8e6f5] dark:border-[#1e375b] p-1.5 flex-shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-sm">
             <Image
               src="/logo.png"
               alt="شعار دعيدر للحلول البرمجية"
@@ -104,17 +94,17 @@ export function Navbar({ locale }: NavbarProps) {
             />
           </div>
           <div className="hidden sm:block leading-tight">
-            <span className="block font-extrabold text-[#0f2744] dark:text-[#eef5fd] text-sm">
+            <span className="block font-extrabold text-[#0b1f3a] dark:text-[#eef5fd] text-sm">
               {locale === 'ar' ? 'دعيدر للحلول البرمجية' : 'Daidar Solutions'}
             </span>
             <span className="block text-[11px] font-bold text-[#0284c7] dark:text-[#38bdf8] mt-0.5">
-              {t.about.slogan}
+              {locale === 'ar' ? 'Daidar Solutions' : 'Partners in Success'}
             </span>
           </div>
         </Link>
 
-        {/* Centered Pill Navigation (Desktop) */}
-        <div className="hidden lg:flex items-center gap-1 rounded-full border border-[#dfe9f4] dark:border-[#1c3252] bg-[#f5f9fd] dark:bg-[#0e1b31] p-1.5 shadow-inner">
+        {/* Center Clean Nav Links */}
+        <div className="hidden lg:flex items-center gap-1">
           {navLinks.map((link) => {
             const active = isActive(link.href)
             return (
@@ -122,10 +112,10 @@ export function Navbar({ locale }: NavbarProps) {
                 key={link.href}
                 href={link.href}
                 className={clsx(
-                  'px-4 py-1.5 rounded-full text-xs font-bold transition-all duration-200 whitespace-nowrap',
+                  'px-3.5 py-2 rounded-xl text-[13px] font-bold transition-all duration-200 whitespace-nowrap',
                   active
-                    ? 'bg-white dark:bg-[#162a49] text-[#0284c7] dark:text-[#38bdf8] shadow-sm border border-[#dbe7f3] dark:border-[#24406b]'
-                    : 'text-[#425874] dark:text-[#9cb8d6] hover:text-[#0f2744] dark:hover:text-white hover:bg-white/70 dark:hover:bg-[#162a49]/70'
+                    ? 'bg-[#e8f4fe] dark:bg-[#132948] text-[#0284c7] dark:text-[#38bdf8] border border-[#cbe6fc] dark:border-[#214270]'
+                    : 'text-[#314866] dark:text-[#a8c2de] hover:text-[#0284c7] dark:hover:text-[#38bdf8] hover:bg-[#f2f8fe] dark:hover:bg-[#11233e]'
                 )}
               >
                 {link.label}
@@ -136,22 +126,22 @@ export function Navbar({ locale }: NavbarProps) {
 
         {/* Actions */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* Unified Utility Capsule: Theme + Language */}
-          <div className="hidden sm:flex items-center rounded-xl border border-[#dce6f2] dark:border-[#1e3456] bg-[#f7fafd] dark:bg-[#0f1d34] p-0.5">
+          {/* Theme + Language Capsule */}
+          <div className="hidden sm:flex items-center rounded-full border border-[#dce7f3] dark:border-[#1e3557] bg-[#f7fafd] dark:bg-[#0e1d34] px-1 py-0.5">
             <button
               type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-lg text-[#0f2744] dark:text-amber-300 hover:bg-white dark:hover:bg-[#172a47] transition-colors cursor-pointer"
+              className="p-2 rounded-full text-[#0f2744] dark:text-amber-300 hover:bg-white dark:hover:bg-[#172b4a] transition-colors cursor-pointer"
               aria-label="تبديل المظهر / Toggle theme"
               id="theme-toggle-btn"
             >
-              <Sun size={16} className="hidden dark:block" />
-              <Moon size={16} className="block dark:hidden" />
+              <Sun size={15} className="hidden dark:block" />
+              <Moon size={15} className="block dark:hidden" />
             </button>
-            <span className="h-4 w-px bg-[#dce6f2] dark:bg-[#1e3456]" aria-hidden="true" />
+            <span className="h-4 w-px bg-[#dce7f3] dark:bg-[#1e3557]" aria-hidden="true" />
             <Link
               href={localePath}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#425874] dark:text-[#9cb8d6] hover:text-[#0284c7] dark:hover:text-[#38bdf8] hover:bg-white dark:hover:bg-[#172a47] transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold text-[#3d5470] dark:text-[#a6c0dc] hover:text-[#0284c7] dark:hover:text-[#38bdf8] transition-colors"
               aria-label={`Switch to ${otherLocale === 'ar' ? 'Arabic' : 'English'}`}
             >
               <Globe size={13} />
@@ -159,22 +149,22 @@ export function Navbar({ locale }: NavbarProps) {
             </Link>
           </div>
 
-          {/* Primary Request CTA */}
+          {/* Primary Request Project CTA */}
           <Link
             href={`/${locale}/request`}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm shadow-sky-600/20 transition-all active:scale-95"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0284c7] to-[#0ea5e9] hover:from-[#0369a1] hover:to-[#0284c7] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(2,132,199,0.28)] transition-all active:scale-95"
             id="nav-request-btn"
           >
-            <span>{t.nav.requestService}</span>
-            <ArrowIcon size={14} />
+            <Send size={13} />
+            <span>{locale === 'ar' ? 'اطلب مشروعك' : 'Start Project'}</span>
           </Link>
 
-          {/* Daidar Hub Portal Button */}
+          {/* Daidar Hub Deep Navy Button */}
           <Link
             href={`/${locale}/hub`}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#0c2747] hover:bg-[#133863] dark:bg-[#163459] dark:hover:bg-[#1e4675] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition-all active:scale-95"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#071c38] hover:bg-[#0d2b54] dark:bg-[#15355e] dark:hover:bg-[#1d467a] border border-[#1a3a66] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition-all active:scale-95"
           >
-            <Blocks size={15} className="text-[#7dd3fc]" />
+            <Blocks size={15} className="text-[#38bdf8]" />
             <span>{locale === 'ar' ? 'دعيدر هب' : 'Daidar Hub'}</span>
           </Link>
 
@@ -182,7 +172,7 @@ export function Navbar({ locale }: NavbarProps) {
           <button
             type="button"
             onClick={toggleTheme}
-            className="sm:hidden p-2 rounded-xl border border-[#dce6f2] dark:border-[#1e3456] text-[#0f2744] dark:text-amber-300"
+            className="sm:hidden p-2 rounded-xl border border-[#dce7f3] dark:border-[#1e3557] text-[#0f2744] dark:text-amber-300"
             aria-label="تبديل المظهر / Toggle theme"
           >
             <Sun size={17} className="hidden dark:block" />
@@ -192,7 +182,7 @@ export function Navbar({ locale }: NavbarProps) {
           {/* Mobile Menu Toggle */}
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="lg:hidden p-2 rounded-xl border border-[#dce6f2] dark:border-[#1e3456] text-[#0f2744] dark:text-[#e8f0fb] hover:bg-[#f1f5f9] dark:hover:bg-[#1a2d48] transition-colors cursor-pointer"
+            className="lg:hidden p-2 rounded-xl border border-[#dce7f3] dark:border-[#1e3557] text-[#0f2744] dark:text-[#e8f0fb] hover:bg-[#f1f5f9] dark:hover:bg-[#1a2d48] transition-colors cursor-pointer"
             aria-label={isMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
             aria-expanded={isMenuOpen}
           >
@@ -201,20 +191,20 @@ export function Navbar({ locale }: NavbarProps) {
         </div>
       </nav>
 
-      {/* Mobile Menu */}
+      {/* Mobile Drawer */}
       <div
         className={clsx(
-          'lg:hidden fixed inset-0 top-[75px] z-30 transition-all duration-300',
+          'lg:hidden fixed inset-0 top-[74px] z-30 transition-all duration-300',
           isMenuOpen ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'
         )}
       >
         <div
-          className="absolute inset-0 bg-[#0f2744]/25 backdrop-blur-sm"
+          className="absolute inset-0 bg-[#051428]/40 backdrop-blur-sm"
           onClick={() => setIsMenuOpen(false)}
         />
         <div
           className={clsx(
-            'relative bg-white dark:bg-[#0b1628] border-b border-[#e2e8f0] dark:border-[#1e3456] p-5 transition-transform duration-300 shadow-xl',
+            'relative bg-white dark:bg-[#091629] border-b border-[#e2e8f0] dark:border-[#1e3456] p-5 transition-transform duration-300 shadow-2xl',
             isMenuOpen ? 'translate-y-0' : '-translate-y-2'
           )}
         >
@@ -227,8 +217,8 @@ export function Navbar({ locale }: NavbarProps) {
                 className={clsx(
                   'px-4 py-3 rounded-xl text-sm font-bold transition-all duration-200',
                   isActive(link.href)
-                    ? 'text-[#0284c7] dark:text-[#38bdf8] bg-[#eff8ff] dark:bg-[#132038]'
-                    : 'text-[#0f2744] dark:text-[#e8f0fb] hover:text-[#0284c7] hover:bg-[#f8fafc] dark:hover:bg-[#1a2d48]'
+                    ? 'text-[#0284c7] dark:text-[#38bdf8] bg-[#e8f4fe] dark:bg-[#132948]'
+                    : 'text-[#0f2744] dark:text-[#e8f0fb] hover:text-[#0284c7] hover:bg-[#f8fafc] dark:hover:bg-[#132542]'
                 )}
               >
                 {link.label}
@@ -240,16 +230,17 @@ export function Navbar({ locale }: NavbarProps) {
             <Link
               href={`/${locale}/request`}
               onClick={() => setIsMenuOpen(false)}
-              className="btn-primary text-center font-bold"
+              className="btn-primary text-center font-bold inline-flex items-center justify-center gap-2"
             >
-              {t.nav.requestService}
+              <Send size={15} />
+              {locale === 'ar' ? 'اطلب مشروعك' : 'Start Project'}
             </Link>
             <Link
               href={`/${locale}/hub`}
               onClick={() => setIsMenuOpen(false)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0c2747] px-5 py-3 text-sm font-bold text-white"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#071c38] px-5 py-3 text-sm font-bold text-white"
             >
-              <Blocks size={17} className="text-[#7dd3fc]" />
+              <Blocks size={17} className="text-[#38bdf8]" />
               {locale === 'ar' ? 'دعيدر هب' : 'Daidar Hub'}
             </Link>
             <Link

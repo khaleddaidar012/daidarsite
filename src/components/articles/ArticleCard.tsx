@@ -48,18 +48,19 @@ export function ArticleCard({
   const t = getTranslations(locale)
   const isRTL = locale === 'ar'
   const ArrowIcon = isRTL ? ArrowLeft : ArrowRight
-  const categoryName = locale === 'ar' ? article.category_name_ar : article.category_name_en || article.category_name_ar
+  const categoryName =
+    locale === 'ar' ? article.category_name_ar : article.category_name_en || article.category_name_ar
 
   return (
     <Link
       href={`/${locale}/articles/${article.slug}`}
-      className="group bg-white dark:bg-[#132038] rounded-2xl border border-[#dde6f0] dark:border-[#1e3456] overflow-hidden flex flex-col h-full
-                 shadow-[0_4px_20px_rgba(15,39,68,0.06)] hover:shadow-[0_12px_32px_rgba(2,132,199,0.14)]
-                 hover:-translate-y-1 transition-all duration-300"
+      className="group rounded-2xl bg-white dark:bg-[#0f1f38] border border-[#dce7f4] dark:border-[#1e3558] overflow-hidden flex flex-col h-full
+                 shadow-[0_6px_22px_rgba(10,30,60,0.06)] hover:shadow-[0_18px_40px_rgba(2,132,199,0.18)]
+                 hover:border-[#7dd3fc] dark:hover:border-[#38bdf8]/60 hover:-translate-y-1 transition-all duration-300"
       aria-label={article.title}
     >
-      {/* Fixed-aspect cover prevents layout shift */}
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#eaf3fb] dark:bg-[#0b1628] border-b border-[#e5edf5] dark:border-[#1e3456]">
+      {/* Fixed 16:10 Cover with Floating Category Pill */}
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#07162b] border-b border-[#e5eef7] dark:border-[#1c3355]">
         <img
           src={article.cover_url}
           alt={article.cover_alt || article.title}
@@ -69,38 +70,36 @@ export function ArticleCard({
           height={500}
           className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
+        <span className="absolute top-3 start-3 inline-flex items-center gap-1.5 rounded-full bg-[#061c3a]/85 border border-[#7dd3fc]/35 px-3 py-1 text-[11px] font-extrabold text-[#e0f2fe] backdrop-blur-md shadow-sm">
+          <Tag size={11} className="text-[#38bdf8]" />
+          {categoryName}
+        </span>
       </div>
 
       {/* Body */}
-      <div className="p-6 flex-1 flex flex-col justify-between">
+      <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg bg-[#e6f4fe] dark:bg-[#102542] text-[#0284c7] dark:text-[#38bdf8] border border-[#bae6fd]/80 dark:border-[#1e3a5f]">
-              <Tag size={11} />
-              {categoryName}
-            </span>
-            <time
-              dateTime={new Date(article.published_at).toISOString()}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#647b96] dark:text-[#8ea9c7]"
-            >
-              <Calendar size={12} />
-              {formatArticleDate(article.published_at, locale)}
-            </time>
-          </div>
+          <time
+            dateTime={new Date(article.published_at).toISOString()}
+            className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-[#617a97] dark:text-[#8ea9c7] mb-2.5"
+          >
+            <Calendar size={12} className="text-[#0284c7] dark:text-[#38bdf8]" />
+            {formatArticleDate(article.published_at, locale)}
+          </time>
 
-          <h3 className="font-extrabold text-[#0f2744] dark:text-[#e8f0fb] text-base sm:text-[17px] leading-snug mb-2.5 group-hover:text-[#0284c7] dark:group-hover:text-[#38bdf8] transition-colors line-clamp-2">
+          <h3 className="font-extrabold text-[#0b1f3a] dark:text-[#eef5fd] text-base sm:text-[17px] leading-snug mb-2 group-hover:text-[#0284c7] dark:group-hover:text-[#38bdf8] transition-colors line-clamp-2">
             {article.title}
           </h3>
 
-          <p className="text-sm text-[#4a6080] dark:text-[#94b4d4] leading-relaxed line-clamp-3">
+          <p className="text-xs sm:text-[13.5px] text-[#4e6682] dark:text-[#9cb6d3] leading-relaxed line-clamp-3">
             {article.excerpt}
           </p>
         </div>
 
-        <div className="mt-5 pt-4 border-t border-[#eef3f8] dark:border-[#1a2d48] flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-extrabold text-[#0284c7] dark:text-[#38bdf8] group-hover:gap-2.5 transition-all">
+        <div className="mt-5 pt-3.5 border-t border-[#ebf2fa] dark:border-[#1a3052] flex items-center justify-between">
+          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0284c7] dark:text-[#38bdf8] group-hover:gap-2.5 transition-all">
             {t.articles.readArticle}
-            <ArrowIcon size={15} />
+            <ArrowIcon size={14} />
           </span>
         </div>
       </div>
@@ -110,16 +109,13 @@ export function ArticleCard({
 
 export function ArticleCardSkeleton() {
   return (
-    <div className="rounded-2xl border border-[#dde6f0] dark:border-[#1e3456] bg-white dark:bg-[#132038] overflow-hidden animate-pulse">
-      <div className="aspect-[16/10] w-full bg-[#e6eef7] dark:bg-[#1a2d48]" />
+    <div className="rounded-2xl border border-[#dce7f4] dark:border-[#1e3558] bg-white dark:bg-[#0f1f38] overflow-hidden animate-pulse">
+      <div className="aspect-[16/10] w-full bg-[#e4eef8] dark:bg-[#162a48]" />
       <div className="p-6 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="h-5 w-24 rounded-lg bg-[#e6eef7] dark:bg-[#1a2d48]" />
-          <div className="h-4 w-20 rounded bg-[#eef3f8] dark:bg-[#1a2d48]" />
-        </div>
-        <div className="h-5 w-4/5 rounded bg-[#e6eef7] dark:bg-[#1a2d48]" />
-        <div className="h-4 w-full rounded bg-[#eef3f8] dark:bg-[#1a2d48]" />
-        <div className="h-4 w-2/3 rounded bg-[#eef3f8] dark:bg-[#1a2d48]" />
+        <div className="h-4 w-24 rounded bg-[#eaf2fa] dark:bg-[#1a3052]" />
+        <div className="h-5 w-4/5 rounded bg-[#e4eef8] dark:bg-[#1a3052]" />
+        <div className="h-4 w-full rounded bg-[#eaf2fa] dark:bg-[#1a3052]" />
+        <div className="h-4 w-2/3 rounded bg-[#eaf2fa] dark:bg-[#1a3052]" />
       </div>
     </div>
   )
