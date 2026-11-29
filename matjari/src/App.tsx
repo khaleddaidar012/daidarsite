@@ -15,7 +15,11 @@ import { buildDaidarSupportWhatsAppUrl } from '../../shared/whatsapp';
 import { useLanguage } from './context/LanguageContext';
 import { storefrontUrl,openStorePreview } from './services/storefront-url';
 import { syncPwaMetadata, usePwaInstall } from './hooks/usePwaInstall';
-import { PwaInstallSheet } from './components/PwaInstallSheet';
+import {
+  PwaInstallSheet,
+  PwaInstallSuccessToast,
+  SmartPwaPromptModal,
+} from './components/PwaInstallSheet';
 import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 
 export type AppView = 'landing' | 'login' | 'merchant_login' | 'super_admin' | 'store_owner' | 'storefront' | 'explore_stores';
@@ -23,8 +27,6 @@ const integratedWithHub = import.meta.env.VITE_MATJARI_HUB_INTEGRATED === '1';
 
 export const App: React.FC = () => {
   const { isArabic } = useLanguage();
-  const pwa = usePwaInstall();
-
 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [currentStore, setCurrentStore] = useState<Store | null>(null);
@@ -41,6 +43,18 @@ export const App: React.FC = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
+
+  const pwaContextKey =
+    view === 'storefront' && storefrontStore && !storefrontPreview
+      ? `store:${storefrontStore.id}`
+      : view === 'store_owner' && currentUser
+        ? `admin:${currentStore?.id || currentUser.id}`
+        : null;
+
+  const pwa = usePwaInstall({
+    contextKey: pwaContextKey,
+    autoPromptEnabled: !isLoading && Boolean(pwaContextKey),
+  });
 
   useEffect(()=>{
     if(view!=='storefront')return;
@@ -459,6 +473,14 @@ export const App: React.FC = () => {
           store={storefrontStore}
           isOnline={pwa.isOnline}
         />
+        <SmartPwaPromptModal
+          isOpen={pwa.showFirstVisitModal}
+          onInstall={() => void pwa.triggerInstall()}
+          onDismiss={pwa.dismissFirstVisitModal}
+          isArabic={isArabic}
+          appName={storefrontStore.name}
+          appIcon={storefrontStore.logo_data || '/matjari/icons/icon-192.png'}
+        />
         <PwaInstallSheet
           isOpen={pwa.showGuideModal}
           onClose={() => pwa.setShowGuideModal(false)}
@@ -467,6 +489,11 @@ export const App: React.FC = () => {
           isMobile={pwa.isMobile}
           appName={storefrontStore.name}
           appIcon={storefrontStore.logo_data || '/matjari/icons/icon-192.png'}
+        />
+        <PwaInstallSuccessToast
+          visible={pwa.justInstalled}
+          onDismiss={pwa.dismissJustInstalled}
+          isArabic={isArabic}
         />
       </>
     );
@@ -516,6 +543,14 @@ export const App: React.FC = () => {
             onInstall: () => void pwa.triggerInstall(),
           }}
         />
+        <SmartPwaPromptModal
+          isOpen={pwa.showFirstVisitModal}
+          onInstall={() => void pwa.triggerInstall()}
+          onDismiss={pwa.dismissFirstVisitModal}
+          isArabic={isArabic}
+          appName={currentStore?.name || (isArabic ? 'دعيدر | منصة متجري' : 'Daidar Matjari')}
+          appIcon={currentStore?.logo_data || '/matjari/icons/icon-192.png'}
+        />
         <PwaInstallSheet
           isOpen={pwa.showGuideModal}
           onClose={() => pwa.setShowGuideModal(false)}
@@ -524,6 +559,11 @@ export const App: React.FC = () => {
           isMobile={pwa.isMobile}
           appName={currentStore?.name || (isArabic ? 'دعيدر | منصة متجري' : 'Daidar Matjari')}
           appIcon={currentStore?.logo_data || '/matjari/icons/icon-192.png'}
+        />
+        <PwaInstallSuccessToast
+          visible={pwa.justInstalled}
+          onDismiss={pwa.dismissJustInstalled}
+          isArabic={isArabic}
         />
       </>
     );

@@ -1039,18 +1039,18 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={pwaInstall.onInstall}
-                        className="col-span-2 sm:col-span-1 lg:col-span-2 min-h-[56px] rounded-2xl border border-[#0099DC]/30 bg-gradient-to-l from-[#071B33] to-[#103C68] p-3 text-start flex items-center gap-3 text-white active:scale-[0.98] transition-all cursor-pointer shadow-sm"
+                        className="btn-gold-install col-span-2 sm:col-span-1 lg:col-span-2 min-h-[56px] rounded-2xl p-3 text-start flex items-center gap-3 cursor-pointer"
                       >
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0099DC]/25 border border-[#38D5FF]/40 text-[#38D5FF]">
-                          <Download className="w-5 h-5" />
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#1f1500]/15 border border-[#1f1500]/20 text-[#1f1500]">
+                          <Download className="w-5 h-5 gold-icon-bob" />
                         </span>
                         <div className="min-w-0">
-                          <span className="block text-xs sm:text-sm font-black leading-snug">
+                          <span className="block text-xs sm:text-sm font-black leading-snug text-[#1f1500]">
                             {pwaInstall.isMobile
                               ? text('إضافة إلى الشاشة الرئيسية', 'Add to Home Screen')
                               : text('تثبيت التطبيق', 'Install App')}
                           </span>
-                          <span className="block text-[10.5px] text-sky-200/80">
+                          <span className="block text-[10.5px] font-bold text-[#3f2c00]">
                             {text('وصول فوري كتطبيق مستقل', 'Instant standalone app access')}
                           </span>
                         </div>
@@ -1619,12 +1619,12 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     setIsMoreOpen(false);
                     pwaInstall.onInstall();
                   }}
-                  className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start bg-sky-50 border border-sky-200/80"
+                  className="btn-gold-install w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start cursor-pointer"
                 >
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#0084d6] text-white shrink-0">
-                    <Download className="w-5 h-5" />
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#1f1500]/15 text-[#1f1500] shrink-0">
+                    <Download className="w-5 h-5 gold-icon-bob" />
                   </span>
-                  <span className="text-sm font-black text-sky-950">
+                  <span className="text-sm font-black text-[#1f1500]">
                     {text('إضافة إلى الشاشة الرئيسية', 'Add to Home Screen')}
                   </span>
                 </button>

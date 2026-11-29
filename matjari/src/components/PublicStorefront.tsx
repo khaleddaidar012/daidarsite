@@ -514,9 +514,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                   onClick={pwaInstall.onInstall}
                   aria-label={isArabic ? 'تثبيت المتجر' : 'Install Store'}
                   title={isArabic ? 'تثبيت التطبيق' : 'Install App'}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 px-2.5 py-2 text-xs font-extrabold border border-zinc-300 text-zinc-900 hover:border-zinc-950 transition-colors cursor-pointer"
+                  className="btn-gold-install inline-flex min-h-[40px] items-center gap-1.5 px-3 py-2 text-xs font-black rounded-lg cursor-pointer"
                 >
-                  <Download className="w-4 h-4" />
+                  <Download className="w-4 h-4 gold-icon-bob shrink-0" />
                   <span className="hidden md:inline">{isArabic ? 'تثبيت التطبيق' : 'Install App'}</span>
                 </button>
               )}
@@ -608,16 +608,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                   onClick={pwaInstall.onInstall}
                   aria-label={pwaInstall.isMobile ? (isArabic ? 'إضافة إلى الشاشة الرئيسية' : 'Add to Home Screen') : (isArabic ? 'تثبيت التطبيق' : 'Install App')}
                   title={pwaInstall.isMobile ? (isArabic ? 'إضافة إلى الشاشة الرئيسية' : 'Add to Home Screen') : (isArabic ? 'تثبيت التطبيق' : 'Install App')}
-                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-extrabold border transition-colors cursor-pointer ${isTech
-                    ? 'rounded-xl text-cyan-300 border-cyan-500/40 bg-cyan-950/50 hover:bg-cyan-950'
-                    : isBoutique
-                      ? 'rounded-full text-[#8c2f13] border-amber-900/25 bg-amber-50 hover:bg-amber-100'
-                      : isCatalog
-                        ? 'rounded-xl text-emerald-800 border-emerald-200 bg-emerald-50 hover:bg-emerald-100'
-                        : 'rounded-xl text-sky-800 border-sky-200 bg-sky-50 hover:bg-sky-100'
-                    }`}
+                  className={`btn-gold-install inline-flex min-h-[40px] items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-black cursor-pointer ${isBoutique ? 'rounded-full' : 'rounded-xl'}`}
                 >
-                  <Download className="w-4 h-4 shrink-0" />
+                  <Download className="w-4 h-4 gold-icon-bob shrink-0" />
                   <span className="hidden md:inline">
                     {isArabic ? 'تثبيت التطبيق' : 'Install App'}
                   </span>
@@ -1925,9 +1918,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                     setIsCategoriesOpen(false);
                     pwaInstall.onInstall();
                   }}
-                  className="w-full min-h-[50px] mt-3 rounded-2xl bg-gradient-to-l from-[#071B33] to-[#103C68] text-white px-4 py-3 flex items-center justify-center gap-2 text-sm font-black"
+                  className="btn-gold-install w-full min-h-[50px] mt-3 rounded-2xl px-4 py-3 flex items-center justify-center gap-2 text-sm font-black cursor-pointer"
                 >
-                  <Download className="w-4 h-4 text-[#38D5FF]" />
+                  <Download className="w-4 h-4 gold-icon-bob shrink-0" />
                   <span>{isArabic ? 'إضافة المتجر إلى الشاشة الرئيسية' : 'Add Store to Home Screen'}</span>
                 </button>
               )}

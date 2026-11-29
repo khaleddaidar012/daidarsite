@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import confetti from 'canvas-confetti';
 import type { Store, StoreThemeId } from '../types';
 import { resolveStoreThemeId } from '../../../shared/store-themes';
 
@@ -53,6 +54,28 @@ function detectMobile(): boolean {
   if (typeof window === 'undefined') return false;
   const ua = navigator.userAgent || '';
   return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || window.innerWidth < 768;
+}
+
+function firstVisitStorageKey(contextKey: string): string {
+  return `matjari:pwa-first-prompt:${contextKey}`;
+}
+
+export function hasSeenFirstVisitPrompt(contextKey: string): boolean {
+  if (typeof window === 'undefined' || !contextKey) return true;
+  try {
+    return localStorage.getItem(firstVisitStorageKey(contextKey)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markFirstVisitPromptSeen(contextKey: string): void {
+  if (typeof window === 'undefined' || !contextKey) return;
+  try {
+    localStorage.setItem(firstVisitStorageKey(contextKey), '1');
+  } catch {
+    // ignore storage restrictions
+  }
 }
 
 export function syncPwaMetadata(options: {
@@ -117,27 +140,83 @@ export function syncPwaMetadata(options: {
   touchLink.href = touchHref;
 }
 
-export function usePwaInstall() {
+function celebrateInstall() {
+  if (typeof window === 'undefined') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  try {
+    confetti({
+      particleCount: 65,
+      spread: 68,
+      origin: { y: 0.72 },
+      colors: ['#FFD700', '#FFF1A6', '#E5A100', '#B8860B', '#0099DC'],
+    });
+  } catch {
+    // ignore if canvas unavailable
+  }
+}
+
+export function usePwaInstall(options?: {
+  /** Unique scope for first-visit auto-prompt (e.g. 'admin' or 'store:<id>'), null disables auto-prompt */
+  contextKey?: string | null;
+  /** Disable auto-prompt (e.g., while loading or in preview mode) */
+  autoPromptEnabled?: boolean;
+}) {
+  const contextKey = options?.contextKey || null;
+  const autoPromptEnabled = options?.autoPromptEnabled ?? false;
+
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(cachedDeferredPrompt);
   const [isInstalled, setIsInstalled] = useState<boolean>(detectStandalone);
   const [isIOS] = useState<boolean>(detectIOS);
   const [isMobile, setIsMobile] = useState<boolean>(detectMobile);
   const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
+  const [showFirstVisitModal, setShowFirstVisitModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
+  const [justInstalled, setJustInstalled] = useState(false);
+  const installedToastTimerRef = useRef<number | null>(null);
+
+  const handleInstallSuccess = useCallback(() => {
+    setIsInstalled(true);
+    setShowFirstVisitModal(false);
+    setShowGuideModal(false);
+    setJustInstalled(true);
+    if (contextKey) markFirstVisitPromptSeen(contextKey);
+    celebrateInstall();
+    if (installedToastTimerRef.current) window.clearTimeout(installedToastTimerRef.current);
+    installedToastTimerRef.current = window.setTimeout(() => setJustInstalled(false), 6500);
+  }, [contextKey]);
 
   useEffect(() => {
-    const onPromptChange = (ev: BeforeInstallPromptEvent | null) => setDeferredPrompt(ev);
+    const onPromptChange = (ev: BeforeInstallPromptEvent | null) => {
+      setDeferredPrompt(ev);
+      // Uninstall recovery: if browser fires beforeinstallprompt again and we are NOT in standalone mode,
+      // the app is no longer installed -> re-show the golden install button!
+      if (ev && !detectStandalone()) {
+        setIsInstalled(false);
+      }
+    };
     promptListeners.add(onPromptChange);
+
+    // Check browser's getInstalledRelatedApps if supported (never rely solely on localStorage)
+    const navWithApps = navigator as Navigator & {
+      getInstalledRelatedApps?: () => Promise<Array<{ id?: string; platform?: string }>>;
+    };
+    if (!detectStandalone() && typeof navWithApps.getInstalledRelatedApps === 'function') {
+      navWithApps
+        .getInstalledRelatedApps()
+        .then((apps) => {
+          if (Array.isArray(apps) && apps.length > 0 && !cachedDeferredPrompt) {
+            setIsInstalled(true);
+          }
+        })
+        .catch(() => {});
+    }
 
     const media = window.matchMedia('(display-mode: standalone)');
     const onDisplayChange = () => setIsInstalled(detectStandalone());
     media.addEventListener?.('change', onDisplayChange);
 
-    const onInstalled = () => {
-      setIsInstalled(true);
-      setShowGuideModal(false);
-    };
+    const onInstalled = () => handleInstallSuccess();
     const onResize = () => setIsMobile(detectMobile());
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
@@ -155,12 +234,32 @@ export function usePwaInstall() {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, []);
+  }, [handleInstallSuccess]);
+
+  // First-visit Smart Install Modal after 3 seconds (per app/store scope)
+  useEffect(() => {
+    if (!autoPromptEnabled || !contextKey || isInstalled) {
+      setShowFirstVisitModal(false);
+      return;
+    }
+    if (hasSeenFirstVisitPrompt(contextKey)) return;
+
+    const timer = window.setTimeout(() => {
+      if (!detectStandalone() && !hasSeenFirstVisitPrompt(contextKey)) {
+        setShowFirstVisitModal(true);
+      }
+    }, 3000);
+
+    return () => window.clearTimeout(timer);
+  }, [autoPromptEnabled, contextKey, isInstalled]);
 
   // Register Matjari Service Worker & listen for version updates
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
-    const isSecure = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const isSecure =
+      window.location.protocol === 'https:' ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
     if (!isSecure) return;
 
     let refreshing = false;
@@ -196,16 +295,26 @@ export function usePwaInstall() {
     };
   }, []);
 
+  const dismissFirstVisitModal = useCallback(() => {
+    if (contextKey) markFirstVisitPromptSeen(contextKey);
+    setShowFirstVisitModal(false);
+  }, [contextKey]);
+
   const triggerInstall = useCallback(async () => {
     if (isInstalled) return 'already_installed' as const;
+    if (contextKey) markFirstVisitPromptSeen(contextKey);
+    setShowFirstVisitModal(false);
+
     if (deferredPrompt) {
       try {
         await deferredPrompt.prompt();
         const choice = await deferredPrompt.userChoice;
         if (choice.outcome === 'accepted') {
           notifyPromptListeners(null);
+          handleInstallSuccess();
           return 'accepted' as const;
         }
+        // User cancelled: keep golden button visible, NEVER fake success
         return 'dismissed' as const;
       } catch {
         setShowGuideModal(true);
@@ -214,7 +323,7 @@ export function usePwaInstall() {
     }
     setShowGuideModal(true);
     return 'guide' as const;
-  }, [deferredPrompt, isInstalled]);
+  }, [deferredPrompt, isInstalled, contextKey, handleInstallSuccess]);
 
   const applyUpdate = useCallback(() => {
     if (waitingWorker) {
@@ -231,8 +340,12 @@ export function usePwaInstall() {
     isOnline,
     canPromptNatively: !!deferredPrompt,
     hasUpdate: !!waitingWorker,
+    showFirstVisitModal,
+    dismissFirstVisitModal,
     showGuideModal,
     setShowGuideModal,
+    justInstalled,
+    dismissJustInstalled: () => setJustInstalled(false),
     triggerInstall,
     applyUpdate,
   };

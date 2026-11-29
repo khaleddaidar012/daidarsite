@@ -254,7 +254,98 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-sheetUp,
-  .animate-cartPop {
+  .animate-cartPop,
+  .btn-gold-install,
+  .btn-gold-install::after,
+  .gold-icon-bob,
+  .ios-step-pulse {
     animation: none !important;
   }
+}
+
+/* ── Smart PWA Luxury Golden Shimmer Button ── */
+@keyframes goldShimmerSweep {
+  0%, 62% {
+    transform: translateX(-180%) skewX(-24deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.92;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  96%, 100% {
+    transform: translateX(260%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes goldSoftGlow {
+  0%, 100% {
+    box-shadow: 0 8px 22px rgba(229, 161, 0, 0.34), 0 0 0 0 rgba(255, 215, 0, 0.36);
+  }
+  50% {
+    box-shadow: 0 10px 28px rgba(229, 161, 0, 0.48), 0 0 0 7px rgba(255, 215, 0, 0);
+  }
+}
+
+@keyframes goldIconBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(2.5px); }
+}
+
+.btn-gold-install {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(115deg, #B8860B 0%, #E5A100 26%, #FFD700 52%, #FFF1A6 68%, #E5A100 100%);
+  color: #1f1500;
+  border: 1px solid rgba(255, 241, 166, 0.85);
+  animation: goldSoftGlow 4s ease-in-out infinite;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease, opacity 0.28s ease;
+}
+
+.btn-gold-install:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(1.05);
+}
+
+.btn-gold-install:active {
+  transform: scale(0.97);
+}
+
+.btn-gold-install::after {
+  content: '';
+  position: absolute;
+  inset-block: -45%;
+  left: 0;
+  width: 44%;
+  background: linear-gradient(
+    110deg,
+    transparent 12%,
+    rgba(255, 255, 255, 0.82) 50%,
+    transparent 88%
+  );
+  animation: goldShimmerSweep 4s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.btn-gold-install > * {
+  position: relative;
+  z-index: 2;
+}
+
+.gold-icon-bob {
+  animation: goldIconBob 2.4s ease-in-out infinite;
+}
+
+@keyframes iosStepPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+.ios-step-pulse {
+  animation: iosStepPulse 2.6s ease-in-out infinite;
 }
