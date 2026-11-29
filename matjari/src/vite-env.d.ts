@@ -97,4 +97,14 @@ declare module 'lucide-react' {
   export const Play: LucideIcon;
   export const BadgePercent: LucideIcon;
   export const SlidersHorizontal: LucideIcon;
+  export const WifiOff: LucideIcon;
+  export const Truck: LucideIcon;
+  export const Download: LucideIcon;
+  export const LayoutGrid: LucideIcon;
+  export const ZoomIn: LucideIcon;
+  export const PlusSquare: LucideIcon;
+  export const Share: LucideIcon;
+  export const Bell: LucideIcon;
+  export const Headphones: LucideIcon;
+  export const Boxes: LucideIcon;
 }

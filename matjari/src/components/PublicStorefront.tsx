@@ -17,6 +17,11 @@ import {
   Star,
   X,
   Package,
+  Download,
+  Home,
+  LayoutGrid,
+  ZoomIn,
+  CheckCircle2,
 } from 'lucide-react';
 import { Store, Product, CartItem, StoreThemeId } from '../types';
 import { UpgradeBanner } from './UpgradeBanner';
@@ -30,7 +35,7 @@ interface PublicStorefrontProps {
   store: Store | null;
   products: Product[];
   cart: CartItem[];
-  onAddToCart: (product: Product) => void;
+  onAddToCart: (product: Product, quantity?: number) => void;
   onUpdateQuantity?: (productId: string, delta: number) => void;
   onOpenCart: () => void;
   onBackToDashboard: () => void;
@@ -38,6 +43,11 @@ interface PublicStorefrontProps {
   previewMode?: boolean;
   themeOverride?: StoreThemeId;
   embeddedPreview?: boolean;
+  pwaInstall?: {
+    isInstalled: boolean;
+    isMobile: boolean;
+    onInstall: () => void;
+  };
 }
 
 type SortOption = 'default' | 'price_asc' | 'price_desc';
@@ -60,6 +70,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   previewMode = false,
   themeOverride,
   embeddedPreview = false,
+  pwaInstall,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const { t, toggleLang, isArabic } = useLanguage();
@@ -67,7 +78,18 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [catalogViewMode, setCatalogViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [detailQty, setDetailQty] = useState(1);
+  const [isImageZoomed, setIsImageZoomed] = useState(false);
+  const [isCategoriesOpen, setIsCategoriesOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [cartToast, setCartToast] = useState<string>('');
+  const [cartPopKey, setCartPopKey] = useState(0);
   const [addedAnimationId, setAddedAnimationId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDetailQty(1);
+    setIsImageZoomed(false);
+  }, [selectedProduct?.id]);
 
   useEffect(() => {
     setSelectedCategory(t('all'));
@@ -179,12 +201,32 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const featuredProduct = products[0] || null;
   const editorialHighlights = products.slice(0, 2);
 
-  const handleAdd = (p: Product) => {
-    if (!canOrder) return;
-    onAddToCart(p);
+  const handleAdd = (p: Product, qty = 1) => {
+    if (!canOrder || p.is_available === 0) return;
+    onAddToCart(p, qty);
     setAddedAnimationId(p.id);
+    setCartPopKey((k) => k + 1);
+    setCartToast(
+      isArabic ? `تمت إضافة «${p.name}» إلى السلة` : `Added "${p.name}" to cart`
+    );
     window.setTimeout(() => setAddedAnimationId((curr) => (curr === p.id ? null : curr)), 1200);
+    window.setTimeout(() => setCartToast(''), 2600);
   };
+
+  const relatedProducts = useMemo(() => {
+    if (!selectedProduct) return [];
+    const sameCat = products.filter(
+      (p) =>
+        p.id !== selectedProduct.id &&
+        (p.category || fallbackCategory) === (selectedProduct.category || fallbackCategory)
+    );
+    const others = products.filter(
+      (p) =>
+        p.id !== selectedProduct.id &&
+        (p.category || fallbackCategory) !== (selectedProduct.category || fallbackCategory)
+    );
+    return [...sameCat, ...others].slice(0, 6);
+  }, [selectedProduct, products, fallbackCategory]);
 
   const scrollToCatalog = () => {
     const el = document.getElementById('store-catalog-section');
@@ -241,16 +283,16 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           : 'bg-white text-[#0084d6]';
 
   const gridClass = isMinimal
-    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-11'
+    ? 'grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-3 gap-x-4 sm:gap-x-8 gap-y-7 sm:gap-y-11'
     : isBoutique
-      ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7'
+      ? 'grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-7'
       : isCatalog
         ? catalogViewMode === 'list'
           ? 'flex flex-col gap-3'
-          : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4'
+          : 'grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4'
         : isTech
-          ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5'
-          : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 sm:gap-6';
+          ? 'grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5'
+          : 'grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-6';
 
   const mediaAspectClass = isMinimal
     ? 'aspect-[4/5]'
@@ -340,7 +382,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     <div
       dir={isArabic ? 'rtl' : 'ltr'}
       data-store-theme={activeTheme}
-      className={`min-h-screen flex flex-col justify-between font-cairo transition-colors ${shellClass}`}
+      className={`min-h-screen flex flex-col justify-between font-cairo transition-colors ${!embeddedPreview ? 'pb-bottom-nav' : ''} ${shellClass}`}
     >
       {/* 1. THEME ANNOUNCEMENT RIBBON + NAVBAR */}
       <header className={`${embeddedPreview ? 'relative' : 'sticky top-0'} z-30 backdrop-blur-md transition-colors ${headerClass}`}>
@@ -465,12 +507,25 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-end">
+            <div className="flex items-center justify-end gap-1.5">
+              {!embeddedPreview && pwaInstall && !pwaInstall.isInstalled && (
+                <button
+                  type="button"
+                  onClick={pwaInstall.onInstall}
+                  aria-label={isArabic ? 'تثبيت المتجر' : 'Install Store'}
+                  title={isArabic ? 'تثبيت التطبيق' : 'Install App'}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 px-2.5 py-2 text-xs font-extrabold border border-zinc-300 text-zinc-900 hover:border-zinc-950 transition-colors cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span className="hidden md:inline">{isArabic ? 'تثبيت التطبيق' : 'Install App'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={!canOrder}
                 onClick={onOpenCart}
-                className={`relative inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 font-extrabold text-xs active:scale-95 transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${cartButtonClass}`}
+                key={`min-cart-${cartPopKey}`}
+                className={`relative inline-flex min-h-[40px] items-center gap-2 px-3 sm:px-4 py-2 font-extrabold text-xs active:scale-95 transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${cartPopKey > 0 ? 'animate-cartPop' : ''} ${cartButtonClass}`}
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span className="hidden sm:inline">{t('shopping_cart')}</span>
@@ -530,12 +585,50 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
               </div>
             )}
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {!embeddedPreview && (
+                <button
+                  type="button"
+                  onClick={() => setIsSearchOpen(true)}
+                  aria-label={isArabic ? 'بحث عن منتج' : 'Search products'}
+                  className={`lg:hidden grid h-10 w-10 place-items-center border transition-colors cursor-pointer ${isTech
+                    ? 'rounded-xl text-slate-200 border-slate-700 hover:border-cyan-500/50'
+                    : isBoutique
+                      ? 'rounded-full text-stone-800 border-amber-900/20'
+                      : 'rounded-xl text-slate-700 border-slate-200'
+                    }`}
+                >
+                  <Search className="w-4 h-4" />
+                </button>
+              )}
+
+              {!embeddedPreview && pwaInstall && !pwaInstall.isInstalled && (
+                <button
+                  type="button"
+                  onClick={pwaInstall.onInstall}
+                  aria-label={pwaInstall.isMobile ? (isArabic ? 'إضافة إلى الشاشة الرئيسية' : 'Add to Home Screen') : (isArabic ? 'تثبيت التطبيق' : 'Install App')}
+                  title={pwaInstall.isMobile ? (isArabic ? 'إضافة إلى الشاشة الرئيسية' : 'Add to Home Screen') : (isArabic ? 'تثبيت التطبيق' : 'Install App')}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-extrabold border transition-colors cursor-pointer ${isTech
+                    ? 'rounded-xl text-cyan-300 border-cyan-500/40 bg-cyan-950/50 hover:bg-cyan-950'
+                    : isBoutique
+                      ? 'rounded-full text-[#8c2f13] border-amber-900/25 bg-amber-50 hover:bg-amber-100'
+                      : isCatalog
+                        ? 'rounded-xl text-emerald-800 border-emerald-200 bg-emerald-50 hover:bg-emerald-100'
+                        : 'rounded-xl text-sky-800 border-sky-200 bg-sky-50 hover:bg-sky-100'
+                    }`}
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span className="hidden md:inline">
+                    {isArabic ? 'تثبيت التطبيق' : 'Install App'}
+                  </span>
+                </button>
+              )}
+
               {!embeddedPreview && (
                 <button
                   type="button"
                   onClick={toggleLang}
-                  className={`flex items-center gap-1 px-2.5 py-2 text-xs font-bold border transition-colors cursor-pointer ${isTech
+                  className={`flex min-h-[40px] items-center gap-1 px-2.5 py-2 text-xs font-bold border transition-colors cursor-pointer ${isTech
                     ? 'rounded-xl text-slate-200 border-slate-700 hover:border-cyan-500/50 hover:bg-slate-800'
                     : isBoutique
                       ? 'rounded-full text-stone-800 border-amber-900/20 hover:bg-amber-100/60'
@@ -546,7 +639,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                     className={`w-3.5 h-3.5 ${isTech ? 'text-cyan-400' : isBoutique ? 'text-[#8c2f13]' : isCatalog ? 'text-emerald-600' : 'text-[#0084d6]'
                       }`}
                   />
-                  <span>{t('lang_switch')}</span>
+                  <span className="hidden sm:inline">{t('lang_switch')}</span>
                 </button>
               )}
 
@@ -554,7 +647,8 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                 type="button"
                 disabled={!canOrder}
                 onClick={onOpenCart}
-                className={`relative inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 font-extrabold text-xs sm:text-sm active:scale-95 transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${cartButtonClass}`}
+                key={`hdr-cart-${cartPopKey}`}
+                className={`relative inline-flex min-h-[40px] items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 font-extrabold text-xs sm:text-sm active:scale-95 transition-all shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${cartPopKey > 0 ? 'animate-cartPop' : ''} ${cartButtonClass}`}
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span className="hidden sm:inline">{t('shopping_cart')}</span>
@@ -1458,13 +1552,13 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
                   {/* Product Card Body */}
                   <div
-                    className={`${isMinimal ? 'pt-4 px-0.5' : isCatalog ? 'p-3.5' : 'p-4 sm:p-5'
+                    className={`${isMinimal ? 'pt-3 sm:pt-4 px-0.5' : isCatalog ? 'p-2.5 sm:p-3.5' : 'p-3 sm:p-5'
                       } flex-1 flex flex-col justify-between`}
                   >
                     <div className={isBoutique ? 'text-center' : ''}>
                       <h3
                         onClick={() => setSelectedProduct(p)}
-                        className={`font-black ${isCatalog ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} leading-snug line-clamp-2 cursor-pointer transition-colors ${isTech
+                        className={`font-black ${isCatalog ? 'text-xs sm:text-sm' : 'text-xs sm:text-base'} leading-snug line-clamp-2 cursor-pointer transition-colors ${isTech
                           ? 'text-white hover:text-cyan-300'
                           : isMinimal
                             ? 'text-zinc-950 hover:text-zinc-600'
@@ -1478,7 +1572,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
                       {!isCatalog && (
                         <p
-                          className={`text-xs line-clamp-2 mt-1.5 leading-relaxed font-medium ${isTech
+                          className={`hidden sm:line-clamp-2 text-xs mt-1.5 leading-relaxed font-medium ${isTech
                             ? 'text-slate-400'
                             : isMinimal
                               ? 'text-zinc-500'
@@ -1494,22 +1588,22 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                     </div>
 
                     <div
-                      className={`pt-3.5 mt-3.5 border-t ${isTech
+                      className={`pt-2.5 sm:pt-3.5 mt-2.5 sm:mt-3.5 border-t ${isTech
                         ? 'border-slate-800'
                         : isMinimal
                           ? 'border-zinc-200/80'
                           : isBoutique
                             ? 'border-amber-900/10'
                             : 'border-slate-100'
-                        } ${isCatalog || isBoutique ? 'space-y-2.5' : 'flex items-center justify-between gap-2'}`}
+                        } space-y-2 sm:space-y-0 ${isCatalog || isBoutique ? 'sm:space-y-2.5' : 'sm:flex sm:items-center sm:justify-between sm:gap-2'}`}
                     >
                       {!isBoutique && (
                         <div>
                           {!isCatalog && !isMinimal && (
-                            <span className="text-[10px] block font-bold text-slate-400">{t('price_label')}</span>
+                            <span className="hidden sm:block text-[10px] font-bold text-slate-400">{t('price_label')}</span>
                           )}
                           <span
-                            className={`text-base sm:text-lg font-black font-mono ${isTech
+                            className={`text-sm sm:text-lg font-black font-mono ${isTech
                               ? 'text-cyan-400'
                               : isMinimal
                                 ? 'text-zinc-950'
@@ -1519,14 +1613,14 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                               }`}
                           >
                             {formatPrice(p.price)}{' '}
-                            <span className={`text-[11px] font-extrabold ${isTech ? 'text-slate-300' : 'text-slate-500'}`}>
+                            <span className={`text-[10.5px] sm:text-[11px] font-extrabold ${isTech ? 'text-slate-300' : 'text-slate-500'}`}>
                               {currency}
                             </span>
                           </span>
                         </div>
                       )}
 
-                      {renderCardAction(p, isCatalog || isBoutique)}
+                      {renderCardAction(p, true)}
                     </div>
                   </div>
                 </article>
@@ -1536,117 +1630,408 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         )}
       </main>
 
-      {/* 4. ENHANCED THEMED PRODUCT QUICK-VIEW MODAL */}
+      {/* 4. APP-LIKE PRODUCT DETAILS BOTTOM SHEET / MODAL */}
       {selectedProduct && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={() => setSelectedProduct(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm font-cairo"
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-sm font-cairo"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`max-w-xl w-full overflow-hidden shadow-2xl border animate-fadeIn ${isTech
-              ? 'rounded-2xl bg-[#0f172a] border-cyan-500/35 text-slate-100'
+            className={`max-w-xl w-full max-h-[94dvh] flex flex-col overflow-hidden shadow-2xl border animate-sheetUp ${isTech
+              ? 'rounded-t-3xl sm:rounded-2xl bg-[#0f172a] border-cyan-500/35 text-slate-100'
               : isMinimal
-                ? 'rounded-none bg-white border-zinc-300 text-zinc-950'
+                ? 'rounded-t-2xl sm:rounded-none bg-white border-zinc-300 text-zinc-950'
                 : isBoutique
-                  ? 'rounded-3xl bg-[#fffaf4] border-amber-900/20 text-stone-900'
-                  : 'rounded-3xl bg-white border-slate-200 text-slate-900'
+                  ? 'rounded-t-3xl sm:rounded-3xl bg-[#fffaf4] border-amber-900/20 text-stone-900'
+                  : 'rounded-t-3xl sm:rounded-3xl bg-white border-slate-200 text-slate-900'
               }`}
           >
-            <div className={`relative aspect-[4/3] w-full ${isTech ? 'bg-slate-900' : isBoutique ? 'bg-[#f6ede2]' : 'bg-slate-100'}`}>
-              <img
-                src={selectedProduct.image_data || FALLBACK_PRODUCT_SVG}
-                alt={selectedProduct.name}
-                onError={(e) => {
-                  e.currentTarget.src = FALLBACK_PRODUCT_SVG;
-                }}
-                className="w-full h-full object-cover"
-              />
-              <button
-                type="button"
-                onClick={() => setSelectedProduct(null)}
-                aria-label={isArabic ? 'إغلاق' : 'Close'}
-                className={`absolute top-3 ${isArabic ? 'left-3' : 'right-3'} w-9 h-9 rounded-full bg-white/95 text-slate-900 shadow-md flex items-center justify-center hover:bg-white cursor-pointer`}
-              >
-                <X className="w-4 h-4" />
-              </button>
+            {/* Mobile grab handle */}
+            <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+              <span className={`h-1.5 w-12 rounded-full ${isTech ? 'bg-slate-700' : 'bg-slate-300'}`} />
             </div>
 
-            <div className="p-6 space-y-4">
-              <div className="flex items-center justify-between gap-3">
-                <span
-                  className={`text-xs font-black px-3 py-1 ${isTech
-                    ? 'rounded-md bg-cyan-950 text-cyan-300 border border-cyan-500/30 font-mono'
-                    : isMinimal
-                      ? 'rounded-none bg-zinc-100 text-zinc-900 uppercase tracking-wider text-[11px]'
-                      : isBoutique
-                        ? 'rounded-full bg-amber-100 text-[#8c2f13]'
-                        : isCatalog
-                          ? 'rounded-lg bg-emerald-50 text-emerald-700'
-                          : 'rounded-full bg-[#e6f4fe] text-[#0084d6]'
-                    }`}
+            {/* Scrollable Detail Content */}
+            <div className="flex-1 overflow-y-auto">
+              {/* Zoomable Product Image */}
+              <div
+                onClick={() => setIsImageZoomed(true)}
+                className={`relative aspect-[4/3] w-full cursor-zoom-in ${isTech ? 'bg-slate-900' : isBoutique ? 'bg-[#f6ede2]' : 'bg-slate-100'}`}
+              >
+                <img
+                  src={selectedProduct.image_data || FALLBACK_PRODUCT_SVG}
+                  alt={selectedProduct.name}
+                  onError={(e) => {
+                    e.currentTarget.src = FALLBACK_PRODUCT_SVG;
+                  }}
+                  className="w-full h-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedProduct(null);
+                  }}
+                  aria-label={isArabic ? 'إغلاق' : 'Close'}
+                  className={`absolute top-3 ${isArabic ? 'left-3' : 'right-3'} w-10 h-10 rounded-full bg-white/95 text-slate-900 shadow-md flex items-center justify-center hover:bg-white cursor-pointer`}
                 >
-                  {selectedProduct.category || fallbackCategory}
-                </span>
-                <span
-                  className={`text-xl font-black font-mono ${isTech
-                    ? 'text-cyan-400'
-                    : isMinimal
-                      ? 'text-zinc-950'
-                      : isBoutique
-                        ? 'text-[#8c2f13]'
-                        : isCatalog
-                          ? 'text-emerald-700'
-                          : 'text-[#0084d6]'
-                    }`}
+                  <X className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsImageZoomed(true);
+                  }}
+                  aria-label={isArabic ? 'تكبير الصورة' : 'Zoom image'}
+                  className={`absolute bottom-3 ${isArabic ? 'left-3' : 'right-3'} inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 text-white px-3 py-1.5 text-[11px] font-bold backdrop-blur-sm cursor-pointer`}
                 >
-                  {formatPrice(selectedProduct.price)} {currency}
-                </span>
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  <span>{isArabic ? 'تكبير' : 'Zoom'}</span>
+                </button>
               </div>
 
-              <h3 className="text-lg sm:text-xl font-black">{selectedProduct.name}</h3>
-              <p className={`text-xs sm:text-sm leading-7 font-medium ${isTech ? 'text-slate-300' : 'text-slate-600'}`}>
-                {selectedProduct.description ||
-                  (isArabic ? 'منتج مميز بأعلى معايير الجودة مع إمكانية الطلب المباشر.' : 'Premium product crafted with quality and direct ordering.')}
-              </p>
-
-              <div
-                className={`pt-4 border-t flex flex-wrap items-center gap-3 ${isTech ? 'border-slate-800' : isBoutique ? 'border-amber-900/15' : 'border-slate-100'
-                  }`}
-              >
-                <div className="flex-1">{renderCardAction(selectedProduct, true)}</div>
-                {storeWhatsAppHref && (
-                  <a
-                    href={buildStoreWhatsAppUrl(
-                      store?.whatsapp_number,
-                      isArabic
-                        ? `مرحبًا، أرغب في الاستفسار عن منتج "${selectedProduct.name}" (${formatPrice(selectedProduct.price)} ${currency})`
-                        : `Hello, I have a question about "${selectedProduct.name}" (${formatPrice(selectedProduct.price)} ${currency})`
-                    )!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5 border transition-colors ${isTech
-                      ? 'rounded-xl border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+              <div className="p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-xs font-black px-3 py-1 ${isTech
+                        ? 'rounded-md bg-cyan-950 text-cyan-300 border border-cyan-500/30 font-mono'
+                        : isMinimal
+                          ? 'rounded-none bg-zinc-100 text-zinc-900 uppercase tracking-wider text-[11px]'
+                          : isBoutique
+                            ? 'rounded-full bg-amber-100 text-[#8c2f13]'
+                            : isCatalog
+                              ? 'rounded-lg bg-emerald-50 text-emerald-700'
+                              : 'rounded-full bg-[#e6f4fe] text-[#0084d6]'
+                        }`}
+                    >
+                      {selectedProduct.category || fallbackCategory}
+                    </span>
+                    <span
+                      className={`text-[11px] font-extrabold px-2.5 py-1 rounded-full ${selectedProduct.is_available === 0
+                        ? 'bg-rose-100 text-rose-700'
+                        : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                    >
+                      {selectedProduct.is_available === 0 ? t('unavailable') : t('available')}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-xl font-black font-mono ${isTech
+                      ? 'text-cyan-400'
                       : isMinimal
-                        ? 'rounded-none border-zinc-300 text-zinc-900 hover:border-zinc-950'
-                        : 'rounded-2xl border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        ? 'text-zinc-950'
+                        : isBoutique
+                          ? 'text-[#8c2f13]'
+                          : isCatalog
+                            ? 'text-emerald-700'
+                            : 'text-[#0084d6]'
                       }`}
                   >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>{isArabic ? 'اسأل عبر واتساب' : 'Ask on WhatsApp'}</span>
-                  </a>
+                    {formatPrice(selectedProduct.price)} {currency}
+                  </span>
+                </div>
+
+                <h3 className="text-lg sm:text-xl font-black leading-snug">{selectedProduct.name}</h3>
+                <p className={`text-xs sm:text-sm leading-7 font-medium ${isTech ? 'text-slate-300' : 'text-slate-600'}`}>
+                  {selectedProduct.description ||
+                    (isArabic ? 'منتج مميز بأعلى معايير الجودة مع إمكانية الطلب المباشر.' : 'Premium product crafted with quality and direct ordering.')}
+                </p>
+
+                {/* Quantity Picker */}
+                {canOrder && selectedProduct.is_available !== 0 && (
+                  <div className={`flex items-center justify-between rounded-2xl border p-3.5 ${isTech ? 'border-slate-800 bg-slate-900/70' : 'border-slate-200 bg-slate-50'}`}>
+                    <span className="text-xs sm:text-sm font-extrabold">
+                      {isArabic ? 'اختر الكمية' : 'Select quantity'}
+                    </span>
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
+                        aria-label={isArabic ? 'تقليل الكمية' : 'Decrease'}
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center font-black cursor-pointer ${isTech ? 'bg-slate-800 text-white' : 'bg-white border border-slate-200 text-slate-800'}`}
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <span className="min-w-[32px] text-center text-base font-black font-mono">
+                        {formatCount(detailQty)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDetailQty((q) => Math.min(99, q + 1))}
+                        aria-label={isArabic ? 'زيادة الكمية' : 'Increase'}
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center font-black cursor-pointer ${isTech ? 'bg-slate-800 text-white' : 'bg-white border border-slate-200 text-slate-800'}`}
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Related Products Horizontal Carousel */}
+                {relatedProducts.length > 0 && (
+                  <div className="pt-2 space-y-2.5">
+                    <h4 className="text-xs font-black opacity-75">
+                      {isArabic ? 'منتجات قد تعجبك أيضًا' : 'Related products'}
+                    </h4>
+                    <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                      {relatedProducts.map((rel) => (
+                        <button
+                          key={rel.id}
+                          type="button"
+                          onClick={() => setSelectedProduct(rel)}
+                          className={`w-32 shrink-0 rounded-2xl border overflow-hidden text-start transition-all cursor-pointer ${isTech ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'}`}
+                        >
+                          <img
+                            src={rel.image_data || FALLBACK_PRODUCT_SVG}
+                            alt={rel.name}
+                            className="h-24 w-full object-cover"
+                          />
+                          <div className="p-2">
+                            <span className="block text-[11px] font-black line-clamp-1">{rel.name}</span>
+                            <span className="block text-[11px] font-extrabold text-[#0084d6] mt-0.5 font-mono">
+                              {formatPrice(rel.price)} {currency}
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
+            </div>
+
+            {/* Sticky Bottom Action Bar (Never covers content) */}
+            <div
+              className={`px-5 py-3.5 border-t flex items-center gap-2.5 shrink-0 pb-safe ${isTech ? 'border-slate-800 bg-[#0b1120]' : isBoutique ? 'border-amber-900/15 bg-[#fffaf4]' : 'border-slate-200 bg-white'
+                }`}
+            >
+              <button
+                type="button"
+                disabled={!canOrder || selectedProduct.is_available === 0}
+                onClick={() => {
+                  handleAdd(selectedProduct, detailQty);
+                  setSelectedProduct(null);
+                }}
+                className={`flex-1 min-h-[48px] px-4 text-sm font-black inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 ${cartButtonClass}`}
+              >
+                <ShoppingBag className="w-4 h-4" />
+                <span>
+                  {isArabic ? 'أضف إلى السلة' : 'Add to Cart'} · {formatPrice(selectedProduct.price * detailQty)} {currency}
+                </span>
+              </button>
+
+              {storeWhatsAppHref && (
+                <a
+                  href={buildStoreWhatsAppUrl(
+                    store?.whatsapp_number,
+                    isArabic
+                      ? `مرحبًا، أرغب في الاستفسار عن منتج "${selectedProduct.name}" (${formatPrice(selectedProduct.price)} ${currency})`
+                      : `Hello, I have a question about "${selectedProduct.name}" (${formatPrice(selectedProduct.price)} ${currency})`
+                  )!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={isArabic ? 'اسأل عبر واتساب' : 'Ask on WhatsApp'}
+                  className="min-h-[48px] min-w-[48px] px-3.5 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5b] text-white font-black inline-flex items-center justify-center gap-1.5 shrink-0"
+                >
+                  <MessageCircle className="w-5 h-5" />
+                  <span className="hidden sm:inline text-xs">{isArabic ? 'واتساب' : 'WhatsApp'}</span>
+                </a>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* Floating Cart Button for Quick Mobile Access */}
+      {/* Fullscreen Image Zoom Lightbox */}
+      {isImageZoomed && selectedProduct && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setIsImageZoomed(false)}
+          className="fixed inset-0 z-[80] bg-black/95 flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setIsImageZoomed(false)}
+            aria-label={isArabic ? 'إغلاق التكبير' : 'Close zoom'}
+            className="absolute top-4 end-4 w-11 h-11 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src={selectedProduct.image_data || FALLBACK_PRODUCT_SVG}
+            alt={selectedProduct.name}
+            className="max-h-[88dvh] max-w-full object-contain rounded-2xl"
+          />
+        </div>
+      )}
+
+      {/* Mobile Categories Bottom Sheet */}
+      {isCategoriesOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setIsCategoriesOpen(false)}
+          className="lg:hidden fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 backdrop-blur-sm font-cairo"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-h-[82dvh] rounded-t-3xl bg-white text-slate-900 shadow-2xl flex flex-col overflow-hidden animate-sheetUp pb-safe"
+          >
+            <div className="flex justify-center pt-3 pb-1 shrink-0">
+              <span className="h-1.5 w-12 rounded-full bg-slate-300" />
+            </div>
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-base font-black">{isArabic ? 'أقسام المتجر' : 'Store Categories'}</h3>
+              <button
+                type="button"
+                onClick={() => setIsCategoriesOpen(false)}
+                className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    setIsCategoriesOpen(false);
+                    scrollToCatalog();
+                  }}
+                  className={`w-full min-h-[48px] rounded-2xl px-4 py-3 flex items-center justify-between text-sm font-extrabold border transition-colors ${selectedCategory === cat
+                    ? 'bg-[#071B33] text-white border-[#071B33]'
+                    : 'bg-slate-50 text-slate-800 border-slate-200/80'
+                    }`}
+                >
+                  <span>{cat}</span>
+                  <span className={`text-xs px-2.5 py-0.5 rounded-full font-black ${selectedCategory === cat ? 'bg-white/20 text-white' : 'bg-white text-slate-600'}`}>
+                    {formatCount(categoryCounts[cat] || 0)}
+                  </span>
+                </button>
+              ))}
+
+              {pwaInstall && !pwaInstall.isInstalled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCategoriesOpen(false);
+                    pwaInstall.onInstall();
+                  }}
+                  className="w-full min-h-[50px] mt-3 rounded-2xl bg-gradient-to-l from-[#071B33] to-[#103C68] text-white px-4 py-3 flex items-center justify-center gap-2 text-sm font-black"
+                >
+                  <Download className="w-4 h-4 text-[#38D5FF]" />
+                  <span>{isArabic ? 'إضافة المتجر إلى الشاشة الرئيسية' : 'Add Store to Home Screen'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Instant Search Bottom Sheet */}
+      {isSearchOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setIsSearchOpen(false)}
+          className="lg:hidden fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 backdrop-blur-sm font-cairo"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full h-[82dvh] rounded-t-3xl bg-white text-slate-900 shadow-2xl flex flex-col overflow-hidden animate-sheetUp pb-safe"
+          >
+            <div className="flex justify-center pt-3 pb-1 shrink-0">
+              <span className="h-1.5 w-12 rounded-full bg-slate-300" />
+            </div>
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2 shrink-0">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  autoFocus
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder={isArabic ? 'ابحث باسم المنتج أو القسم…' : 'Search products or categories…'}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 ps-10 pe-3 text-base font-medium focus:bg-white focus:border-[#0084d6] focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSearchOpen(false)}
+                className="min-h-[44px] px-3 text-xs font-extrabold text-slate-600"
+              >
+                {isArabic ? 'إغلاق' : 'Close'}
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              {filteredProducts.length === 0 ? (
+                <p className="py-12 text-center text-sm font-bold text-slate-400">
+                  {isArabic ? 'لا توجد نتائج مطابقة لبحثك' : 'No matching products'}
+                </p>
+              ) : (
+                filteredProducts.slice(0, 12).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setIsSearchOpen(false);
+                      setSelectedProduct(p);
+                    }}
+                    className="w-full rounded-2xl border border-slate-200/80 bg-slate-50 p-2.5 flex items-center gap-3 text-start"
+                  >
+                    <img
+                      src={p.image_data || FALLBACK_PRODUCT_SVG}
+                      alt={p.name}
+                      className="w-14 h-14 rounded-xl object-cover shrink-0 bg-white"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-sm font-black text-slate-900 truncate">{p.name}</span>
+                      <span className="block text-xs font-black text-[#0084d6] font-mono mt-0.5">
+                        {formatPrice(p.price)} {currency}
+                      </span>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add-to-Cart Floating Toast */}
+      {cartToast && !embeddedPreview && (
+        <div
+          role="status"
+          className="fixed bottom-24 lg:bottom-6 inset-x-4 sm:inset-x-auto sm:start-1/2 sm:-translate-x-1/2 z-[60] mx-auto max-w-sm rounded-2xl bg-[#071B33] text-white px-4 py-3 text-xs font-extrabold shadow-2xl border border-sky-400/30 flex items-center justify-between gap-3 animate-sheetUp"
+        >
+          <span className="flex items-center gap-2 truncate">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="truncate">{cartToast}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setCartToast('');
+              onOpenCart();
+            }}
+            className="shrink-0 rounded-xl bg-[#0099DC] px-3 py-1.5 text-[11px] font-black text-white cursor-pointer"
+          >
+            {isArabic ? 'عرض السلة' : 'View cart'}
+          </button>
+        </div>
+      )}
+
+      {/* Desktop Floating Cart Button (Hidden on mobile where Bottom Nav handles Cart) */}
       {!embeddedPreview && totalCartCount > 0 && (
-        <div className={`fixed bottom-6 ${isArabic ? 'left-6' : 'right-6'} z-40`}>
+        <div className={`hidden lg:block fixed bottom-6 ${isArabic ? 'left-6' : 'right-6'} z-40`}>
           <button
             type="button"
             disabled={!canOrder}
@@ -1661,13 +2046,81 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         </div>
       )}
 
-      {/* Floating Store Owner WhatsApp Button (strictly the merchant's own number) */}
+      {/* Mobile Storefront Bottom Navigation (Safe Area Supported) */}
+      {!embeddedPreview && (
+        <nav
+          aria-label={isArabic ? 'شريط التنقل السريع للمتجر' : 'Mobile store navigation'}
+          className={`lg:hidden fixed bottom-0 inset-x-0 z-50 border-t backdrop-blur-lg shadow-[0_-8px_28px_rgba(7,27,51,0.1)] ${isTech
+            ? 'bg-[#0b1120]/95 border-slate-800 text-slate-300'
+            : isBoutique
+              ? 'bg-[#fffaf4]/95 border-amber-900/15 text-stone-700'
+              : 'bg-white/95 border-slate-200 text-slate-600'
+            }`}
+          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        >
+          <div className="grid grid-cols-4 h-[64px] max-w-lg mx-auto px-1">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategory(t('all'));
+                setSearchTerm('');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform ${selectedCategory === t('all') && !isCategoriesOpen && !isSearchOpen
+                ? isTech ? 'text-cyan-400' : isBoutique ? 'text-[#8c2f13]' : isCatalog ? 'text-emerald-600' : 'text-[#0084d6]'
+                : ''
+                }`}
+            >
+              <Home className="w-5 h-5" />
+              <span className="text-[10.5px] font-black">{isArabic ? 'الرئيسية' : 'Home'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsCategoriesOpen(true)}
+              className={`flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform ${isCategoriesOpen ? (isTech ? 'text-cyan-400' : 'text-[#0084d6]') : ''}`}
+            >
+              <LayoutGrid className="w-5 h-5" />
+              <span className="text-[10.5px] font-bold">{isArabic ? 'الأقسام' : 'Categories'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsSearchOpen(true)}
+              className={`flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform ${isSearchOpen ? (isTech ? 'text-cyan-400' : 'text-[#0084d6]') : ''}`}
+            >
+              <Search className="w-5 h-5" />
+              <span className="text-[10.5px] font-bold">{isArabic ? 'البحث' : 'Search'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!canOrder}
+              onClick={onOpenCart}
+              key={`nav-cart-${cartPopKey}`}
+              className={`relative flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform disabled:opacity-45 ${cartPopKey > 0 ? 'animate-cartPop' : ''}`}
+            >
+              <span className="relative">
+                <ShoppingBag className="w-5 h-5" />
+                {totalCartCount > 0 && (
+                  <span className="absolute -top-1.5 -end-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-sm">
+                    {totalCartCount > 99 ? '99+' : totalCartCount}
+                  </span>
+                )}
+              </span>
+              <span className="text-[10.5px] font-bold">{isArabic ? 'السلة' : 'Cart'}</span>
+            </button>
+          </div>
+        </nav>
+      )}
+
+      {/* Floating Store Owner WhatsApp Button (lifted above Mobile Bottom Nav so zero overlap) */}
       {!embeddedPreview && storeWhatsAppHref && (
         <FloatingWhatsAppButton
           scope="storefront"
           ar={isArabic}
           href={storeWhatsAppHref}
-          offsetBottom={!isArabic && totalCartCount > 0}
+          offsetBottom={true}
           tooltip={
             isArabic
               ? `تواصل مع ${store?.name || 'المتجر'} على واتساب`

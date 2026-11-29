@@ -1,0 +1,42 @@
+{
+  "id": "/ar/hub/stores/?view=store_owner",
+  "name": "دعيدر | منصة متجري",
+  "short_name": "متجري",
+  "description": "إدارة متجرك الإلكتروني ومنتجاتك وطلباتك من أي مكان عبر منصة متجري من دعيدر للحلول البرمجية.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/ar/hub/stores/?view=store_owner",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#f7fafe",
+  "theme_color": "#0084d6",
+  "categories": ["business", "shopping", "productivity"],
+  "icons": [
+    {
+      "src": "/matjari/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/matjari/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/matjari/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/matjari/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,5 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Store, Product, Subscription, User, OrderStatus, StoreOrder, StoreThemeId } from '../types';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Store,
+  Product,
+  Subscription,
+  User,
+  OrderStatus,
+  StoreOrder,
+  StoreThemeId,
+} from '../types';
 import { api } from '../services/api';
 import { OrderDetails } from './OrderDetails';
 import { ProductsView } from './ProductsView';
@@ -9,6 +17,7 @@ import { DomainManager } from './DomainManager';
 import { UpgradeBanner } from './UpgradeBanner';
 import { StoreThemePicker } from './StoreThemePicker';
 import { StoreLogoUploader } from './StoreLogoUploader';
+import { PwaInstallButton } from './PwaInstallSheet';
 import { DEFAULT_STORE_THEME, resolveStoreThemeId } from '../../../shared/store-themes';
 import { useLanguage } from '../context/LanguageContext';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
@@ -16,90 +25,1703 @@ import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildDaidarSupportWhatsAppUrl, normalizeWhatsAppPhone } from '../../../shared/whatsapp';
 import { storefrontUrl, preferredStorefrontUrl } from '../services/storefront-url';
 import { displayStorePlan, freeStorePlanName, isPaidStoreSubscription } from '../../lib/store-status';
-import {Package,ShoppingBag,Settings,ExternalLink,Copy,Check,LogOut,RefreshCw,MessageCircle,Home,CreditCard,Globe} from 'lucide-react';
-interface Props{user:User;initialStore:Store|null;subscription:Subscription|null;initialTab?:Tab;onLogout:()=>void;onPreviewStore:(id:string)=>void;onBackToHome?:()=>void}
-type Tab='overview'|'products'|'inventory'|'finance'|'orders'|'settings'|'subscription'|'domains';
-type SeenOrders={latestCreatedAt:string|null;idsAtLatest:string[]};
-function ordersSnapshot(orders:StoreOrder[]):SeenOrders{const latestCreatedAt=orders.reduce<string|null>((latest,order)=>!latest||order.created_at>latest?order.created_at:latest,null);return{latestCreatedAt,idsAtLatest:latestCreatedAt?orders.filter(order=>order.created_at===latestCreatedAt).map(order=>order.id):[]}}
-export const StoreOwnerDashboard:React.FC<Props>=({user,initialStore,subscription:initialSubscription,initialTab='overview',onLogout,onPreviewStore})=>{
- const {isArabic:ar,t}=useLanguage();
- const [store,setStore]=useState(initialStore),[subscription,setSubscription]=useState(initialSubscription),[products,setProducts]=useState<Product[]>([]),[orders,setOrders]=useState<StoreOrder[]>([]),[tab,setTab]=useState<Tab>(initialTab),[unreadOrderCount,setUnreadOrderCount]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(''),[copied,setCopied]=useState(false),[saving,setSaving]=useState(false),[savingOrderId,setSavingOrderId]=useState<string|null>(null),[showDomainHelp,setShowDomainHelp]=useState(false);
- const [orderSearch,setOrderSearch]=useState(''),[orderFilter,setOrderFilter]=useState<OrderStatus|''>('');
- const [newStoreTheme,setNewStoreTheme]=useState<StoreThemeId>(DEFAULT_STORE_THEME);
- const [pendingSettingsTheme,setPendingSettingsTheme]=useState<StoreThemeId>(()=>resolveStoreThemeId(initialStore?.theme_id));
- const tabRef=useRef<Tab>(initialTab);
- const upgradeSectionRef=useRef<HTMLDivElement>(null);
- const text=(a:string,b:string)=>ar?a:b;
- const syncOrderNotifications=useCallback((nextOrders:StoreOrder[],storeId:string,markAsRead=false)=>{const key=`matjari:orders-seen:${storeId}`;let seen:SeenOrders|null=null;try{const saved=localStorage.getItem(key);if(saved){const parsed=JSON.parse(saved) as Partial<SeenOrders>;if((parsed.latestCreatedAt===null||typeof parsed.latestCreatedAt==='string')&&Array.isArray(parsed.idsAtLatest))seen={latestCreatedAt:parsed.latestCreatedAt,idsAtLatest:parsed.idsAtLatest.filter((id):id is string=>typeof id==='string')}}}catch{}if(markAsRead||!seen){const snapshot=ordersSnapshot(nextOrders);try{localStorage.setItem(key,JSON.stringify(snapshot))}catch{}setUnreadOrderCount(0);return}const unread=nextOrders.filter(order=>{if((order.status==='completed_via_whatsapp'?'new':order.status)!=='new')return false;if(!seen!.latestCreatedAt)return true;return order.created_at>seen!.latestCreatedAt||(order.created_at===seen!.latestCreatedAt&&!seen!.idsAtLatest.includes(order.id))});setUnreadOrderCount(unread.length)},[]);
- const markOrdersSeen=useCallback((currentOrders:StoreOrder[],storeId?:string|null)=>{if(!storeId)return;try{localStorage.setItem(`matjari:orders-seen:${storeId}`,JSON.stringify(ordersSnapshot(currentOrders)))}catch{}setUnreadOrderCount(0)},[]);
- const openTab=useCallback((next:Tab)=>{tabRef.current=next;if(next==='orders')markOrdersSeen(orders,store?.id);setTab(next)},[markOrdersSeen,orders,store?.id]);
- const goToUpgrade=useCallback(()=>{openTab('subscription');window.setTimeout(()=>{upgradeSectionRef.current?.scrollIntoView({behavior:'smooth',block:'start'})},60)},[openTab]);
- useEffect(()=>{if(initialTab&&initialTab!==tabRef.current){tabRef.current=initialTab;setTab(initialTab)}},[initialTab]);
- const load=useCallback(async()=>{setLoading(true);setError('');try{const s=await api.session();if(!s)throw Error(ar?'انتهت الجلسة. سجل دخولك مرة أخرى.':'Your session expired. Sign in again.');setStore(s.store);setSubscription(s.subscription);if(s.store){const [p,o]=await Promise.all([api.getProducts(s.store.id),api.getOrders(s.store.id)]);setProducts(p);setOrders(o);syncOrderNotifications(o,s.store.id,tabRef.current==='orders')}else{setProducts([]);setOrders([])}}catch(e){setError(e instanceof Error?e.message:'Error')}finally{setLoading(false)}},[ar,user.id,syncOrderNotifications]);
- useEffect(()=>{void load()},[load]);
- useEffect(()=>{if(!store?.id)return;const poll=()=>{if(document.visibilityState==='hidden')return;void api.getOrders(store.id).then(next=>{setOrders(next);syncOrderNotifications(next,store.id,tabRef.current==='orders')}).catch(()=>{})};const timer=window.setInterval(poll,30000);return()=>window.clearInterval(timer)},[store?.id,syncOrderNotifications]);
- const start=subscription?.start_date?Date.parse(subscription.start_date+'T00:00:00Z'):Number.NaN,end=subscription?.end_date?Date.parse(subscription.end_date+'T23:59:59.999Z'):Number.NaN;
- const effectiveStatus=store?.effective_status||(store?.is_active!==1?'awaiting_activation':!subscription?'unsubscribed':!['active','trial'].includes(subscription.status)?subscription.status:!Number.isFinite(start)||!Number.isFinite(end)?'awaiting_activation':start>Date.now()?'scheduled':end<Date.now()?'expired':subscription.status);
- const active=!!store&&['active','trial'].includes(effectiveStatus);
- const paidSubscription=subscription?(typeof subscription.is_paid==='boolean'?subscription.is_paid:isPaidStoreSubscription(subscription)):false;
- const hasActivePaid=!!store&&(typeof store.is_paid_subscription==='boolean'?store.is_paid_subscription:(paidSubscription&&effectiveStatus==='active'));
- const needsUpgrade=!!store&&(typeof store.needs_upgrade==='boolean'?store.needs_upgrade:!hasActivePaid);
- const currentPlanLabel=hasActivePaid?displayStorePlan(subscription,ar):freeStorePlanName(ar);
- const ecosystemStatus=hasActivePaid?'active':paidSubscription?effectiveStatus:(store?.is_active===1?'free':effectiveStatus);
- const status=!store?text('لا يوجد متجر بعد','No store yet'):hasActivePaid?text('متجرك فعال','Store active'):effectiveStatus==='expired'?text('الاشتراك منتهي','Subscription expired'):effectiveStatus==='suspended'?text('المتجر موقوف','Store suspended'):effectiveStatus==='scheduled'?text('الاشتراك لم يبدأ بعد','Subscription has not started'):!store.is_active?text('بانتظار تفعيل المتجر والاشتراك','Store and subscription pending activation'):freeStorePlanName(ar);
- const [preferredUrl,setPreferredUrl]=useState('');
- useEffect(()=>{setPreferredUrl('');if(store)void preferredStorefrontUrl(store.id).then(setPreferredUrl)},[store?.id]);
- const hasDomain=!!preferredUrl&&new URL(preferredUrl).hostname!==window.location.hostname;
- const storeUrl=preferredUrl||(store?storefrontUrl(store.id):'');
- const support=buildDaidarSupportWhatsAppUrl('مرحباً، أحتاج مساعدة بخصوص متجر '+(store?.name||user.username)+(store?' ('+store.id+')':''));
- const tabs:{id:Tab;label:string;Icon:typeof Home;soon?:boolean}[]=[{id:'overview',label:text('متجري','Overview'),Icon:Home},{id:'products',label:text('المنتجات','Products'),Icon:Package},{id:'orders',label:text('الطلبات','Orders'),Icon:ShoppingBag},{id:'settings',label:text('بيانات المتجر','Store details'),Icon:Settings},{id:'subscription',label:text('الاشتراك والدعم','Subscription & support'),Icon:CreditCard},{id:'inventory',label:text('إدارة المخزون','Inventory management'),Icon:Package,soon:true},{id:'finance',label:text('إدارة الحسابات المالية','Financial accounts'),Icon:CreditCard,soon:true}];
- const normalizeSearch=(value:string)=>value.normalize('NFKC').toLocaleLowerCase().replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).trim();
- const query=normalizeSearch(orderSearch),phoneQuery=query.replace(/[\s()+-]/g,'');
- const filteredOrders=orders.filter(order=>(!orderFilter||(order.status==='completed_via_whatsapp'?'new':order.status)===orderFilter)&&(!query||normalizeSearch(order.customer_name).includes(query)||(phoneQuery.length>0&&normalizeSearch(order.customer_phone).replace(/[\s()+-]/g,'').includes(phoneQuery))));
- const orderStatuses:{value:OrderStatus;label:string}[]=[{value:'new',label:t('order_status_new')},{value:'contacted',label:t('order_status_contacted')},{value:'preparing',label:t('order_status_preparing')},{value:'shipped',label:t('order_status_shipped')},{value:'delivered',label:t('order_status_delivered')},{value:'cancelled',label:t('order_status_cancelled')}];
- async function copy(){try{await navigator.clipboard.writeText(storeUrl);setCopied(true);window.setTimeout(()=>setCopied(false),2000)}catch{setError(text('تعذر النسخ. انسخ الرابط الظاهر يدوياً.','Could not copy. Copy the displayed link manually.'))}}
- useEffect(()=>{setPendingSettingsTheme(resolveStoreThemeId(store?.theme_id))},[store?.theme_id]);
- async function create(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const b=new FormData(e.currentTarget);const rawWhatsapp=String(b.get('whatsapp_number')||'').trim();if(!normalizeWhatsAppPhone(rawWhatsapp)){setError(text('رقم الواتساب غير صالح — أدخل رقمًا مصريًا من 11 رقمًا مثل 010xxxxxxxx أو رقمًا دوليًا مثل 2010xxxxxxxx حتى يظهر زر واتساب في متجرك.','Invalid WhatsApp number — enter an 11-digit Egyptian number (010xxxxxxxx) or international number (2010xxxxxxxx).'));return;}setSaving(true);setError('');try{await api.createStore({name:String(b.get('name')||''),activity_type:String(b.get('activity_type')||''),whatsapp_number:rawWhatsapp,theme_id:newStoreTheme});await load()}catch(e){setError(e instanceof Error?e.message:'Error')}finally{setSaving(false)}}
- async function saveStoreTheme(nextTheme:StoreThemeId){const saved=await api.updateStoreTheme(nextTheme);setStore(current=>current?{...current,theme_id:saved}:current);setPendingSettingsTheme(saved);}
- async function changeOrderStatus(orderId:string,status:OrderStatus){if(!store)return;setSavingOrderId(orderId);setError('');try{await api.updateOrderStatus(orderId,store.id,status);setOrders(current=>current.map(order=>order.id===orderId?{...order,status}:order))}catch(e){setError(e instanceof Error?e.message:text('تعذر تحديث حالة الطلب','Could not update order status'))}finally{setSavingOrderId(null)}}
- return <div dir={ar?'rtl':'ltr'} className="min-h-screen bg-slate-50 text-slate-900">
-  <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6"><div><p className="text-xs font-bold text-sky-600">{text('مساحة صاحب المتجر','Merchant workspace')}</p><h1 className="mt-1 max-w-lg break-words text-xl font-black">{store?.name||text('أهلاً بك في متجري','Welcome to Matjari')}</h1><p className="mt-1 text-xs text-slate-500">{user.username} · {status}</p></div><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={()=>void load()} disabled={loading} aria-label={text('تحديث البيانات','Refresh data')} className="rounded-xl border p-3 disabled:opacity-50"><RefreshCw size={17} className={loading?'animate-spin':''}/></button>{store&&<button type="button" onClick={()=>void copy()} className="inline-flex items-center gap-2 rounded-xl bg-sky-700 px-4 py-3 text-xs font-bold text-white">{copied?<Check size={16}/>:<Copy size={16}/ >}{copied?text('تم نسخ الرابط','Link copied'):text('نسخ رابط المتجر','Copy store link')}</button>}<button type="button" onClick={onLogout} className="flex items-center gap-2 rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700"><LogOut size={16}/>{text('خروج','Sign out')}</button></div></div></header>
-  <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-   <EcosystemPanel system="store" ar={ar} storePlan={store?{id:store.id,name:currentPlanLabel,status:ecosystemStatus}:undefined}/>
-   {store&&needsUpgrade&&<UpgradeBanner isArabic={ar} onAction={goToUpgrade} subtitle={effectiveStatus==='expired'?text('انتهى اشتراكك المدفوع؛ جدّد اشتراكك من «الاشتراك والدعم» لاستعادة المزايا الكاملة.','Your paid subscription expired. Renew from Subscription & support to restore full access.'):text('متجرك يعمل حاليًا على الباقة المجانية. اشترك لترقية الحساب وتفعيل المزايا.','Your store is currently on the Free Plan. Subscribe to upgrade your account.')} actionLabel={text('الاشتراك والترقية','Subscribe & upgrade')}/>}
-   {error&&<div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><span>{error}</span><button type="button" onClick={()=>void load()} className="font-bold underline">{text('إعادة المحاولة','Retry')}</button><a href="/?view=merchant_login" className="underline">{text('تسجيل الدخول','Sign in')}</a></div>}
-   {loading&&<p role="status" className="rounded-xl bg-white p-5 text-sm text-slate-500">{text('جارٍ تحميل بيانات متجرك…','Loading your store…')}</p>}
-   {!loading&&!store&&!error&&<section className="mx-auto max-w-3xl rounded-2xl border bg-white p-6"><h2 className="text-lg font-black">{text('أنشئ متجرك المرتبط بحسابك','Create your store')}</h2><p className="mt-2 text-sm leading-7 text-slate-500">{text('حسابك جاهز. أضف بيانات متجرك واختر التصميم المناسب ليظهر به لعملائك.','Your account is ready. Submit your store details and choose your storefront theme.')}</p><form onSubmit={create} className="mt-5 space-y-5"><div className="grid gap-4 sm:grid-cols-2"><label className="block text-sm font-bold">{text('اسم المتجر','Store name')}<input name="name" required maxLength={160} className="mt-2 w-full rounded-xl border p-3"/></label><label className="block text-sm font-bold">{text('نوع النشاط','Business activity')}<input name="activity_type" maxLength={100} className="mt-2 w-full rounded-xl border p-3"/></label></div><label className="block text-sm font-bold">{text('رقم واتساب','WhatsApp number')}<input name="whatsapp_number" required dir="ltr" type="tel" pattern="\+?[0-9]{8,15}" className="mt-2 w-full rounded-xl border p-3"/></label><StoreThemePicker compact value={newStoreTheme} onChange={setNewStoreTheme} isArabic={ar} title={text('اختر تصميم (ثيم) المتجر','Choose your store theme')} subtitle={text('عاين أي ثيم قبل الإنشاء، ويمكنك تغييره لاحقًا في أي وقت من الإعدادات.','Preview any theme before creating your store; you can change it anytime from Settings.')}/><button disabled={saving} className="w-full rounded-xl bg-sky-600 p-3 font-bold text-white disabled:opacity-50">{saving?text('جارٍ الحفظ…','Saving…'):text('إرسال للمراجعة','Submit store')}</button></form></section>}
-   {store&&<>
-    {!hasDomain&&<button type="button" onClick={()=>openTab('domains')} className="flex items-center gap-2 rounded-xl border border-sky-200 bg-white px-4 py-3 text-sm font-bold text-sky-700"><Globe size={18}/>{text('دومين المتجر — ابحث واطلب وتابع','Store domain — search, request and track')}</button>}
-    {tab==='domains'&&<DomainManager allowNewRequest={hasDomain}/>}
-    <nav aria-label={text('أقسام المتجر','Store sections')} className="flex flex-wrap gap-2 rounded-2xl border bg-white p-2">{tabs.map(({id,label,Icon,soon})=><button key={id} type="button" onClick={()=>{if(!soon)openTab(id)}} disabled={soon} aria-current={tab===id?'page':undefined} aria-label={id==='orders'&&unreadOrderCount>0?text(`الطلبات، ${unreadOrderCount} طلبات جديدة` ,`Orders, ${unreadOrderCount} new orders`):label} title={soon?text('قريبًا','Coming soon'):undefined} className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold ${tab===id?'bg-slate-900 text-white':soon?'cursor-not-allowed bg-slate-50 text-slate-400':'text-slate-600 hover:bg-slate-50'}`}><Icon size={17}/>{label}{id==='orders'&&unreadOrderCount>0&&<span aria-hidden="true" className="inline-flex min-w-6 items-center justify-center rounded-full bg-emerald-500 px-2 py-1 text-[10px] font-black leading-none text-white shadow-sm shadow-emerald-300 animate-pulse">{unreadOrderCount>99?'99+':unreadOrderCount.toLocaleString(ar?'ar-EG':'en-US')}</span>}{soon&&<span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-700">{text('قريبًا','Soon')}</span>}</button>)}</nav>
-     {!active&&<div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-amber-900"><strong>{status}</strong><p>{!store.is_active?text('تقدر تعاين متجرك ومراجعة بياناته. لاستكمال التفعيل، افتح «الاشتراك والدعم» واختر الميزات وأرسل الإيصال للمراجعة.','Preview your store while activation is pending. To continue, open Subscription & Support, choose features, and submit the receipt for review.'):text('بياناتك وطلباتك محفوظة. افتح «الاشتراك والدعم» لإرسال طلب التجديد.','Your data remains available. Open Subscription & Support to submit a renewal request.')}</p><a href={support} target="_blank" rel="noreferrer" className="font-bold underline">{text('التواصل مع الدعم','Contact support')}</a></div>}
-    {tab==='overview'&&<>
-     <div className="grid gap-4 sm:grid-cols-3">{[{title:text('المنتجات','Products'),value:products.length,go:'products'},{title:text('الطلبات المسجلة','Recorded orders'),value:orders.length,go:'orders'},{title:text('الاشتراك','Subscription'),value:currentPlanLabel,go:'subscription'}].map(c=><button key={c.title} type="button" onClick={()=>openTab(c.go as Tab)} className="rounded-2xl border bg-white p-5 text-start shadow-sm"><span className="text-sm text-slate-500">{c.title}</span><strong className="mt-3 block break-words text-xl font-black">{loading?'—':typeof c.value==='number'?c.value.toLocaleString(ar?'ar-EG':'en-US'):c.value}</strong></button>)}</div>
-     <section className="grid gap-5 rounded-2xl border bg-white p-6 md:grid-cols-[1fr_auto]"><div><h2 className="font-black">{text('رابط متجرك','Your store link')}</h2><p dir="ltr" className="mt-3 break-all text-sm text-slate-500">{storeUrl}</p><p className="mt-2 text-xs text-slate-500">{text('المتجر الفعّال يمكن للعملاء زيارته بدون تسجيل دخول.','Active stores can be visited without a customer account.')}</p></div><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={()=>onPreviewStore(store.id)} className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-xs font-bold text-white"><ExternalLink size={16}/>{text('معاينة المتجر','Preview store')}</button><button type="button" onClick={()=>void copy()} className="inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold">{copied?<Check size={16}/>:<Copy size={16}/ >}{copied?text('تم النسخ','Copied'):text('نسخ الرابط','Copy link')}</button></div></section>
-     {!hasDomain&&<section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-      <button type="button" onClick={()=>setShowDomainHelp(value=>!value)} aria-expanded={showDomainHelp} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-extrabold text-sky-800 hover:bg-sky-100">
-       <Globe size={18}/>{text('شرح دومين لمتجرك','How a custom domain works')}<span className="text-xs font-bold">{showDomainHelp?'−':'+'}</span>
-      </button>
-      {showDomainHelp&&<div className="mt-5 rounded-2xl bg-slate-50 p-4 sm:p-5 animate-fadeIn" aria-live="polite">
-       <p className="mb-4 text-sm leading-7 text-slate-600">{text('بعد ربط دومينك الخاص، يستطيع العميل فتح المتجر من عنوانك بدل الرابط الحالي.','After you connect a custom domain, customers can open your shop at your own address instead of the current link.')}</p>
-       <div className="grid items-center gap-3 md:grid-cols-[1fr_auto_1fr]">
-        <div className="min-w-0 rounded-xl border bg-white p-3"><p className="text-xs font-bold text-slate-500">{text('الرابط الحالي','Current link')}</p><p dir="ltr" className="mt-2 break-all text-xs font-semibold text-slate-700">{storeUrl}</p></div>
-        <div className="flex justify-center text-sky-600"><span aria-hidden="true" className="animate-bounce text-2xl font-black leading-none md:rotate-[-90deg]">↓</span></div>
-        <div className="min-w-0 rounded-xl border border-sky-200 bg-white p-3"><p className="text-xs font-bold text-slate-500">{text('بعد ربط دومينك — مثال','After connecting your domain — example')}</p><p dir="ltr" className="mt-2 break-all text-sm font-black text-sky-700 animate-pulse">https://yourshop.com/</p></div>
-       </div>
-       <p className="mt-3 text-xs leading-6 text-slate-500">{text('المثال للتوضيح فقط؛ يلزم ربط الدومين وإعداده قبل أن يعمل هذا العنوان.','Example only. The domain must be connected and configured before this address works.')}</p>
-      </div>}
-     </section>}
-     <div className="grid gap-4 sm:grid-cols-2"><button type="button" onClick={()=>openTab('products')} className="rounded-2xl border bg-white p-6 text-start"><Package size={22} className="mb-3 text-sky-600"/><h2 className="font-black">{text('إدارة المنتجات والأسعار','Manage products and prices')}</h2><p className="mt-2 text-sm leading-7 text-slate-500">{text('صور المنتجات وتصنيفاتها والأسعار وحالة التوفر.','Product images, categories, prices and availability.')}</p></button><button type="button" onClick={()=>openTab('orders')} className="rounded-2xl border bg-white p-6 text-start"><ShoppingBag size={22} className="mb-3 text-sky-600"/><h2 className="font-black">{text('متابعة طلباتك','Your orders')}</h2><p className="mt-2 text-sm leading-7 text-slate-500">{text('شاهد الطلبات المسجلة وبيانات التواصل الخاصة بعملائك.','Recorded orders and customer contact details.')}</p></button></div>
-    </>}
-    {tab==='products'&&(active?<ProductsView products={products} store={store} onRefresh={load}/>:<p className="rounded-xl border bg-white p-5 text-sm">{text('إدارة المنتجات متاحة بعد تفعيل المتجر والاشتراك.','Product editing requires an active store and subscription.')}</p>)}
-    {tab==='settings'&&(active?<SettingsView store={store} products={products} onRefresh={load}/>:<div className="space-y-5"><section className="rounded-xl border bg-white p-5 space-y-4"><div><h2 className="font-bold">{text('بيانات المتجر','Store details')}</h2><p className="mt-3 break-words text-sm text-slate-600">{store.name} · {store.activity_type} · <span dir="ltr">{store.whatsapp_number}</span></p>{!normalizeWhatsAppPhone(store.whatsapp_number)&&<p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">{text('تنبيه: رقم الواتساب المحفوظ غير صالح لرابط واتساب، لذلك لن يظهر زر واتساب المتجر حتى يتم تصحيحه إلى 11 رقمًا مصريًا أو رقم دولي صحيح.','Notice: The saved WhatsApp number is invalid, so the store WhatsApp button stays hidden until updated to a valid number.')}</p>}</div><StoreLogoUploader logoData={store.logo_data||''} storeName={store.name} isArabic={ar} onSaved={nextLogo=>setStore(current=>current?{...current,logo_data:nextLogo}:current)}/></section><StoreThemePicker value={pendingSettingsTheme} savedValue={resolveStoreThemeId(store.theme_id)} onChange={setPendingSettingsTheme} onSave={saveStoreTheme} isArabic={ar} store={store} products={products} title={text('تصميم (ثيم) واجهة المتجر','Storefront Theme')}/></div>)}
-    {tab==='orders'&&<section className="rounded-2xl border bg-white p-5"><h2 className="mb-4 font-black">{text('الطلبات الخاصة بمتجرك','Your store orders')}</h2><div className="mb-4 grid gap-3 sm:grid-cols-[1fr_12rem_auto]"><label className="text-xs font-bold text-slate-600">{text('بحث بالاسم أو رقم التليفون','Search by name or phone')}<input type="search" value={orderSearch} onChange={e=>setOrderSearch(e.target.value)} placeholder={text('اكتب اسم العميل أو رقم التليفون…','Customer name or phone…')} className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"/></label><label className="text-xs font-bold text-slate-600">{text('حالة الطلب','Order status')}<select value={orderFilter} onChange={e=>setOrderFilter(e.target.value as OrderStatus|'')} className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"><option value="">{text('كل الحالات','All statuses')}</option>{orderStatuses.map(status=><option key={status.value} value={status.value}>{status.label}</option>)}</select></label>{(orderSearch||orderFilter)&&<button type="button" onClick={()=>{setOrderSearch('');setOrderFilter('')}} className="self-end rounded-xl border px-3 py-3 text-xs font-bold text-slate-600">{text('مسح البحث','Clear filters')}</button>}</div><p role="status" className="mb-4 text-xs text-slate-500">{text('عرض','Showing')} {filteredOrders.length} {text('من','of')} {orders.length}</p>{!orders.length?<p className="py-8 text-center text-sm text-slate-500">{text('لا توجد طلبات مسجلة بعد.','No recorded orders yet.')}</p>:!filteredOrders.length?<p className="rounded-xl bg-slate-50 py-8 text-center text-sm text-slate-500">{text('لا توجد طلبات مطابقة للبحث.','No orders match your filters.')}</p>:<div className="space-y-3">{filteredOrders.map(o=>{const orderStatus=o.status==='completed_via_whatsapp'?'new':o.status;return <article key={o.id} className="flex flex-wrap justify-between gap-3 rounded-xl border p-4"><div><h3 className="text-sm font-bold">{o.customer_name}</h3><a dir="ltr" href={'tel:'+o.customer_phone} className="mt-1 block text-sm text-sky-700">{o.customer_phone}</a><label className="mt-3 block text-xs font-bold text-slate-600">{t('order_status_label')}<select aria-label={`${t('order_status_label')} ${o.id}`} value={orderStatus} disabled={savingOrderId===o.id} onChange={e=>void changeOrderStatus(o.id,e.target.value as OrderStatus)} className="mt-1 block min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 disabled:opacity-60">{orderStatuses.map(status=><option key={status.value} value={status.value}>{status.label}</option>)}</select></label></div><div className="text-sm"><strong>{Number(o.total_price).toLocaleString(ar?'ar-EG':'en-US')} {store.currency}</strong><p className="mt-2 text-xs text-slate-500">{text('طلب مسجل؛ حالة الدفع غير مؤكدة','Order recorded; payment is unverified')}</p></div><OrderDetails order={o} currency={store.currency} arabic={ar}/></article>})}</div>}</section>}
-    {tab==='subscription'&&<section className="space-y-5"><div className="rounded-2xl border bg-white p-5"><h2 className="font-black">{text('حالة اشتراك المتجر','Store subscription status')}</h2><dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-slate-500">{text('الخطة الحالية','Current plan')}</dt><dd className="mt-1 font-bold">{currentPlanLabel}</dd></div><div><dt className="text-slate-500">{text('الحالة','Status')}</dt><dd className="mt-1 font-bold">{status}</dd></div><div><dt className="text-slate-500">{text('البداية','Starts')}</dt><dd dir="ltr" className="mt-1 font-bold">{paidSubscription&&subscription?.start_date?subscription.start_date:'—'}</dd></div><div><dt className="text-slate-500">{text('الانتهاء','Expires')}</dt><dd dir="ltr" className="mt-1 font-bold">{paidSubscription&&subscription?.end_date?subscription.end_date:'—'}</dd></div></dl></div><div className="rounded-2xl border bg-white p-5"><button type="button" onClick={()=>openTab('domains')} className="rounded-xl border border-sky-200 px-4 py-3 text-sm font-bold text-sky-700">{hasDomain?text('تغيير أو شراء دومين آخر','Change or buy another domain'):text('شراء دومين للمتجر','Buy a store domain')}</button></div>{store&&<div ref={upgradeSectionRef} id="subscription-upgrade-section" className="scroll-mt-6"><SubscriptionCheckout store={store} products={products} support={support} isArabic={ar} onThemeSaved={nextTheme=>setStore(current=>current?{...current,theme_id:nextTheme}:current)}/></div>}</section>}
-   </>}
-  </main>
-  <FloatingWhatsAppButton scope="hub" ar={ar} href={support} tooltip={text('تواصل مع دعم دعيدر','Contact Daidar support')} label={text('تواصل مع دعم دعيدر على واتساب','Contact Daidar support on WhatsApp')}/>
- </div>;
+import {
+  Package,
+  ShoppingBag,
+  Settings,
+  ExternalLink,
+  Copy,
+  Check,
+  LogOut,
+  RefreshCw,
+  Home,
+  CreditCard,
+  Globe,
+  Bell,
+  Menu,
+  Plus,
+  Share2,
+  X,
+  Phone,
+  Eye,
+  Headphones,
+  Layers,
+  Wallet,
+  Boxes,
+  Download,
+  TrendingUp,
+  CheckCircle2,
+  User as UserIcon,
+} from 'lucide-react';
+
+interface PwaInstallControls {
+  isInstalled: boolean;
+  isMobile: boolean;
+  isOnline: boolean;
+  onInstall: () => void;
+}
+
+interface Props {
+  user: User;
+  initialStore: Store | null;
+  subscription: Subscription | null;
+  initialTab?: Tab;
+  onLogout: () => void;
+  onPreviewStore: (id: string) => void;
+  onBackToHome?: () => void;
+  pwaInstall?: PwaInstallControls;
+}
+
+type Tab = 'overview' | 'products' | 'inventory' | 'finance' | 'orders' | 'settings' | 'subscription' | 'domains';
+type SeenOrders = { latestCreatedAt: string | null; idsAtLatest: string[] };
+
+function ordersSnapshot(orders: StoreOrder[]): SeenOrders {
+  const latestCreatedAt = orders.reduce<string | null>(
+    (latest, order) => (!latest || order.created_at > latest ? order.created_at : latest),
+    null
+  );
+  return {
+    latestCreatedAt,
+    idsAtLatest: latestCreatedAt
+      ? orders.filter((order) => order.created_at === latestCreatedAt).map((order) => order.id)
+      : [],
+  };
+}
+
+const ORDER_STATUS_STYLES: Record<OrderStatus, string> = {
+  new: 'bg-sky-100 text-sky-800 border-sky-200',
+  contacted: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+  preparing: 'bg-amber-100 text-amber-900 border-amber-200',
+  shipped: 'bg-violet-100 text-violet-800 border-violet-200',
+  delivered: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  cancelled: 'bg-rose-100 text-rose-800 border-rose-200',
+};
+
+export const StoreOwnerDashboard: React.FC<Props> = ({
+  user,
+  initialStore,
+  subscription: initialSubscription,
+  initialTab = 'overview',
+  onLogout,
+  onPreviewStore,
+  pwaInstall,
+}) => {
+  const { isArabic: ar, t } = useLanguage();
+  const [store, setStore] = useState(initialStore);
+  const [subscription, setSubscription] = useState(initialSubscription);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [unreadOrderCount, setUnreadOrderCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
+  const [showDomainHelp, setShowDomainHelp] = useState(false);
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderFilter, setOrderFilter] = useState<OrderStatus | ''>('');
+  const [selectedOrder, setSelectedOrder] = useState<StoreOrder | null>(null);
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [autoOpenAddProduct, setAutoOpenAddProduct] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const [newStoreTheme, setNewStoreTheme] = useState<StoreThemeId>(DEFAULT_STORE_THEME);
+  const [pendingSettingsTheme, setPendingSettingsTheme] = useState<StoreThemeId>(() =>
+    resolveStoreThemeId(initialStore?.theme_id)
+  );
+  const tabRef = useRef<Tab>(initialTab);
+  const upgradeSectionRef = useRef<HTMLDivElement>(null);
+
+  const text = (a: string, b: string) => (ar ? a : b);
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => setToastMsg((curr) => (curr === msg ? '' : curr)), 2600);
+  }, []);
+
+  const syncOrderNotifications = useCallback(
+    (nextOrders: StoreOrder[], storeId: string, markAsRead = false) => {
+      const key = `matjari:orders-seen:${storeId}`;
+      let seen: SeenOrders | null = null;
+      try {
+        const saved = localStorage.getItem(key);
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<SeenOrders>;
+          if (
+            (parsed.latestCreatedAt === null || typeof parsed.latestCreatedAt === 'string') &&
+            Array.isArray(parsed.idsAtLatest)
+          ) {
+            seen = {
+              latestCreatedAt: parsed.latestCreatedAt,
+              idsAtLatest: parsed.idsAtLatest.filter((id): id is string => typeof id === 'string'),
+            };
+          }
+        }
+      } catch {
+        // ignore
+      }
+      if (markAsRead || !seen) {
+        const snapshot = ordersSnapshot(nextOrders);
+        try {
+          localStorage.setItem(key, JSON.stringify(snapshot));
+        } catch {
+          // ignore
+        }
+        setUnreadOrderCount(0);
+        return;
+      }
+      const unread = nextOrders.filter((order) => {
+        if ((order.status === 'completed_via_whatsapp' ? 'new' : order.status) !== 'new') return false;
+        if (!seen!.latestCreatedAt) return true;
+        return (
+          order.created_at > seen!.latestCreatedAt ||
+          (order.created_at === seen!.latestCreatedAt && !seen!.idsAtLatest.includes(order.id))
+        );
+      });
+      setUnreadOrderCount(unread.length);
+    },
+    []
+  );
+
+  const markOrdersSeen = useCallback((currentOrders: StoreOrder[], storeId?: string | null) => {
+    if (!storeId) return;
+    try {
+      localStorage.setItem(`matjari:orders-seen:${storeId}`, JSON.stringify(ordersSnapshot(currentOrders)));
+    } catch {
+      // ignore
+    }
+    setUnreadOrderCount(0);
+  }, []);
+
+  const openTab = useCallback(
+    (next: Tab) => {
+      tabRef.current = next;
+      if (next === 'orders') markOrdersSeen(orders, store?.id);
+      setTab(next);
+      setIsMoreOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [markOrdersSeen, orders, store?.id]
+  );
+
+  const goToUpgrade = useCallback(() => {
+    openTab('subscription');
+    window.setTimeout(() => {
+      upgradeSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  }, [openTab]);
+
+  useEffect(() => {
+    if (initialTab && initialTab !== tabRef.current) {
+      tabRef.current = initialTab;
+      setTab(initialTab);
+    }
+  }, [initialTab]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const s = await api.session();
+      if (!s) throw Error(ar ? 'انتهت الجلسة. سجل دخولك مرة أخرى.' : 'Your session expired. Sign in again.');
+      setStore(s.store);
+      setSubscription(s.subscription);
+      if (s.store) {
+        const [p, o] = await Promise.all([api.getProducts(s.store.id), api.getOrders(s.store.id)]);
+        setProducts(p);
+        setOrders(o);
+        syncOrderNotifications(o, s.store.id, tabRef.current === 'orders');
+      } else {
+        setProducts([]);
+        setOrders([]);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Error');
+    } finally {
+      setLoading(false);
+    }
+  }, [ar, user.id, syncOrderNotifications]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!store?.id) return;
+    const poll = () => {
+      if (document.visibilityState === 'hidden' || !navigator.onLine) return;
+      void api
+        .getOrders(store.id)
+        .then((next) => {
+          setOrders(next);
+          syncOrderNotifications(next, store.id, tabRef.current === 'orders');
+        })
+        .catch(() => {});
+    };
+    const timer = window.setInterval(poll, 30000);
+    return () => window.clearInterval(timer);
+  }, [store?.id, syncOrderNotifications]);
+
+  const start = subscription?.start_date ? Date.parse(subscription.start_date + 'T00:00:00Z') : Number.NaN;
+  const end = subscription?.end_date ? Date.parse(subscription.end_date + 'T23:59:59.999Z') : Number.NaN;
+  const effectiveStatus =
+    store?.effective_status ||
+    (store?.is_active !== 1
+      ? 'awaiting_activation'
+      : !subscription
+        ? 'unsubscribed'
+        : !['active', 'trial'].includes(subscription.status)
+          ? subscription.status
+          : !Number.isFinite(start) || !Number.isFinite(end)
+            ? 'awaiting_activation'
+            : start > Date.now()
+              ? 'scheduled'
+              : end < Date.now()
+                ? 'expired'
+                : subscription.status);
+
+  const active = !!store && ['active', 'trial'].includes(effectiveStatus);
+  const paidSubscription = subscription
+    ? typeof subscription.is_paid === 'boolean'
+      ? subscription.is_paid
+      : isPaidStoreSubscription(subscription)
+    : false;
+  const hasActivePaid =
+    !!store &&
+    (typeof store.is_paid_subscription === 'boolean'
+      ? store.is_paid_subscription
+      : paidSubscription && effectiveStatus === 'active');
+  const needsUpgrade =
+    !!store && (typeof store.needs_upgrade === 'boolean' ? store.needs_upgrade : !hasActivePaid);
+  const currentPlanLabel = hasActivePaid ? displayStorePlan(subscription, ar) : freeStorePlanName(ar);
+  const ecosystemStatus = hasActivePaid
+    ? 'active'
+    : paidSubscription
+      ? effectiveStatus
+      : store?.is_active === 1
+        ? 'free'
+        : effectiveStatus;
+  const status = !store
+    ? text('لا يوجد متجر بعد', 'No store yet')
+    : hasActivePaid
+      ? text('متجرك فعّال', 'Store active')
+      : effectiveStatus === 'expired'
+        ? text('الاشتراك منتهي', 'Subscription expired')
+        : effectiveStatus === 'suspended'
+          ? text('المتجر موقوف', 'Store suspended')
+          : effectiveStatus === 'scheduled'
+            ? text('الاشتراك لم يبدأ بعد', 'Subscription has not started')
+            : !store.is_active
+              ? text('بانتظار التفعيل', 'Pending activation')
+              : freeStorePlanName(ar);
+
+  const [preferredUrl, setPreferredUrl] = useState('');
+  useEffect(() => {
+    setPreferredUrl('');
+    if (store) void preferredStorefrontUrl(store.id).then(setPreferredUrl);
+  }, [store?.id]);
+  const hasDomain = !!preferredUrl && new URL(preferredUrl).hostname !== window.location.hostname;
+  const storeUrl = preferredUrl || (store ? storefrontUrl(store.id) : '');
+  const support = buildDaidarSupportWhatsAppUrl(
+    'مرحباً، أحتاج مساعدة بخصوص متجر ' + (store?.name || user.username) + (store ? ' (' + store.id + ')' : '')
+  );
+
+  // Real order metrics
+  const newOrdersCount = useMemo(
+    () => orders.filter((o) => (o.status === 'completed_via_whatsapp' ? 'new' : o.status) === 'new').length,
+    [orders]
+  );
+  const totalSalesAmount = useMemo(
+    () =>
+      orders
+        .filter((o) => o.status !== 'cancelled')
+        .reduce((sum, o) => sum + (Number(o.total_price) || 0), 0),
+    [orders]
+  );
+
+  const tabs: { id: Tab; label: string; Icon: typeof Home; soon?: boolean }[] = [
+    { id: 'overview', label: text('الرئيسية', 'Overview'), Icon: Home },
+    { id: 'products', label: text('المنتجات', 'Products'), Icon: Package },
+    { id: 'orders', label: text('الطلبات', 'Orders'), Icon: ShoppingBag },
+    { id: 'settings', label: text('بيانات المتجر', 'Store details'), Icon: Settings },
+    { id: 'subscription', label: text('الاشتراك والدعم', 'Subscription'), Icon: CreditCard },
+    { id: 'domains', label: text('الدومين', 'Domain'), Icon: Globe },
+    { id: 'inventory', label: text('المخزون', 'Inventory'), Icon: Boxes, soon: true },
+    { id: 'finance', label: text('الحسابات', 'Finance'), Icon: Wallet, soon: true },
+  ];
+
+  const normalizeSearch = (value: string) =>
+    value
+      .normalize('NFKC')
+      .toLocaleLowerCase()
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+      .trim();
+  const query = normalizeSearch(orderSearch);
+  const phoneQuery = query.replace(/[\s()+-]/g, '');
+  const filteredOrders = orders.filter(
+    (order) =>
+      (!orderFilter || (order.status === 'completed_via_whatsapp' ? 'new' : order.status) === orderFilter) &&
+      (!query ||
+        normalizeSearch(order.customer_name).includes(query) ||
+        normalizeSearch(order.id).includes(query) ||
+        (phoneQuery.length > 0 &&
+          normalizeSearch(order.customer_phone).replace(/[\s()+-]/g, '').includes(phoneQuery)))
+  );
+
+  const orderStatuses: { value: OrderStatus; label: string }[] = [
+    { value: 'new', label: t('order_status_new') },
+    { value: 'contacted', label: t('order_status_contacted') },
+    { value: 'preparing', label: t('order_status_preparing') },
+    { value: 'shipped', label: t('order_status_shipped') },
+    { value: 'delivered', label: t('order_status_delivered') },
+    { value: 'cancelled', label: t('order_status_cancelled') },
+  ];
+
+  const getStatusLabel = (st: OrderStatus) =>
+    orderStatuses.find((s) => s.value === st)?.label || st;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(storeUrl);
+      setCopied(true);
+      showToast(text('تم نسخ رابط المتجر', 'Store link copied'));
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(text('تعذر النسخ. انسخ الرابط الظاهر يدوياً.', 'Could not copy. Copy the link manually.'));
+    }
+  }
+
+  async function shareStore() {
+    if (!storeUrl) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: store?.name || text('متجري', 'My Store'),
+          text: text(`تسوّق الآن من متجر ${store?.name || ''}`, `Shop now at ${store?.name || 'our store'}`),
+          url: storeUrl,
+        });
+        return;
+      } catch {
+        // user cancelled or unsupported — fall through to copy
+      }
+    }
+    await copy();
+  }
+
+  useEffect(() => {
+    setPendingSettingsTheme(resolveStoreThemeId(store?.theme_id));
+  }, [store?.theme_id]);
+
+  async function create(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const b = new FormData(e.currentTarget);
+    const rawWhatsapp = String(b.get('whatsapp_number') || '').trim();
+    if (!normalizeWhatsAppPhone(rawWhatsapp)) {
+      setError(
+        text(
+          'رقم الواتساب غير صالح — أدخل رقمًا مصريًا من 11 رقمًا مثل 010xxxxxxxx أو رقمًا دوليًا مثل 2010xxxxxxxx حتى يظهر زر واتساب في متجرك.',
+          'Invalid WhatsApp number — enter an 11-digit Egyptian number (010xxxxxxxx) or international number (2010xxxxxxxx).'
+        )
+      );
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await api.createStore({
+        name: String(b.get('name') || ''),
+        activity_type: String(b.get('activity_type') || ''),
+        whatsapp_number: rawWhatsapp,
+        theme_id: newStoreTheme,
+      });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Error');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveStoreTheme(nextTheme: StoreThemeId) {
+    const saved = await api.updateStoreTheme(nextTheme);
+    setStore((current) => (current ? { ...current, theme_id: saved } : current));
+    setPendingSettingsTheme(saved);
+  }
+
+  async function changeOrderStatus(orderId: string, nextStatus: OrderStatus) {
+    if (!store) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      showToast(text('يلزم اتصال بالإنترنت لتحديث حالة الطلب', 'Internet required to update order status'));
+      return;
+    }
+    setSavingOrderId(orderId);
+    setError('');
+    try {
+      await api.updateOrderStatus(orderId, store.id, nextStatus);
+      setOrders((current) => current.map((order) => (order.id === orderId ? { ...order, status: nextStatus } : order)));
+      setSelectedOrder((curr) => (curr && curr.id === orderId ? { ...curr, status: nextStatus } : curr));
+      showToast(text('تم تحديث حالة الطلب', 'Order status updated'));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : text('تعذر تحديث حالة الطلب', 'Could not update order status'));
+    } finally {
+      setSavingOrderId(null);
+    }
+  }
+
+  const storeLogo = store?.logo_data || '/matjari/icons/icon-192.png';
+  const statusDotColor = hasActivePaid
+    ? 'bg-emerald-500'
+    : active
+      ? 'bg-sky-500'
+      : effectiveStatus === 'expired' || effectiveStatus === 'suspended'
+        ? 'bg-rose-500'
+        : 'bg-amber-500';
+
+  const isMoreTabActive = ['settings', 'domains', 'inventory', 'finance'].includes(tab);
+
+  return (
+    <div dir={ar ? 'rtl' : 'ltr'} className="min-h-screen bg-[#f4f8fc] text-slate-900 pb-bottom-nav font-cairo">
+      {/* Floating Toast */}
+      {toastMsg && (
+        <div
+          role="status"
+          className="fixed bottom-24 lg:bottom-6 inset-x-4 sm:inset-x-auto sm:start-1/2 sm:-translate-x-1/2 z-[65] mx-auto max-w-sm rounded-2xl bg-[#071B33] text-white px-4 py-3 text-xs font-extrabold shadow-2xl border border-sky-400/30 flex items-center justify-center gap-2 animate-sheetUp"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {/* ── MOBILE APP HEADER (< lg) ── */}
+      <header className="lg:hidden sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
+        <div className="flex items-center justify-between gap-2 px-3.5 h-[66px]">
+          {/* Store Logo & Name */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="relative h-10 w-10 rounded-xl bg-[#071B33] border border-slate-200 overflow-hidden shrink-0">
+              <img src={storeLogo} alt={store?.name || 'Matjari'} className="h-full w-full object-cover" />
+              <span
+                className={`absolute bottom-0.5 end-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${statusDotColor}`}
+              />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm font-black text-slate-900 truncate leading-tight">
+                {store?.name || text('منصة متجري', 'Matjari')}
+              </h1>
+              <p className="text-[11px] font-bold text-slate-500 truncate mt-0.5">{status}</p>
+            </div>
+          </div>
+
+          {/* Compact Non-Crowded Actions */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {store && (
+              <button
+                type="button"
+                onClick={() => openTab('orders')}
+                aria-label={text('إشعارات الطلبات', 'Order notifications')}
+                className="relative grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 active:scale-95 transition-transform"
+              >
+                <Bell className="w-[18px] h-[18px]" />
+                {(unreadOrderCount > 0 || newOrdersCount > 0) && (
+                  <span className="absolute top-1.5 end-1.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                )}
+              </button>
+            )}
+
+            {store && (
+              <button
+                type="button"
+                onClick={() => onPreviewStore(store.id)}
+                aria-label={text('معاينة المتجر', 'Preview store')}
+                className="grid h-11 w-11 place-items-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700 active:scale-95 transition-transform"
+              >
+                <ExternalLink className="w-[18px] h-[18px]" />
+              </button>
+            )}
+
+            {pwaInstall && !pwaInstall.isInstalled && (
+              <PwaInstallButton
+                isInstalled={pwaInstall.isInstalled}
+                isMobile={true}
+                isArabic={ar}
+                onClick={pwaInstall.onInstall}
+                variant="compact"
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsMoreOpen(true)}
+              aria-label={text('الإعدادات والمزيد', 'Settings & more')}
+              className="grid h-11 w-11 place-items-center rounded-xl bg-[#071B33] text-white active:scale-95 transition-transform"
+            >
+              <UserIcon className="w-[18px] h-[18px]" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* ── DESKTOP HEADER (lg+) ── */}
+      <header className="hidden lg:block sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="relative h-12 w-12 rounded-2xl bg-[#071B33] border border-slate-200 overflow-hidden shrink-0 shadow-sm">
+              <img src={storeLogo} alt={store?.name || 'Matjari'} className="h-full w-full object-cover" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-sky-600">{text('مساحة صاحب المتجر · منصة متجري', 'Merchant workspace · Matjari')}</p>
+              <h1 className="mt-0.5 max-w-lg truncate text-xl font-black text-slate-900">
+                {store?.name || text('أهلاً بك في متجري', 'Welcome to Matjari')}
+              </h1>
+              <p className="text-xs font-medium text-slate-500 flex items-center gap-2">
+                <span>{user.username}</span>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
+                  <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
+                  {status}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {pwaInstall && !pwaInstall.isInstalled && (
+              <PwaInstallButton
+                isInstalled={pwaInstall.isInstalled}
+                isMobile={false}
+                isArabic={ar}
+                onClick={pwaInstall.onInstall}
+                variant="desktop"
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              aria-label={text('تحديث البيانات', 'Refresh data')}
+              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 p-2.5 disabled:opacity-50 cursor-pointer flex items-center justify-center"
+            >
+              <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
+            </button>
+
+            {store && (
+              <button
+                type="button"
+                onClick={() => onPreviewStore(store.id)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-4 py-2.5 text-xs font-extrabold text-sky-800 cursor-pointer"
+              >
+                <ExternalLink size={15} />
+                <span>{text('معاينة المتجر', 'Preview')}</span>
+              </button>
+            )}
+
+            {store && (
+              <button
+                type="button"
+                onClick={() => void copy()}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0084d6] hover:bg-[#0074bd] px-4 py-2.5 text-xs font-extrabold text-white cursor-pointer"
+              >
+                {copied ? <Check size={15} /> : <Copy size={15} />}
+                <span>{copied ? text('تم النسخ', 'Copied') : text('نسخ رابط المتجر', 'Copy link')}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-4 py-2.5 text-xs font-extrabold text-rose-700 cursor-pointer"
+            >
+              <LogOut size={15} />
+              <span>{text('خروج', 'Sign out')}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* ── MAIN WORKSPACE CONTENT ── */}
+      <main className="mx-auto max-w-6xl space-y-4 sm:space-y-5 px-3.5 sm:px-6 py-4 sm:py-6">
+        {/* Desktop Unified Ecosystem Panel */}
+        <div className="hidden lg:block">
+          <EcosystemPanel
+            system="store"
+            ar={ar}
+            storePlan={store ? { id: store.id, name: currentPlanLabel, status: ecosystemStatus } : undefined}
+          />
+        </div>
+
+        {/* Upgrade Banner */}
+        {store && needsUpgrade && (
+          <UpgradeBanner
+            isArabic={ar}
+            onAction={goToUpgrade}
+            subtitle={
+              effectiveStatus === 'expired'
+                ? text(
+                    'انتهى اشتراكك المدفوع؛ جدّد اشتراكك لاستعادة جميع المزايا.',
+                    'Your paid subscription expired. Renew to restore full access.'
+                  )
+                : text(
+                    'متجرك يعمل حاليًا على الباقة المجانية. اشترك لترقية الحساب وتفعيل المزايا.',
+                    'Your store is on the Free Plan. Subscribe to upgrade your account.'
+                  )
+            }
+            actionLabel={text('الاشتراك والترقية', 'Subscribe & upgrade')}
+          />
+        )}
+
+        {/* Error Alert */}
+        {error && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs sm:text-sm font-bold text-rose-800"
+          >
+            <span>{error}</span>
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => void load()} className="underline font-black">
+                {text('إعادة المحاولة', 'Retry')}
+              </button>
+              <a href="/?view=merchant_login" className="underline">
+                {text('تسجيل الدخول', 'Sign in')}
+              </a>
+            </div>
+          </div>
+        )}
+
+        {/* Skeleton Loading State */}
+        {loading && !store && (
+          <div className="space-y-4 animate-pulse" role="status" aria-label={text('جارٍ التحميل', 'Loading')}>
+            <div className="h-28 rounded-3xl bg-white border border-slate-200" />
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-24 rounded-2xl bg-white border border-slate-200" />
+              ))}
+            </div>
+            <div className="h-44 rounded-3xl bg-white border border-slate-200" />
+          </div>
+        )}
+
+        {/* Onboarding: Create First Store */}
+        {!loading && !store && !error && (
+          <section className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm">
+            <h2 className="text-lg sm:text-xl font-black text-slate-900">
+              {text('أنشئ متجرك المرتبط بحسابك', 'Create your store')}
+            </h2>
+            <p className="mt-1.5 text-sm leading-7 text-slate-500">
+              {text(
+                'حسابك جاهز. أضف بيانات متجرك واختر التصميم المناسب ليظهر به لعملائك.',
+                'Your account is ready. Submit your store details and choose your theme.'
+              )}
+            </p>
+            <form onSubmit={create} className="mt-5 space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-extrabold text-slate-800">
+                  {text('اسم المتجر', 'Store name')}
+                  <input
+                    name="name"
+                    required
+                    maxLength={160}
+                    className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm"
+                  />
+                </label>
+                <label className="block text-sm font-extrabold text-slate-800">
+                  {text('نوع النشاط', 'Business activity')}
+                  <input
+                    name="activity_type"
+                    maxLength={100}
+                    className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm"
+                  />
+                </label>
+              </div>
+              <label className="block text-sm font-extrabold text-slate-800">
+                {text('رقم واتساب', 'WhatsApp number')}
+                <input
+                  name="whatsapp_number"
+                  required
+                  dir="ltr"
+                  type="tel"
+                  pattern="\+?[0-9]{8,15}"
+                  className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm"
+                />
+              </label>
+              <StoreThemePicker
+                compact
+                value={newStoreTheme}
+                onChange={setNewStoreTheme}
+                isArabic={ar}
+                title={text('اختر تصميم (ثيم) المتجر', 'Choose your store theme')}
+                subtitle={text(
+                  'عاين أي ثيم قبل الإنشاء، ويمكنك تغييره لاحقًا من الإعدادات.',
+                  'Preview any theme now; you can switch anytime from Settings.'
+                )}
+              />
+              <button
+                disabled={saving}
+                className="w-full min-h-[48px] rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] p-3 font-black text-white disabled:opacity-50"
+              >
+                {saving ? text('جارٍ الحفظ…', 'Saving…') : text('إنشاء المتجر الآن', 'Create store')}
+              </button>
+            </form>
+          </section>
+        )}
+
+        {/* ── ACTIVE WORKSPACE TABS ── */}
+        {store && (
+          <>
+            {/* Desktop Horizontal Tabs (hidden on mobile where Bottom Nav is used) */}
+            <nav
+              aria-label={text('أقسام المتجر', 'Store sections')}
+              className="hidden lg:flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm"
+            >
+              {tabs.map(({ id, label, Icon, soon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    if (!soon) openTab(id);
+                  }}
+                  disabled={soon}
+                  aria-current={tab === id ? 'page' : undefined}
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-extrabold transition-all ${
+                    tab === id
+                      ? 'bg-[#071B33] text-white shadow-sm'
+                      : soon
+                        ? 'cursor-not-allowed bg-slate-50 text-slate-400'
+                        : 'text-slate-600 hover:bg-slate-100 cursor-pointer'
+                  }`}
+                >
+                  <Icon size={17} />
+                  <span>{label}</span>
+                  {id === 'orders' && unreadOrderCount > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-white">
+                      {unreadOrderCount > 99 ? '99+' : unreadOrderCount.toLocaleString(ar ? 'ar-EG' : 'en-US')}
+                    </span>
+                  )}
+                  {soon && (
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-700">
+                      {text('قريبًا', 'Soon')}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </nav>
+
+            {/* Pending/Expired Store Notice */}
+            {!active && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm leading-relaxed text-amber-900">
+                <strong className="block font-black mb-1">{status}</strong>
+                <p>
+                  {!store.is_active
+                    ? text(
+                        'تقدر تعاين متجرك وتراجع بياناته. لاستكمال التفعيل، افتح «الاشتراك» وأرسل الإيصال للمراجعة.',
+                        'Preview your store while activation is pending. Open Subscription to activate.'
+                      )
+                    : text(
+                        'بياناتك وطلباتك محفوظة. افتح «الاشتراك» لإرسال طلب التجديد.',
+                        'Your data is safe. Open Subscription to renew.'
+                      )}
+                </p>
+                <a href={support} target="_blank" rel="noreferrer" className="inline-block mt-2 font-black underline">
+                  {text('التواصل مع الدعم', 'Contact support')}
+                </a>
+              </div>
+            )}
+
+            {/* ── TAB 1: MOBILE-FIRST DASHBOARD OVERVIEW ── */}
+            {tab === 'overview' && (
+              <div className="space-y-4 sm:space-y-5 animate-fadeIn">
+                {/* Welcome & Store Status Hero Card */}
+                <section className="rounded-3xl bg-gradient-to-br from-[#071B33] via-[#0d2d54] to-[#103C68] text-white p-5 sm:p-6 shadow-lg relative overflow-hidden">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-12 -end-12 h-40 w-40 rounded-full bg-[#38D5FF]/20 blur-2xl"
+                  />
+                  <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-extrabold text-[#7dd3fc]">
+                        {text(`أهلاً بك، ${user.username}`, `Welcome back, ${user.username}`)}
+                      </p>
+                      <h2 className="text-xl sm:text-2xl font-black mt-1 leading-snug break-words">
+                        {store.name}
+                      </h2>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/20 px-3 py-1 text-xs font-extrabold">
+                          <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
+                          {status}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0099DC]/25 border border-[#38D5FF]/35 px-3 py-1 text-xs font-extrabold text-[#d8f3ff]">
+                          <CreditCard className="w-3.5 h-3.5" />
+                          {currentPlanLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onPreviewStore(store.id)}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0099DC] hover:bg-[#14a9ea] px-4 py-2.5 text-xs font-black text-white shadow-md active:scale-95 transition-all cursor-pointer"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        <span>{text('معاينة المتجر', 'Open store')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void shareStore()}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white/15 hover:bg-white/20 border border-white/20 px-4 py-2.5 text-xs font-extrabold text-white active:scale-95 transition-all cursor-pointer"
+                      >
+                        <Share2 className="w-4 h-4" />
+                        <span>{text('مشاركة', 'Share')}</span>
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Mobile 2-Column / Desktop 4-Column KPI Grid */}
+                <section aria-label={text('إحصائيات المتجر', 'Store statistics')} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                  <button
+                    type="button"
+                    onClick={() => openTab('products')}
+                    className="rounded-2xl border border-slate-200/90 bg-white p-4 text-start shadow-sm hover:border-sky-300 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-500">{text('المنتجات', 'Products')}</span>
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-sky-50 text-sky-600">
+                        <Package className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <strong className="mt-2.5 block text-2xl font-black text-slate-900">
+                      {loading ? '—' : products.length.toLocaleString(ar ? 'ar-EG' : 'en-US')}
+                    </strong>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openTab('orders')}
+                    className="rounded-2xl border border-slate-200/90 bg-white p-4 text-start shadow-sm hover:border-sky-300 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-500">{text('إجمالي الطلبات', 'Total orders')}</span>
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <ShoppingBag className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <strong className="mt-2.5 block text-2xl font-black text-slate-900">
+                      {loading ? '—' : orders.length.toLocaleString(ar ? 'ar-EG' : 'en-US')}
+                    </strong>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderFilter('new');
+                      openTab('orders');
+                    }}
+                    className="rounded-2xl border border-slate-200/90 bg-white p-4 text-start shadow-sm hover:border-emerald-300 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-500">{text('طلبات جديدة', 'New orders')}</span>
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+                        <Bell className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <strong className="mt-2.5 block text-2xl font-black text-emerald-700">
+                      {loading ? '—' : newOrdersCount.toLocaleString(ar ? 'ar-EG' : 'en-US')}
+                    </strong>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openTab('orders')}
+                    className="rounded-2xl border border-slate-200/90 bg-white p-4 text-start shadow-sm hover:border-sky-300 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-500">{text('ملخص المبيعات', 'Sales total')}</span>
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-amber-50 text-amber-600">
+                        <TrendingUp className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <strong className="mt-2.5 block text-lg sm:text-xl font-black text-slate-900 truncate">
+                      {loading
+                        ? '—'
+                        : `${totalSalesAmount.toLocaleString(ar ? 'ar-EG' : 'en-US')} ${store.currency}`}
+                    </strong>
+                  </button>
+                </section>
+
+                {/* Quick Actions Grid (All 7 Requested Actions) */}
+                <section className="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm">
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 mb-3.5">
+                    {text('إجراءات سريعة', 'Quick actions')}
+                  </h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoOpenAddProduct(true);
+                        openTab('products');
+                      }}
+                      className="min-h-[56px] rounded-2xl border border-sky-200 bg-sky-50/80 hover:bg-sky-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0084d6] text-white">
+                        <Plus className="w-5 h-5" />
+                      </span>
+                      <span className="text-xs sm:text-sm font-black text-sky-950 leading-snug">
+                        {text('إضافة منتج', 'Add product')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openTab('orders')}
+                      className="min-h-[56px] rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200 text-indigo-600">
+                        <ShoppingBag className="w-5 h-5" />
+                      </span>
+                      <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
+                        {text('متابعة الطلبات', 'Track orders')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onPreviewStore(store.id)}
+                      className="min-h-[56px] rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200 text-sky-600">
+                        <ExternalLink className="w-5 h-5" />
+                      </span>
+                      <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
+                        {text('معاينة المتجر', 'Preview store')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void copy()}
+                      className="min-h-[56px] rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200 text-emerald-600">
+                        {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
+                      </span>
+                      <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
+                        {copied ? text('تم النسخ!', 'Copied!') : text('نسخ رابط المتجر', 'Copy store link')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openTab('settings')}
+                      className="min-h-[56px] rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200 text-slate-700">
+                        <Settings className="w-5 h-5" />
+                      </span>
+                      <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
+                        {text('تعديل بيانات المتجر', 'Edit store info')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void shareStore()}
+                      className="min-h-[56px] rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200 text-violet-600">
+                        <Share2 className="w-5 h-5" />
+                      </span>
+                      <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
+                        {text('مشاركة المتجر', 'Share store')}
+                      </span>
+                    </button>
+
+                    {pwaInstall && !pwaInstall.isInstalled && (
+                      <button
+                        type="button"
+                        onClick={pwaInstall.onInstall}
+                        className="col-span-2 sm:col-span-1 lg:col-span-2 min-h-[56px] rounded-2xl border border-[#0099DC]/30 bg-gradient-to-l from-[#071B33] to-[#103C68] p-3 text-start flex items-center gap-3 text-white active:scale-[0.98] transition-all cursor-pointer shadow-sm"
+                      >
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0099DC]/25 border border-[#38D5FF]/40 text-[#38D5FF]">
+                          <Download className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <span className="block text-xs sm:text-sm font-black leading-snug">
+                            {pwaInstall.isMobile
+                              ? text('إضافة إلى الشاشة الرئيسية', 'Add to Home Screen')
+                              : text('تثبيت التطبيق', 'Install App')}
+                          </span>
+                          <span className="block text-[10.5px] text-sky-200/80">
+                            {text('وصول فوري كتطبيق مستقل', 'Instant standalone app access')}
+                          </span>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                </section>
+
+                {/* Store Link & Custom Domain Card */}
+                <section className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <h3 className="font-black text-slate-900">{text('رابط متجرك المباشر', 'Your direct store link')}</h3>
+                      <p dir="ltr" className="mt-2 break-all rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs sm:text-sm font-mono font-bold text-sky-800">
+                        {storeUrl}
+                      </p>
+                    </div>
+                    {!hasDomain && (
+                      <button
+                        type="button"
+                        onClick={() => openTab('domains')}
+                        className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-4 py-2.5 text-xs sm:text-sm font-black text-sky-800 cursor-pointer"
+                      >
+                        <Globe size={17} />
+                        <span>{text('ربط دومين خاص لمتجرك', 'Connect custom domain')}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {!hasDomain && (
+                    <div className="pt-2 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => setShowDomainHelp((v) => !v)}
+                        aria-expanded={showDomainHelp}
+                        className="inline-flex items-center gap-2 text-xs font-extrabold text-sky-700 hover:underline cursor-pointer"
+                      >
+                        <span>{text('كيف يعمل الدومين الخاص؟', 'How does a custom domain work?')}</span>
+                        <span>{showDomainHelp ? '−' : '+'}</span>
+                      </button>
+                      {showDomainHelp && (
+                        <div className="mt-3 rounded-2xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600 space-y-2">
+                          <p>
+                            {text(
+                              'بعد ربط دومينك الخاص، يفتح العميل متجرك مباشرة من عنوانك (مثل https://yourshop.com) بدلاً من الرابط الحالي.',
+                              'After connecting your own domain, customers visit your store directly at your brand address.'
+                            )}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {/* ── TAB 2: PRODUCTS ── */}
+            {tab === 'products' &&
+              (active ? (
+                <ProductsView
+                  products={products}
+                  store={store}
+                  onRefresh={load}
+                  autoOpenAdd={autoOpenAddProduct}
+                  onAutoOpenHandled={() => setAutoOpenAddProduct(false)}
+                  isOnline={pwaInstall?.isOnline ?? true}
+                />
+              ) : (
+                <div className="rounded-3xl border border-slate-200 bg-white p-6 text-sm font-bold text-slate-700">
+                  {text('إدارة المنتجات متاحة بعد تفعيل المتجر والاشتراك.', 'Product editing requires an active store.')}
+                </div>
+              ))}
+
+            {/* ── TAB 3: MOBILE-FIRST ORDERS MANAGEMENT ── */}
+            {tab === 'orders' && (
+              <section className="space-y-4 animate-fadeIn">
+                <div className="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-lg sm:text-xl font-black text-slate-900">
+                        {text('إدارة طلبات المتجر', 'Store Orders')}
+                      </h2>
+                      <p role="status" className="text-xs font-medium text-slate-500 mt-0.5">
+                        {text('عرض', 'Showing')} {filteredOrders.length} {text('من', 'of')} {orders.length}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void load()}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-extrabold text-slate-700 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                      <span>{text('تحديث', 'Refresh')}</span>
+                    </button>
+                  </div>
+
+                  {/* Search Input */}
+                  <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2">
+                    <input
+                      type="search"
+                      value={orderSearch}
+                      onChange={(e) => setOrderSearch(e.target.value)}
+                      placeholder={text('ابحث باسم العميل، رقم التليفون، أو رقم الطلب…', 'Search customer, phone, or order ID…')}
+                      className="w-full min-h-[36px] bg-transparent text-base sm:text-sm font-medium focus:outline-none"
+                    />
+                    {(orderSearch || orderFilter) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrderSearch('');
+                          setOrderFilter('');
+                        }}
+                        className="shrink-0 text-xs font-bold text-rose-600 px-2"
+                      >
+                        {text('مسح', 'Clear')}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Horizontal Scrollable Order Status Filter Pills */}
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setOrderFilter('')}
+                      className={`shrink-0 min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${
+                        orderFilter === ''
+                          ? 'bg-[#071B33] text-white border-[#071B33]'
+                          : 'bg-white text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {text('كل الحالات', 'All')}
+                    </button>
+                    {orderStatuses.map((st) => (
+                      <button
+                        key={st.value}
+                        type="button"
+                        onClick={() => setOrderFilter(st.value)}
+                        className={`shrink-0 min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${
+                          orderFilter === st.value
+                            ? 'bg-[#0084d6] text-white border-[#0084d6]'
+                            : 'bg-white text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Order Cards */}
+                {!orders.length ? (
+                  <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
+                    <ShoppingBag className="w-10 h-10 mx-auto text-slate-300 mb-3" />
+                    <p className="text-sm font-bold text-slate-600">{text('لا توجد طلبات مسجلة بعد.', 'No recorded orders yet.')}</p>
+                  </div>
+                ) : !filteredOrders.length ? (
+                  <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm font-bold text-slate-500">
+                    {text('لا توجد طلبات مطابقة للبحث.', 'No orders match your filters.')}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {filteredOrders.map((o) => {
+                      const orderStatus: OrderStatus =
+                        o.status === 'completed_via_whatsapp' ? 'new' : o.status;
+                      const badgeCls = ORDER_STATUS_STYLES[orderStatus] || ORDER_STATUS_STYLES.new;
+                      const dateStr = (() => {
+                        try {
+                          return new Date(o.created_at.replace(' ', 'T') + 'Z').toLocaleDateString(
+                            ar ? 'ar-EG' : 'en-US',
+                            { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+                          );
+                        } catch {
+                          return o.created_at;
+                        }
+                      })();
+
+                      return (
+                        <article
+                          key={o.id}
+                          className="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm space-y-3.5 flex flex-col justify-between"
+                        >
+                          <div className="space-y-3">
+                            {/* Top Row: ID + Date + Status Badge */}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <span dir="ltr" className="block text-[11px] font-mono font-bold text-slate-400 truncate">
+                                  #{o.id.slice(-10)}
+                                </span>
+                                <h3 className="text-base font-black text-slate-900 mt-0.5 truncate">
+                                  {o.customer_name}
+                                </h3>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-black ${badgeCls}`}
+                              >
+                                {getStatusLabel(orderStatus)}
+                              </span>
+                            </div>
+
+                            {/* Value, Phone, Date */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 border border-slate-100 px-3.5 py-2.5">
+                              <div>
+                                <span className="block text-[10.5px] font-bold text-slate-400">
+                                  {text('قيمة الطلب', 'Order value')}
+                                </span>
+                                <strong className="text-base font-black text-[#0084d6]">
+                                  {Number(o.total_price).toLocaleString(ar ? 'ar-EG' : 'en-US')} {store.currency}
+                                </strong>
+                              </div>
+                              <div className="text-end">
+                                <a
+                                  dir="ltr"
+                                  href={'tel:' + o.customer_phone}
+                                  className="inline-flex items-center gap-1 text-xs font-extrabold text-sky-700 hover:underline"
+                                >
+                                  <Phone className="w-3.5 h-3.5" />
+                                  {o.customer_phone}
+                                </a>
+                                <span className="block text-[10.5px] text-slate-400 mt-0.5">{dateStr}</span>
+                              </div>
+                            </div>
+
+                            <p className="text-[11px] font-medium text-slate-500">
+                              {text('طريقة الطلب: طلب مباشر عبر المتجر (حالة الدفع غير مؤكدة إلكترونيًا)', 'Direct storefront order (payment unverified online)')}
+                            </p>
+                          </div>
+
+                          {/* Status Selector + Details Button */}
+                          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                            <select
+                              aria-label={`${t('order_status_label')} ${o.id}`}
+                              value={orderStatus}
+                              disabled={savingOrderId === o.id}
+                              onChange={(e) => void changeOrderStatus(o.id, e.target.value as OrderStatus)}
+                              className="flex-1 min-w-[140px] min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-xs font-extrabold text-slate-800 disabled:opacity-60"
+                            >
+                              {orderStatuses.map((st) => (
+                                <option key={st.value} value={st.value}>
+                                  {st.label}
+                                </option>
+                              ))}
+                            </select>
+
+                            <button
+                              type="button"
+                              onClick={() => setSelectedOrder(o)}
+                              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#071B33] hover:bg-[#103C68] px-4 text-xs font-black text-white active:scale-95 transition-all cursor-pointer"
+                            >
+                              <Eye className="w-4 h-4 text-[#38D5FF]" />
+                              <span>{text('عرض التفاصيل', 'Details')}</span>
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* ── TAB 4: SETTINGS ── */}
+            {tab === 'settings' &&
+              (active ? (
+                <SettingsView store={store} products={products} onRefresh={load} />
+              ) : (
+                <div className="space-y-5">
+                  <section className="rounded-3xl border border-slate-200 bg-white p-5 space-y-4">
+                    <div>
+                      <h2 className="font-black text-slate-900">{text('بيانات المتجر', 'Store details')}</h2>
+                      <p className="mt-2 break-words text-sm text-slate-600">
+                        {store.name} · {store.activity_type} · <span dir="ltr">{store.whatsapp_number}</span>
+                      </p>
+                      {!normalizeWhatsAppPhone(store.whatsapp_number) && (
+                        <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+                          {text(
+                            'تنبيه: رقم الواتساب المحفوظ غير صالح لرابط واتساب، لذلك لن يظهر زر واتساب المتجر حتى يتم تصحيحه.',
+                            'Notice: Saved WhatsApp number is invalid; the store WhatsApp button stays hidden until fixed.'
+                          )}
+                        </p>
+                      )}
+                    </div>
+                    <StoreLogoUploader
+                      logoData={store.logo_data || ''}
+                      storeName={store.name}
+                      isArabic={ar}
+                      onSaved={(nextLogo) => setStore((current) => (current ? { ...current, logo_data: nextLogo } : current))}
+                    />
+                  </section>
+                  <StoreThemePicker
+                    value={pendingSettingsTheme}
+                    savedValue={resolveStoreThemeId(store.theme_id)}
+                    onChange={setPendingSettingsTheme}
+                    onSave={saveStoreTheme}
+                    isArabic={ar}
+                    store={store}
+                    products={products}
+                    title={text('تصميم (ثيم) واجهة المتجر', 'Storefront Theme')}
+                  />
+                </div>
+              ))}
+
+            {/* ── TAB 5: SUBSCRIPTION ── */}
+            {tab === 'subscription' && (
+              <section className="space-y-4 animate-fadeIn">
+                <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="text-lg font-black text-slate-900">{text('حالة اشتراك المتجر', 'Store subscription status')}</h2>
+                  <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                    <div className="rounded-2xl bg-slate-50 p-3.5">
+                      <dt className="text-xs font-bold text-slate-500">{text('الخطة الحالية', 'Current plan')}</dt>
+                      <dd className="mt-1 font-black text-slate-900">{currentPlanLabel}</dd>
+                    </div>
+                    <div className="rounded-2xl bg-slate-50 p-3.5">
+                      <dt className="text-xs font-bold text-slate-500">{text('الحالة', 'Status')}</dt>
+                      <dd className="mt-1 font-black text-slate-900">{status}</dd>
+                    </div>
+                    <div className="rounded-2xl bg-slate-50 p-3.5">
+                      <dt className="text-xs font-bold text-slate-500">{text('البداية', 'Starts')}</dt>
+                      <dd dir="ltr" className="mt-1 font-black font-mono text-slate-900">
+                        {paidSubscription && subscription?.start_date ? subscription.start_date : '—'}
+                      </dd>
+                    </div>
+                    <div className="rounded-2xl bg-slate-50 p-3.5">
+                      <dt className="text-xs font-bold text-slate-500">{text('الانتهاء', 'Expires')}</dt>
+                      <dd dir="ltr" className="mt-1 font-black font-mono text-slate-900">
+                        {paidSubscription && subscription?.end_date ? subscription.end_date : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => openTab('domains')}
+                    className="w-full sm:w-auto inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-5 text-sm font-black text-sky-800 cursor-pointer"
+                  >
+                    <Globe className="w-4 h-4" />
+                    <span>
+                      {hasDomain
+                        ? text('تغيير أو شراء دومين آخر', 'Change or buy another domain')
+                        : text('شراء أو ربط دومين خاص للمتجر', 'Buy or connect a custom domain')}
+                    </span>
+                  </button>
+                </div>
+
+                <div ref={upgradeSectionRef} id="subscription-upgrade-section" className="scroll-mt-6">
+                  <SubscriptionCheckout
+                    store={store}
+                    products={products}
+                    support={support}
+                    isArabic={ar}
+                    onThemeSaved={(nextTheme) => setStore((current) => (current ? { ...current, theme_id: nextTheme } : current))}
+                  />
+                </div>
+              </section>
+            )}
+
+            {/* ── TAB 6: DOMAINS ── */}
+            {tab === 'domains' && <DomainManager allowNewRequest={hasDomain} />}
+          </>
+        )}
+      </main>
+
+      {/* ── ORDER DETAIL BOTTOM SHEET (Mobile) / MODAL (Desktop) ── */}
+      {selectedOrder && store && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setSelectedOrder(null)}
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 font-cairo"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-xl max-h-[92dvh] rounded-t-3xl sm:rounded-3xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden animate-sheetUp"
+          >
+            <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0">
+              <span className="h-1.5 w-12 rounded-full bg-slate-300" />
+            </div>
+
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-black text-slate-900 truncate">
+                  {text('تفاصيل الطلب', 'Order details')} · {selectedOrder.customer_name}
+                </h3>
+                <a
+                  dir="ltr"
+                  href={'tel:' + selectedOrder.customer_phone}
+                  className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-700 mt-0.5"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  {selectedOrder.customer_phone}
+                </a>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                aria-label={text('إغلاق', 'Close')}
+                className="h-10 w-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="flex items-center justify-between rounded-2xl bg-sky-50 border border-sky-200/80 px-4 py-3">
+                <span className="text-xs font-extrabold text-sky-900">{text('إجمالي الطلب', 'Order total')}</span>
+                <strong className="text-xl font-black text-[#0084d6]">
+                  {Number(selectedOrder.total_price).toLocaleString(ar ? 'ar-EG' : 'en-US')} {store.currency}
+                </strong>
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-slate-600 mb-1.5">
+                  {text('تغيير حالة الطلب', 'Update order status')}
+                </label>
+                <select
+                  value={selectedOrder.status === 'completed_via_whatsapp' ? 'new' : selectedOrder.status}
+                  disabled={savingOrderId === selectedOrder.id}
+                  onChange={(e) => void changeOrderStatus(selectedOrder.id, e.target.value as OrderStatus)}
+                  className="w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-extrabold text-slate-900"
+                >
+                  {orderStatuses.map((st) => (
+                    <option key={st.value} value={st.value}>
+                      {st.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <OrderDetails order={selectedOrder} currency={store.currency} arabic={ar} />
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-white pb-safe shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="w-full min-h-[46px] rounded-2xl bg-[#071B33] text-white text-sm font-black"
+              >
+                {text('إغلاق', 'Close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MOBILE «المزيد» BOTTOM SHEET ── */}
+      {isMoreOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={text('المزيد والإعدادات', 'More & Settings')}
+          onClick={() => setIsMoreOpen(false)}
+          className="lg:hidden fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 backdrop-blur-sm font-cairo"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-h-[88dvh] rounded-t-3xl bg-white border-t border-slate-200 shadow-2xl flex flex-col overflow-hidden animate-sheetUp pb-safe"
+          >
+            <div className="flex justify-center pt-3 pb-1 shrink-0">
+              <span className="h-1.5 w-12 rounded-full bg-slate-300" />
+            </div>
+
+            <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <img src={storeLogo} alt={store?.name || 'Matjari'} className="h-10 w-10 rounded-xl object-cover border border-slate-200 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-sm font-black text-slate-900 truncate">{store?.name || user.username}</div>
+                  <div className="text-xs font-bold text-slate-500 truncate">{user.username} · {currentPlanLabel}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMoreOpen(false)}
+                aria-label={text('إغلاق', 'Close')}
+                className="h-10 w-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-1.5">
+              {store && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openTab('settings')}
+                    className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50 active:bg-slate-100"
+                  >
+                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-50 text-sky-700 shrink-0">
+                      <Settings className="w-5 h-5" />
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <span className="block text-sm font-black text-slate-900">{text('بيانات المتجر والثيم', 'Store details & theme')}</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openTab('domains')}
+                    className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50 active:bg-slate-100"
+                  >
+                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-700 shrink-0">
+                      <Globe className="w-5 h-5" />
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <span className="block text-sm font-black text-slate-900">{text('إدارة الدومين', 'Domain management')}</span>
+                    </div>
+                  </button>
+
+                  {/* Coming soon items preserved honestly */}
+                  <div className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 bg-slate-50/80 opacity-75">
+                    <div className="flex items-center gap-3">
+                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-200/70 text-slate-500 shrink-0">
+                        <Boxes className="w-5 h-5" />
+                      </span>
+                      <span className="text-sm font-bold text-slate-500">{text('إدارة المخزون', 'Inventory management')}</span>
+                    </div>
+                    <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[10px] font-black text-sky-700">
+                      {text('قريبًا', 'Soon')}
+                    </span>
+                  </div>
+
+                  <div className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 bg-slate-50/80 opacity-75">
+                    <div className="flex items-center gap-3">
+                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-200/70 text-slate-500 shrink-0">
+                        <Wallet className="w-5 h-5" />
+                      </span>
+                      <span className="text-sm font-bold text-slate-500">{text('الحسابات المالية', 'Financial accounts')}</span>
+                    </div>
+                    <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[10px] font-black text-sky-700">
+                      {text('قريبًا', 'Soon')}
+                    </span>
+                  </div>
+                </>
+              )}
+
+              <a
+                href={`/${ar ? 'ar' : 'en'}/hub`}
+                className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50"
+              >
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#071B33] text-[#38D5FF] shrink-0">
+                  <Layers className="w-5 h-5" />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <span className="block text-sm font-black text-slate-900">{text('حساب دعيدر الموحد', 'Daidar Unified Account')}</span>
+                  <span className="block text-[11px] text-slate-500">{text('الانتقال إلى منظومة دعيدر هب', 'Open Daidar Hub')}</span>
+                </div>
+              </a>
+
+              <a
+                href={support}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50"
+              >
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700 shrink-0">
+                  <Headphones className="w-5 h-5" />
+                </span>
+                <span className="text-sm font-black text-slate-900">{text('الدعم الفني', 'Technical support')}</span>
+              </a>
+
+              {pwaInstall && !pwaInstall.isInstalled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    pwaInstall.onInstall();
+                  }}
+                  className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start bg-sky-50 border border-sky-200/80"
+                >
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#0084d6] text-white shrink-0">
+                    <Download className="w-5 h-5" />
+                  </span>
+                  <span className="text-sm font-black text-sky-950">
+                    {text('إضافة إلى الشاشة الرئيسية', 'Add to Home Screen')}
+                  </span>
+                </button>
+              )}
+
+              <div className="pt-2 border-t border-slate-100 mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start text-rose-700 hover:bg-rose-50"
+                >
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-rose-100 text-rose-700 shrink-0">
+                    <LogOut className="w-5 h-5" />
+                  </span>
+                  <span className="text-sm font-black">{text('تسجيل الخروج', 'Sign out')}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── FIXED MOBILE BOTTOM NAVIGATION (Safe Area Ready) ── */}
+      {store && (
+        <nav
+          aria-label={text('التنقل السريع للوحة الإدارة', 'Mobile admin navigation')}
+          className="lg:hidden fixed bottom-0 inset-x-0 z-50 border-t border-slate-200/90 bg-white/95 backdrop-blur-lg shadow-[0_-8px_28px_rgba(7,27,51,0.08)]"
+          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        >
+          <div className="grid grid-cols-5 h-[66px] max-w-lg mx-auto px-1">
+            {[
+              { id: 'overview' as const, label: text('الرئيسية', 'Home'), Icon: Home },
+              { id: 'products' as const, label: text('المنتجات', 'Products'), Icon: Package },
+              { id: 'orders' as const, label: text('الطلبات', 'Orders'), Icon: ShoppingBag, badge: unreadOrderCount || newOrdersCount },
+              { id: 'subscription' as const, label: text('الاشتراك', 'Plan'), Icon: CreditCard },
+            ].map(({ id, label, Icon, badge }) => {
+              const isCurrent = tab === id && !isMoreOpen;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => openTab(id)}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-all active:scale-95 ${
+                    isCurrent ? 'text-[#0084d6]' : 'text-slate-500'
+                  }`}
+                >
+                  {isCurrent && (
+                    <span className="absolute top-0 inset-x-3 h-[3px] rounded-b-full bg-[#0084d6]" />
+                  )}
+                  <span className="relative">
+                    <Icon className="w-[21px] h-[21px]" strokeWidth={isCurrent ? 2.4 : 2} />
+                    {typeof badge === 'number' && badge > 0 && (
+                      <span className="absolute -top-1.5 -end-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-white text-[10px] font-black flex items-center justify-center shadow-sm">
+                        {badge > 99 ? '99+' : badge}
+                      </span>
+                    )}
+                  </span>
+                  <span className={`text-[10.5px] leading-none ${isCurrent ? 'font-black' : 'font-bold'}`}>
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setIsMoreOpen(true)}
+              aria-expanded={isMoreOpen}
+              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-all active:scale-95 ${
+                isMoreOpen || isMoreTabActive ? 'text-[#0084d6]' : 'text-slate-500'
+              }`}
+            >
+              {(isMoreOpen || isMoreTabActive) && (
+                <span className="absolute top-0 inset-x-3 h-[3px] rounded-b-full bg-[#0084d6]" />
+              )}
+              <Menu className="w-[21px] h-[21px]" strokeWidth={isMoreOpen || isMoreTabActive ? 2.4 : 2} />
+              <span className={`text-[10.5px] leading-none ${isMoreOpen || isMoreTabActive ? 'font-black' : 'font-bold'}`}>
+                {text('المزيد', 'More')}
+              </span>
+            </button>
+          </div>
+        </nav>
+      )}
+
+      {/* Floating Support WhatsApp Button — lifted cleanly above Mobile Bottom Navigation */}
+      <FloatingWhatsAppButton
+        scope="hub"
+        ar={ar}
+        href={support}
+        offsetBottom={Boolean(store)}
+        tooltip={text('تواصل مع دعم دعيدر', 'Contact Daidar support')}
+        label={text('تواصل مع دعم دعيدر على واتساب', 'Contact Daidar support on WhatsApp')}
+      />
+    </div>
+  );
 };

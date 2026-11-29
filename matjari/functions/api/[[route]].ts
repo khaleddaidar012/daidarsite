@@ -93,6 +93,98 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     const shortResponse=await shortLinkRoutes(request,db,actor,path);
     if(shortResponse)return shortResponse;
     if(path==='domain-store'&&method==='GET')return new Response(JSON.stringify({store_id:null}),{headers});
+    if(path==='manifest'&&method==='GET'){
+      const mode=(url.searchParams.get('mode')||'').trim();
+      const lang=url.searchParams.get('lang')==='en'?'en':'ar';
+      const isAr=lang==='ar';
+      const reqStoreId=(url.searchParams.get('store_id')||'').trim();
+      const isCustomDomain=url.searchParams.get('custom_domain')==='1';
+      const themeColors:Record<string,{theme:string;bg:string}>={
+        classic:{theme:'#0084d6',bg:'#f4f9fe'},
+        minimal:{theme:'#18181b',bg:'#fafaf8'},
+        boutique:{theme:'#8c2f13',bg:'#fbf5ee'},
+        tech:{theme:'#070b14',bg:'#070b14'},
+        catalog:{theme:'#059669',bg:'#f1f5f9'},
+      };
+      if(mode!=='admin'&&reqStoreId){
+        const storeRow:any=await db.prepare('SELECT id, name, activity_type, logo_data, is_active FROM stores WHERE id=? LIMIT 1').bind(reqStoreId).first();
+        const subRow:any=storeRow?await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(reqStoreId).first():null;
+        const ownerRow:any=storeRow?await db.prepare("SELECT is_active FROM users WHERE store_id=? AND role='merchant' LIMIT 1").bind(reqStoreId).first():null;
+        const allowedPublic=!!storeRow&&(storeIsAvailable(effectiveStoreStatus(ownerRow?.is_active??1,storeRow.is_active,subRow))||actor?.role==='super_admin'||(actor?.role==='merchant'&&actor.store_id===storeRow.id));
+        if(allowedPublic&&storeRow){
+          const shortRow:any=await db.prepare('SELECT slug FROM store_short_links WHERE store_id=? LIMIT 1').bind(storeRow.id).first().catch(()=>null);
+          const themeRow:any=await db.prepare('SELECT theme_id FROM store_themes WHERE store_id=? LIMIT 1').bind(storeRow.id).first().catch(()=>null);
+          const palette=themeColors[resolveStoreThemeId(themeRow?.theme_id)]||themeColors.classic;
+          const startUrl=isCustomDomain
+            ?'/'
+            :shortRow?.slug
+              ?`/s/${encodeURIComponent(shortRow.slug)}`
+              :`/${lang}/hub/stores/?view=storefront&store_id=${encodeURIComponent(storeRow.id)}`;
+          const hasLogo=typeof storeRow.logo_data==='string'&&storeRow.logo_data.startsWith('data:image/');
+          const iconSrc=hasLogo?`/api/store/icon?store_id=${encodeURIComponent(storeRow.id)}`:'/matjari/icons/icon-192.png';
+          const manifest={
+            id:isCustomDomain?'/':`/?matjari_store=${encodeURIComponent(storeRow.id)}`,
+            name:String(storeRow.name||(isAr?'متجر إلكتروني':'Online Store')).slice(0,60),
+            short_name:String(storeRow.name||(isAr?'المتجر':'Store')).slice(0,22),
+            description:storeRow.activity_type?String(storeRow.activity_type):(isAr?'تسوّق مباشرة واطلب بسهولة':'Shop online effortlessly'),
+            lang,
+            dir:isAr?'rtl':'ltr',
+            start_url:startUrl,
+            scope:'/',
+            display:'standalone',
+            display_override:['standalone','minimal-ui'],
+            background_color:palette.bg,
+            theme_color:palette.theme,
+            icons:hasLogo
+              ?[
+                  {src:iconSrc,sizes:'192x192',type:'image/png',purpose:'any'},
+                  {src:iconSrc,sizes:'512x512',type:'image/png',purpose:'any'},
+                  {src:'/matjari/icons/icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'},
+                ]
+              :[
+                  {src:'/matjari/icons/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},
+                  {src:'/matjari/icons/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},
+                  {src:'/matjari/icons/icon-maskable-192.png',sizes:'192x192',type:'image/png',purpose:'maskable'},
+                  {src:'/matjari/icons/icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'},
+                ],
+          };
+          return new Response(JSON.stringify(manifest),{status:200,headers:{'Content-Type':'application/manifest+json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+        }
+      }
+      const adminManifest={
+        id:`/${lang}/hub/stores/?view=store_owner`,
+        name:isAr?'دعيدر | منصة متجري':'Daidar | Matjari Platform',
+        short_name:isAr?'متجري':'Matjari',
+        description:isAr?'لوحة إدارة متجرك الإلكتروني ومنتجاتك وطلباتك عبر منصة متجري من دعيدر':'Manage your store, products, and orders with Daidar Matjari',
+        lang,
+        dir:isAr?'rtl':'ltr',
+        start_url:`/${lang}/hub/stores/?view=store_owner`,
+        scope:'/',
+        display:'standalone',
+        display_override:['standalone','minimal-ui'],
+        background_color:'#f7fafe',
+        theme_color:'#0084d6',
+        icons:[
+          {src:'/matjari/icons/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},
+          {src:'/matjari/icons/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},
+          {src:'/matjari/icons/icon-maskable-192.png',sizes:'192x192',type:'image/png',purpose:'maskable'},
+          {src:'/matjari/icons/icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'},
+        ],
+      };
+      return new Response(JSON.stringify(adminManifest),{status:200,headers:{'Content-Type':'application/manifest+json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+    }
+    if(path==='icon'&&method==='GET'){
+      const reqStoreId=(url.searchParams.get('store_id')||'').trim();
+      if(reqStoreId){
+        const storeRow:any=await db.prepare('SELECT id, logo_data, is_active FROM stores WHERE id=? LIMIT 1').bind(reqStoreId).first();
+        const decoded=storeRow?.logo_data?decodePaymentProof(storeRow.logo_data):null;
+        if(decoded){
+          const bytes=Uint8Array.from(atob(decoded.base64),c=>c.charCodeAt(0));
+          return new Response(bytes,{status:200,headers:{'Content-Type':decoded.mime,'Cache-Control':'public, max-age=1800','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
+        }
+      }
+      return Response.redirect(new URL('/matjari/icons/icon-192.png',url.origin).toString(),302);
+    }
     const domainResponse = await domainRoutes(request, env, actor, path, decodePaymentProof);
     if (domainResponse) return domainResponse;
     if(path==='theme'&&method==='PUT'){

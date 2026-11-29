@@ -30,8 +30,9 @@ export async function onRequest(context:any) {
  if(url.pathname==='/api/store/domain-store')return Response.json({store_id:mapping.store_id},{headers:{'Cache-Control':'no-store'}});
  if(url.pathname.startsWith('/api/')) {
   const action=url.pathname.replace(/^\/api\/store\//,'');
-  if(['store','products'].includes(action)&&request.method==='GET'){
-   url.searchParams.set('store_id',mapping.store_id);url.searchParams.set('id',mapping.store_id);url.searchParams.delete('preview');
+  if(['store','products','manifest','icon'].includes(action)&&request.method==='GET'){
+   url.searchParams.set('store_id',mapping.store_id);url.searchParams.set('id',mapping.store_id);url.searchParams.delete('preview');url.searchParams.delete('mode');
+   if(action==='manifest')url.searchParams.set('custom_domain','1');
    const headers=new Headers(request.headers);headers.delete('Cookie');headers.delete('Authorization');
    return context.next(new Request(url,{method:'GET',headers}));
   }
@@ -45,7 +46,7 @@ export async function onRequest(context:any) {
   }
   return new Response('Not found',{status:404});
  }
- if(url.pathname.startsWith('/.well-known/')||url.pathname.startsWith('/matjari/')||url.pathname.startsWith('/_next/')||url.pathname==='/favicon.ico')return context.next();
+ if(url.pathname.startsWith('/.well-known/')||url.pathname.startsWith('/matjari/')||url.pathname.startsWith('/_next/')||url.pathname==='/favicon.ico'||url.pathname==='/matjari-sw.js'||url.pathname==='/matjari.webmanifest'||url.pathname==='/offline-matjari.html')return context.next();
  if(url.pathname==='/'||/^\/(ar|en)\/hub\/stores\/?$/.test(url.pathname)){
   url.pathname='/ar/hub/stores';url.search='';url.searchParams.set('view','storefront');url.searchParams.set('store_id',mapping.store_id);
   return context.next(new Request(url,request));

@@ -14,12 +14,16 @@ import FloatingWhatsAppButton from '../../shared/FloatingWhatsAppButton';
 import { buildDaidarSupportWhatsAppUrl } from '../../shared/whatsapp';
 import { useLanguage } from './context/LanguageContext';
 import { storefrontUrl,openStorePreview } from './services/storefront-url';
+import { syncPwaMetadata, usePwaInstall } from './hooks/usePwaInstall';
+import { PwaInstallSheet } from './components/PwaInstallSheet';
+import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 
 export type AppView = 'landing' | 'login' | 'merchant_login' | 'super_admin' | 'store_owner' | 'storefront' | 'explore_stores';
 const integratedWithHub = import.meta.env.VITE_MATJARI_HUB_INTEGRATED === '1';
 
 export const App: React.FC = () => {
   const { isArabic } = useLanguage();
+  const pwa = usePwaInstall();
 
 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -312,16 +316,62 @@ export const App: React.FC = () => {
     }
   };
 
+  // Keep PWA manifest, theme-color, and apple-touch-icon synchronized per store or admin
+  useEffect(() => {
+    if (view === 'storefront' && storefrontStore) {
+      syncPwaMetadata({ mode: 'storefront', store: storefrontStore, isArabic });
+    } else {
+      syncPwaMetadata({ mode: 'admin', store: currentStore, isArabic });
+    }
+  }, [view, storefrontStore, currentStore, isArabic]);
+
+  // Strict per-store cart isolation (never leak Store A cart into Store B)
+  useEffect(() => {
+    const storeId = storefrontStore?.id;
+    if (view !== 'storefront' || !storeId) {
+      setCart([]);
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(`matjari:cart:${storeId}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setCart(parsed.filter((item: any) => item?.product?.id && item.product.store_id === storeId && Number(item.quantity) > 0));
+          return;
+        }
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+    setCart([]);
+  }, [view, storefrontStore?.id]);
+
+  useEffect(() => {
+    const storeId = storefrontStore?.id;
+    if (view !== 'storefront' || !storeId) return;
+    try {
+      if (cart.length === 0) {
+        localStorage.removeItem(`matjari:cart:${storeId}`);
+      } else {
+        localStorage.setItem(`matjari:cart:${storeId}`, JSON.stringify(cart));
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [cart, view, storefrontStore?.id]);
+
   // Cart operations
-  const handleAddToCart = (product: Product) => {
+  const handleAddToCart = (product: Product, quantityToAdd = 1) => {
+    const qty = Math.max(1, Math.floor(quantityToAdd));
     setCart((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
       if (existing) {
         return prev.map((item) =>
-          item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
+          item.product.id === product.id ? { ...item, quantity: item.quantity + qty } : item
         );
       }
-      return [...prev, { product, quantity: 1 }];
+      return [...prev, { product, quantity: qty }];
     });
   };
 
@@ -368,6 +418,12 @@ export const App: React.FC = () => {
   if (view === 'storefront' && storefrontStore) {
     return (
       <>
+        <NetworkStatusBanner
+          isOnline={pwa.isOnline}
+          hasUpdate={pwa.hasUpdate}
+          onApplyUpdate={pwa.applyUpdate}
+          isArabic={isArabic}
+        />
         <PublicStorefront
           store={storefrontStore}
           previewMode={storefrontPreview}
@@ -377,6 +433,11 @@ export const App: React.FC = () => {
           onUpdateQuantity={handleUpdateCartQuantity}
           onOpenCart={() => setIsCartOpen(true)}
           onUpgradeClick={handleStorefrontUpgrade}
+          pwaInstall={{
+            isInstalled: pwa.isInstalled,
+            isMobile: pwa.isMobile,
+            onInstall: () => void pwa.triggerInstall(),
+          }}
           onBackToDashboard={() => {
             // Clean up the URL when returning from storefront
             if (currentUser?.role === 'super_admin') {
@@ -396,6 +457,16 @@ export const App: React.FC = () => {
           onRemoveItem={handleRemoveFromCart}
           onClearCart={handleClearCart}
           store={storefrontStore}
+          isOnline={pwa.isOnline}
+        />
+        <PwaInstallSheet
+          isOpen={pwa.showGuideModal}
+          onClose={() => pwa.setShowGuideModal(false)}
+          isArabic={isArabic}
+          isIOS={pwa.isIOS}
+          isMobile={pwa.isMobile}
+          appName={storefrontStore.name}
+          appIcon={storefrontStore.logo_data || '/matjari/icons/icon-192.png'}
         />
       </>
     );
@@ -404,26 +475,57 @@ export const App: React.FC = () => {
   // 2. SUPER ADMIN DASHBOARD
   if (view === 'super_admin' && currentUser?.role === 'super_admin') {
     return (
-      <SuperAdminDashboard
-        onLogout={() => handleLogout('login')}
-        onPreviewStore={handlePreviewStore}
-        onExploreStores={() => navigateTo('explore_stores')}
-      />
+      <>
+        <NetworkStatusBanner
+          isOnline={pwa.isOnline}
+          hasUpdate={pwa.hasUpdate}
+          onApplyUpdate={pwa.applyUpdate}
+          isArabic={isArabic}
+        />
+        <SuperAdminDashboard
+          onLogout={() => handleLogout('login')}
+          onPreviewStore={handlePreviewStore}
+          onExploreStores={() => navigateTo('explore_stores')}
+        />
+      </>
     );
   }
 
   // 3. STORE OWNER DASHBOARD
   if (view === 'store_owner' && currentUser) {
     return (
-      <StoreOwnerDashboard
-        user={currentUser}
-        initialStore={currentStore}
-        subscription={currentSubscription}
-        initialTab={storeOwnerTab}
-        onLogout={handleStoreOwnerLogout}
-        onPreviewStore={handlePreviewStore}
-        onBackToHome={() => navigateTo('landing')}
-      />
+      <>
+        <NetworkStatusBanner
+          isOnline={pwa.isOnline}
+          hasUpdate={pwa.hasUpdate}
+          onApplyUpdate={pwa.applyUpdate}
+          isArabic={isArabic}
+        />
+        <StoreOwnerDashboard
+          user={currentUser}
+          initialStore={currentStore}
+          subscription={currentSubscription}
+          initialTab={storeOwnerTab}
+          onLogout={handleStoreOwnerLogout}
+          onPreviewStore={handlePreviewStore}
+          onBackToHome={() => navigateTo('landing')}
+          pwaInstall={{
+            isInstalled: pwa.isInstalled,
+            isMobile: pwa.isMobile,
+            isOnline: pwa.isOnline,
+            onInstall: () => void pwa.triggerInstall(),
+          }}
+        />
+        <PwaInstallSheet
+          isOpen={pwa.showGuideModal}
+          onClose={() => pwa.setShowGuideModal(false)}
+          isArabic={isArabic}
+          isIOS={pwa.isIOS}
+          isMobile={pwa.isMobile}
+          appName={currentStore?.name || (isArabic ? 'دعيدر | منصة متجري' : 'Daidar Matjari')}
+          appIcon={currentStore?.logo_data || '/matjari/icons/icon-192.png'}
+        />
+      </>
     );
   }
 

@@ -44,6 +44,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ store, products = []
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setErrorMessage(
+        isArabic
+          ? 'لا يوجد اتصال بالإنترنت حاليًا. بياناتك محفوظة في النموذج — أعد المحاولة فور عودة الشبكة.'
+          : 'You are offline. Your form edits are preserved — retry once connected.'
+      );
+      return;
+    }
     if (!name.trim()) {
       setErrorMessage(isArabic ? 'يرجى إدخال اسم المتجر' : 'Please enter store name');
       return;
@@ -264,7 +272,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ store, products = []
           <button
             type="submit"
             disabled={isSaving}
-            className="px-6 py-3 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] active:scale-95 text-white font-bold text-sm shadow-md shadow-sky-600/20 transition-all flex items-center gap-2 disabled:opacity-70"
+            className="w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] active:scale-95 text-white font-black text-sm shadow-md shadow-sky-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
           >
             {isSaving ? (
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />

@@ -1,5 +1,17 @@
-import React, { useState } from 'react';
-import { Plus, Edit2, Trash2, Image as ImageIcon, Check, X, Search, AlertCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Plus,
+  Edit2,
+  Trash2,
+  Image as ImageIcon,
+  Check,
+  X,
+  Search,
+  AlertCircle,
+  Upload,
+  CheckCircle2,
+  WifiOff,
+} from 'lucide-react';
 import { Product, Store } from '../types';
 import { api } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
@@ -8,19 +20,28 @@ interface ProductsViewProps {
   products: Product[];
   store: Store | null;
   onRefresh: () => Promise<void>;
+  autoOpenAdd?: boolean;
+  onAutoOpenHandled?: () => void;
+  isOnline?: boolean;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
   products,
   store,
   onRefresh,
+  autoOpenAdd = false,
+  onAutoOpenHandled,
+  isOnline = true,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('__all__');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'unavailable'>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [toastMsg, setToastMsg] = useState('');
   const { t, isArabic } = useLanguage();
 
-  // Form states
+  // Form states (preserved intact on network or upload errors)
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState('');
@@ -28,30 +49,51 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [imageData, setImageData] = useState('');
   const [isAvailable, setIsAvailable] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadStage, setUploadStage] = useState<string>('');
   const [formError, setFormError] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const currency = store?.currency || (isArabic ? 'ج.م' : '$');
+  const defaultCat = isArabic ? 'عام' : 'General';
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => setToastMsg((curr) => (curr === msg ? '' : curr)), 2800);
+  };
 
   const openAddModal = () => {
     setEditingProduct(null);
     setName('');
     setPrice('');
-    setCategory(isArabic ? 'عام' : 'General');
+    setCategory(defaultCat);
     setDescription('');
     setImageData('');
     setIsAvailable(true);
+    setUploadProgress(0);
+    setUploadStage('');
     setFormError('');
     setIsModalOpen(true);
   };
+
+  useEffect(() => {
+    if (autoOpenAdd && store?.is_active !== 0) {
+      openAddModal();
+      onAutoOpenHandled?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpenAdd]);
 
   const openEditModal = (p: Product) => {
     setEditingProduct(p);
     setName(p.name);
     setPrice(String(p.price));
-    setCategory(p.category || (isArabic ? 'عام' : 'General'));
+    setCategory(p.category || defaultCat);
     setDescription(p.description || '');
     setImageData(p.image_data);
     setIsAvailable(Boolean(p.is_available));
+    setUploadProgress(0);
+    setUploadStage('');
     setFormError('');
     setIsModalOpen(true);
   };
@@ -69,7 +111,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       return;
     }
     try {
+      setFormError('');
+      setUploadProgress(22);
+      setUploadStage(isArabic ? 'جارٍ قراءة الصورة…' : 'Reading image…');
+
       const bitmap = await createImageBitmap(file);
+      setUploadProgress(52);
+      setUploadStage(isArabic ? 'جارٍ ضغط الصورة للرفع السريع…' : 'Optimizing image size…');
+
       const maxDimension = 1400;
       const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement('canvas');
@@ -79,31 +128,68 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       if (!context) throw new Error('canvas');
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
+
       let compressed: Blob | null = null;
       for (const quality of [0.84, 0.76, 0.66, 0.56, 0.46]) {
-        compressed = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', quality));
+        compressed = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, 'image/webp', quality)
+        );
         if (compressed && compressed.size <= 700 * 1024) break;
       }
       if (!compressed || compressed.size > 700 * 1024) {
-        setFormError(isArabic ? 'تعذر ضغط الصورة لحجم مناسب. جرّب صورة أصغر.' : 'Could not compress the image enough. Try a smaller image.');
+        setUploadProgress(0);
+        setUploadStage('');
+        setFormError(
+          isArabic
+            ? 'تعذر ضغط الصورة لحجم مناسب. جرّب صورة أصغر (بياناتك المدخلة لم تُفقد).'
+            : 'Could not compress the image enough. Try a smaller photo (your form data is kept).'
+        );
         return;
       }
+
+      setUploadProgress(84);
+      setUploadStage(isArabic ? 'تجهيز المعاينة…' : 'Preparing preview…');
+
       const reader = new FileReader();
-      reader.onload = event => {
+      reader.onload = (event) => {
         if (typeof event.target?.result === 'string') {
           setImageData(event.target.result);
+          setUploadProgress(100);
+          setUploadStage(isArabic ? 'تم تجهيز الصورة بنجاح' : 'Image ready to save');
           setFormError('');
         }
       };
-      reader.onerror = () => setFormError(isArabic ? 'تعذر قراءة الصورة. جرّب ملفًا آخر.' : 'Could not read the image. Try another file.');
+      reader.onerror = () => {
+        setUploadProgress(0);
+        setUploadStage('');
+        setFormError(
+          isArabic
+            ? 'تعذر قراءة الصورة. جرّب ملفًا آخر (بياناتك محفوظة).'
+            : 'Could not read the image. Try another file.'
+        );
+      };
       reader.readAsDataURL(compressed);
     } catch {
-      setFormError(isArabic ? 'تعذر فتح الصورة. جرّب ملف PNG أو JPG أو WebP آخر.' : 'Could not open the image. Try another PNG, JPG, or WebP file.');
+      setUploadProgress(0);
+      setUploadStage('');
+      setFormError(
+        isArabic
+          ? 'تعذر فتح الصورة. جرّب ملف PNG أو JPG أو WebP آخر.'
+          : 'Could not open the image. Try another PNG, JPG, or WebP file.'
+      );
     }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setFormError(
+        isArabic
+          ? 'أنت غير متصل بالإنترنت حاليًا. احتفظنا ببيانات المنتج المدخلة — أعد المحاولة فور عودة الاتصال.'
+          : 'You are offline. Your entered product details are preserved — retry once back online.'
+      );
+      return;
+    }
     if (!name.trim()) {
       setFormError(isArabic ? 'يرجى كتابة اسم المنتج' : 'Please enter product name');
       return;
@@ -114,7 +200,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       return;
     }
     if (!imageData && !editingProduct) {
-      setFormError(isArabic ? 'يرجى رفع صورة المنتج أو اختيار صورة افتراضية' : 'Please upload a product image');
+      setFormError(isArabic ? 'يرجى رفع صورة المنتج' : 'Please upload a product image');
       return;
     }
 
@@ -126,7 +212,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         await api.updateProduct(editingProduct.id, {
           name: name.trim(),
           price: numPrice,
-          category: category.trim() || (isArabic ? 'عام' : 'General'),
+          category: category.trim() || defaultCat,
           description: description.trim(),
           image_data: imageData,
           is_available: isAvailable ? 1 : 0,
@@ -136,7 +222,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           store_id: store?.id || 'store-default',
           name: name.trim(),
           price: numPrice,
-          category: category.trim() || (isArabic ? 'عام' : 'General'),
+          category: category.trim() || defaultCat,
           description: description.trim(),
           image_data: imageData,
           is_available: isAvailable ? 1 : 0,
@@ -145,282 +231,392 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       await onRefresh();
       setIsModalOpen(false);
+      showToast(
+        editingProduct
+          ? isArabic
+            ? 'تم تحديث المنتج بنجاح'
+            : 'Product updated'
+          : isArabic
+            ? 'تمت إضافة المنتج بنجاح'
+            : 'Product added'
+      );
     } catch (err: any) {
-      setFormError(err.message || 'Error saving product in Cloudflare D1');
+      setFormError(
+        err.message ||
+          (isArabic
+            ? 'تعذر حفظ المنتج بسبب ضعف الشبكة أو خطأ في الخادم. بياناتك ما زالت محفوظة بالأسفل — حاول مرة أخرى.'
+            : 'Could not save product. Your entered data is still here — please retry.')
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (window.confirm(isArabic ? 'هل أنت متأكد من حذف هذا المنتج نهائياً من قاعدة بيانات D1؟' : 'Are you sure you want to delete this product from D1?')) {
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      showToast(isArabic ? 'يلزم اتصال بالإنترنت لحذف المنتج' : 'Internet connection required');
+      return;
+    }
+    if (
+      window.confirm(
+        isArabic
+          ? 'هل أنت متأكد من حذف هذا المنتج نهائياً؟'
+          : 'Are you sure you want to permanently delete this product?'
+      )
+    ) {
       try {
+        setDeletingId(id);
         await api.deleteProduct(id);
         await onRefresh();
+        showToast(isArabic ? 'تم حذف المنتج' : 'Product deleted');
       } catch (err: any) {
-        alert(err.message || 'Error deleting product');
+        showToast(err.message || (isArabic ? 'تعذر حذف المنتج' : 'Error deleting product'));
+      } finally {
+        setDeletingId(null);
       }
     }
   };
 
-  const filteredProducts = products.filter(
-    (p) =>
-      p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (p.category && p.category.toLowerCase().includes(searchTerm.toLowerCase()))
+  const categories = useMemo(
+    () => Array.from(new Set(products.map((p) => p.category || defaultCat))),
+    [products, defaultCat]
   );
 
+  const filteredProducts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return products.filter((p) => {
+      const cat = p.category || defaultCat;
+      if (selectedCategory !== '__all__' && cat !== selectedCategory) return false;
+      if (availabilityFilter === 'available' && !p.is_available) return false;
+      if (availabilityFilter === 'unavailable' && p.is_available) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        cat.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q)
+      );
+    });
+  }, [products, searchTerm, selectedCategory, availabilityFilter, defaultCat]);
+
   return (
-    <div className="space-y-6 sm:space-y-8 animate-fadeIn">
-      {/* Top Header Card in Brand Blue & Deep Navy Theme */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 sm:p-7 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-colors">
+    <div className="space-y-4 sm:space-y-6 animate-fadeIn">
+      {/* Floating Toast */}
+      {toastMsg && (
+        <div
+          role="status"
+          className="fixed bottom-24 lg:bottom-6 inset-x-4 sm:inset-x-auto sm:start-1/2 sm:-translate-x-1/2 z-[65] mx-auto max-w-sm rounded-2xl bg-[#071B33] text-white px-4 py-3 text-xs font-extrabold shadow-2xl border border-sky-400/30 flex items-center justify-center gap-2 animate-sheetUp"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {/* Top Header Card */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3.5">
         <div>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+          <h2 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white">
             {t('products_title')}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {t('products_desc')}
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            {isArabic
+              ? `لديك ${products.length.toLocaleString('ar-EG')} منتج مسجل في متجرك`
+              : `${products.length} products in your store`}
           </p>
         </div>
 
         <button
+          type="button"
           onClick={openAddModal}
           disabled={store?.is_active === 0}
-          className={`inline-flex items-center gap-2 px-5 py-3 rounded-2xl font-bold text-sm shadow-md transition-all shrink-0 ${
+          className={`inline-flex min-h-[46px] items-center justify-center gap-2 px-5 py-3 rounded-2xl font-black text-sm shadow-md transition-all shrink-0 ${
             store?.is_active === 0
               ? 'bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed opacity-70'
-              : 'bg-[#0084d6] hover:bg-[#0074bd] active:scale-95 text-white shadow-sky-600/20 cursor-pointer'
+              : 'bg-[#0084d6] hover:bg-[#0074bd] active:scale-[0.98] text-white shadow-sky-600/20 cursor-pointer'
           }`}
-          title={store?.is_active === 0 ? (isArabic ? 'المتجر بانتظار التفعيل من الأدمن' : 'Pending Admin Activation') : t('add_product')}
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-5 h-5" />
           <span>{t('add_product')}</span>
         </button>
       </div>
 
       {/* Inactive Notice Banner */}
       {store?.is_active === 0 && (
-        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center gap-2.5 animate-fadeIn">
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center gap-2.5">
           <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
           <span>
             {isArabic
-              ? 'تنبيه: متجرك حالياً غير مفعّل (وضع المعاينة فقط). لا يمكن إضافة أو تعديل المنتجات حتى يقوم الأدمن بتفعيل المتجر.'
-              : 'Notice: Your store is currently inactive (Preview-Only). Adding or editing products is locked until activated by Admin.'}
+              ? 'متجرك حالياً بانتظار التفعيل. يمكنك التعديل وإضافة المنتجات فور تفعيل الاشتراك.'
+              : 'Your store is pending activation. Adding or editing products unlocks once activated.'}
           </span>
         </div>
       )}
 
-      {/* Search Bar */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 shadow-xs flex items-center gap-3 transition-colors">
-        <Search className="w-5 h-5 text-slate-400 mr-2" />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder={t('search_products')}
-          className="w-full text-sm font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 bg-transparent focus:outline-none"
-        />
-        {searchTerm && (
-          <button
-            onClick={() => setSearchTerm('')}
-            className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
-          >
-            {isArabic ? 'مسح' : 'Clear'}
-          </button>
-        )}
+      {/* Search + Category & Availability Filters */}
+      <div className="space-y-2.5">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 px-3.5 py-2.5 shadow-sm flex items-center gap-2.5">
+          <Search className="w-5 h-5 text-slate-400 shrink-0" />
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder={t('search_products')}
+            className="w-full min-h-[36px] text-base sm:text-sm font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 bg-transparent focus:outline-none"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              className="min-h-[36px] px-2 text-xs font-bold text-slate-500 hover:text-slate-700"
+            >
+              {isArabic ? 'مسح' : 'Clear'}
+            </button>
+          )}
+        </div>
+
+        {/* Horizontal Filter Pills */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          {[
+            { id: 'all' as const, label: isArabic ? 'الكل' : 'All' },
+            { id: 'available' as const, label: isArabic ? 'متاح' : 'Available' },
+            { id: 'unavailable' as const, label: isArabic ? 'غير متاح' : 'Unavailable' },
+          ].map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setAvailabilityFilter(f.id)}
+              className={`shrink-0 min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${
+                availabilityFilter === f.id
+                  ? 'bg-[#071B33] text-white border-[#071B33]'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+
+          {categories.length > 1 && (
+            <>
+              <span className="h-5 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('__all__')}
+                className={`shrink-0 min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${
+                  selectedCategory === '__all__'
+                    ? 'bg-sky-600 text-white border-sky-600'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {isArabic ? 'كل الأقسام' : 'All categories'}
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`shrink-0 min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${
+                    selectedCategory === cat
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Products Grid */}
+      {/* Products List / Grid */}
       {filteredProducts.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 sm:p-12 text-center transition-colors">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 sm:p-12 text-center">
           <div className="w-16 h-16 mx-auto mb-4 bg-slate-100 dark:bg-slate-800 rounded-2xl flex items-center justify-center text-slate-400">
             <ImageIcon className="w-8 h-8" />
           </div>
-          <h3 className="text-base font-bold text-slate-700 dark:text-slate-200">{t('no_products')}</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-            {isArabic ? 'ابدأ بإضافة أول منتج لمتجرك مع تحديد سعره ورفع صورته ليتمكن الزبائن من طلبه عبر واتساب.' : 'Start adding products with images and prices for WhatsApp ordering.'}
+          <h3 className="text-base font-black text-slate-800 dark:text-slate-200">
+            {products.length === 0
+              ? t('no_products')
+              : isArabic
+                ? 'لا توجد منتجات مطابقة للبحث أو التصفية'
+                : 'No matching products'}
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-sm mx-auto leading-relaxed">
+            {products.length === 0
+              ? isArabic
+                ? 'ابدأ بإضافة أول منتج لمتجرك مع صورته وسعره ليظهر لعملائك فورًا.'
+                : 'Start adding products with photos and prices to showcase in your store.'
+              : isArabic
+                ? 'جرّب تغيير كلمات البحث أو اختيار «الكل».'
+                : 'Try adjusting your search or filter.'}
           </p>
-          <button
-            onClick={openAddModal}
-            className="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0084d6] text-white text-xs font-bold hover:bg-[#0074bd] transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{t('add_first_product')}</span>
-          </button>
+          {products.length === 0 && (
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="mt-5 inline-flex min-h-[44px] items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#0084d6] text-white text-xs font-black hover:bg-[#0074bd]"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t('add_first_product')}</span>
+            </button>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
           {filteredProducts.map((p) => (
-            <div
+            <article
               key={p.id}
-              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
+              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-md transition-all flex sm:flex-col group"
             >
-              {/* Image Container with D1 Data URI */}
-              <div className="relative aspect-4/3 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden border-b border-slate-100 dark:border-slate-800">
+              {/* Mobile Thumbnail (Side) / Desktop Image (Top) */}
+              <div className="relative w-28 sm:w-full shrink-0 sm:aspect-[4/3] bg-slate-100 dark:bg-slate-800 overflow-hidden sm:border-b border-slate-100 dark:border-slate-800">
                 <img
                   src={p.image_data}
                   alt={p.name}
+                  loading="lazy"
                   className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                 />
-                
-                {/* Status Badge */}
-                <div className={`absolute top-3 ${isArabic ? 'right-3' : 'left-3'} flex items-center gap-1.5`}>
-                  <span
-                    className={`text-[10px] font-bold px-2.5 py-1 rounded-full shadow-xs backdrop-blur-md ${
-                      p.is_available
-                        ? 'bg-[#0084d6]/90 text-white'
-                        : 'bg-slate-700/90 text-white'
-                    }`}
-                  >
-                    {p.is_available ? t('available') : t('unavailable')}
-                  </span>
-                </div>
-
-                <div className={`absolute bottom-3 ${isArabic ? 'right-3' : 'left-3'}`}>
-                  <span className="text-[11px] font-medium bg-white/90 dark:bg-slate-800/90 backdrop-blur-md text-slate-700 dark:text-slate-200 px-2.5 py-0.5 rounded-lg shadow-xs">
-                    {p.category || 'عام'}
-                  </span>
-                </div>
+                <span
+                  className={`absolute top-2 ${isArabic ? 'right-2' : 'left-2'} text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm ${
+                    p.is_available ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-white'
+                  }`}
+                >
+                  {p.is_available ? t('available') : t('unavailable')}
+                </span>
               </div>
 
-              {/* Product Info */}
-              <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between gap-2 mb-1.5">
-                    <h3 className="font-bold text-slate-900 dark:text-white text-base leading-snug line-clamp-1">
-                      {p.name}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed mb-4">
-                    {p.description || (isArabic ? 'لا يوجد وصف تفصيلي لهذا المنتج.' : 'No description provided.')}
-                  </p>
-                </div>
-
-                {/* Price and Actions */}
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                  <div>
-                    <span className="text-xs text-slate-400 dark:text-slate-500 block font-medium">{t('price_label')}</span>
-                    <span className="text-lg font-black text-[#0084d6] dark:text-sky-400">
-                      {p.price} <span className="text-xs font-semibold">{currency}</span>
+              {/* Info & Touch Actions */}
+              <div className="p-3.5 sm:p-5 flex-1 min-w-0 flex flex-col justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[10.5px] font-extrabold text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 px-2 py-0.5 rounded-md truncate">
+                      {p.category || defaultCat}
                     </span>
                   </div>
+                  <h3 className="font-black text-slate-900 dark:text-white text-sm sm:text-base leading-snug line-clamp-2">
+                    {p.name}
+                  </h3>
+                  {p.description && (
+                    <p className="hidden sm:line-clamp-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
+                      {p.description}
+                    </p>
+                  )}
+                </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="pt-2 sm:pt-3 sm:border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-base sm:text-lg font-black text-[#0084d6] dark:text-sky-400 whitespace-nowrap">
+                    {Number(p.price).toLocaleString(isArabic ? 'ar-EG' : 'en-US')}{' '}
+                    <span className="text-[11px] font-bold">{currency}</span>
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
                     <button
+                      type="button"
                       onClick={() => openEditModal(p)}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                      title={t('edit')}
+                      className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:border-sky-300 hover:bg-sky-50 active:scale-95 transition-all cursor-pointer"
+                      aria-label={`${isArabic ? 'تعديل' : 'Edit'} ${p.name}`}
                     >
-                      <Edit2 className="w-4 h-4" />
+                      <Edit2 className="w-3.5 h-3.5" />
                       <span>{isArabic ? 'تعديل' : 'Edit'}</span>
                     </button>
                     <button
+                      type="button"
+                      disabled={deletingId === p.id}
                       onClick={() => handleDelete(p.id)}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                      className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/40 px-2.5 text-xs font-extrabold text-rose-700 dark:text-rose-300 hover:bg-rose-100 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                      aria-label={`${isArabic ? 'حذف' : 'Delete'} ${p.name}`}
                       title={t('delete')}
                     >
                       <Trash2 className="w-4 h-4" />
-                      <span>{isArabic ? 'حذف' : 'Delete'}</span>
                     </button>
                   </div>
                 </div>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}
 
-      {/* Modal: Add/Edit Product */}
+      {/* Mobile Bottom Sheet / Desktop Modal: Add or Edit Product */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 dark:bg-black/70 backdrop-blur-xs font-cairo">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto animate-fadeIn transition-colors">
-            
-            {/* Modal Header */}
-            <div className="sticky top-0 z-10 bg-white/95 p-5 sm:p-7 border-b border-slate-100 dark:border-slate-800 dark:bg-slate-900/95 backdrop-blur flex items-center justify-between">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !isSaving && setIsModalOpen(false)}
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 font-cairo"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-xl w-full max-h-[92dvh] flex flex-col overflow-hidden animate-sheetUp"
+          >
+            {/* Mobile drag handle */}
+            <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0">
+              <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" />
+            </div>
+
+            {/* Sticky Modal Header */}
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
               <div>
-                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
                   {editingProduct ? (isArabic ? 'تعديل بيانات المنتج' : 'Edit Product') : t('add_product')}
                 </h3>
-                <p className="mt-1 text-xs text-slate-500">{isArabic ? 'أدخل بيانات المنتج وصورته ليظهر في متجرك.' : 'Add product details and an image to list it in your store.'}</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {isArabic ? 'أدخل بيانات المنتج وصورته ليظهر فورًا في متجرك.' : 'Add details and photo to publish.'}
+                </p>
               </div>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label={isArabic ? 'إغلاق' : 'Close'}
+                className="h-10 w-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Modal Form */}
-            <form onSubmit={handleSave} className="p-5 sm:p-7 space-y-5">
+            {/* Scrollable Form Body */}
+            <form
+              id="matjari-product-form"
+              onSubmit={handleSave}
+              className="flex-1 overflow-y-auto p-5 space-y-4"
+            >
+              {!isOnline && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-2">
+                  <WifiOff className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isArabic
+                      ? 'لا يوجد اتصال بالإنترنت حاليًا — يمكنك تجهيز البيانات وسيتم الحفظ فور عودة الشبكة.'
+                      : 'Offline — you can fill fields now and save once reconnected.'}
+                  </span>
+                </div>
+              )}
+
               {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{formError}</span>
                 </div>
               )}
 
-              {/* Product Name */}
-              <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                  {t('product_name')} <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={isArabic ? 'مثال: موقع تجارة إلكترونية، منتج عطور...' : 'e.g. Modern Silk Shirt, Perfume...'}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 dark:focus:ring-sky-900 text-sm font-medium"
-                  required
-                />
-              </div>
-
-              {/* Price & Category */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                    {t('price_label')} ({currency}) <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="1"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 dark:focus:ring-sky-900 text-sm font-bold font-mono"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">{t('category')}</label>
-                  <input
-                    type="text"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    placeholder={isArabic ? 'أزياء، عطور، إلكترونيات...' : 'Fashion, Electronics...'}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-sm font-medium"
-                  />
-                </div>
-              </div>
-
-              {/* High-Quality Image Upload */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/60">
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
+              {/* Image Upload Block with Progress Bar */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-4">
+                <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-2.5">
                   {t('product_image')} {!editingProduct && <span className="text-rose-500">*</span>}
                 </label>
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
-                  <div className="w-24 h-24 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shrink-0">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-20 h-20 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shrink-0">
                     {imageData ? (
                       <img src={imageData} alt="Preview" className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-slate-400">
-                        <ImageIcon className="w-6 h-6" />
+                        <ImageIcon className="w-7 h-7" />
                       </div>
                     )}
                   </div>
 
-                  <div className="flex-1 w-full">
+                  <div className="flex-1 min-w-0">
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif"
@@ -430,69 +626,140 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     />
                     <label
                       htmlFor="upload-product-img"
-                      className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors w-full sm:w-auto"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-sky-50 text-xs font-black text-sky-700 dark:text-sky-300 cursor-pointer transition-colors"
                     >
-                      <ImageIcon className="w-4 h-4 text-[#0084d6] dark:text-sky-400" />
-                      <span>{t('choose_image')}</span>
+                      <Upload className="w-4 h-4 shrink-0" />
+                      <span>{imageData ? (isArabic ? 'تغيير الصورة' : 'Change image') : t('choose_image')}</span>
                     </label>
-                    <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400 mt-2">
-                      {isArabic ? 'اختر صورة حتى ١٢ ميجابايت؛ سيتم ضغطها تلقائيًا قبل الحفظ.' : 'Choose an image up to 12 MB. It will be optimized automatically before saving.'}
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                      {isArabic ? 'ضغط تلقائي لسرعة التحميل (حتى ١٢ ميجابايت)' : 'Auto-optimized up to 12 MB'}
                     </p>
                   </div>
+                </div>
+
+                {uploadProgress > 0 && (
+                  <div className="mt-3 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      <span>{uploadStage}</span>
+                      <span>{uploadProgress}%</span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          uploadProgress === 100 ? 'bg-emerald-500' : 'bg-[#0084d6]'
+                        }`}
+                        style={{ width: `${uploadProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Product Name */}
+              <div>
+                <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
+                  {t('product_name')} <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={isArabic ? 'مثال: عطر عود فاخر، قميص قطن...' : 'e.g. Classic Cotton Shirt...'}
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium"
+                  required
+                />
+              </div>
+
+              {/* Price & Category */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
+                    {t('price_label')} ({currency}) <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.5"
+                    min="1"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-black font-mono"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
+                    {t('category')}
+                  </label>
+                  <input
+                    type="text"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    placeholder={isArabic ? 'أزياء، عطور، إلكترونيات...' : 'Fashion, Perfumes...'}
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium"
+                  />
                 </div>
               </div>
 
               {/* Description */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">{t('description')}</label>
+                <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
+                  {t('description')}
+                </label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder={isArabic ? 'وصف ومزايا المنتج...' : 'Product description and specs...'}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-sm font-medium"
+                  placeholder={isArabic ? 'وصف ومميزات المنتج...' : 'Product details and highlights...'}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium"
                 />
               </div>
 
-              {/* Availability Toggle */}
-              <div className="flex items-center gap-3">
+              {/* Availability Switch Row */}
+              <label
+                htmlFor="product-available"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3.5 cursor-pointer"
+              >
+                <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200">
+                  {isArabic ? 'متاح للطلب في المتجر' : 'Available for ordering'}
+                </span>
                 <input
                   type="checkbox"
                   id="product-available"
                   checked={isAvailable}
                   onChange={(e) => setIsAvailable(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#0084d6] focus:ring-sky-200 border-slate-300"
+                  className="w-5 h-5 rounded text-[#0084d6] focus:ring-sky-200 border-slate-300"
                 />
-                <label htmlFor="product-available" className="text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
-                  {t('available')}
-                </label>
-              </div>
-
-              {/* Form Buttons */}
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                >
-                  {t('cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="px-5 py-2.5 rounded-xl bg-[#0084d6] hover:bg-[#0074bd] text-white text-xs font-bold shadow-md shadow-sky-600/20 transition-all flex items-center gap-2 disabled:opacity-70"
-                >
-                  {isSaving ? (
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <Check className="w-4 h-4" />
-                      <span>{t('save_product')}</span>
-                    </>
-                  )}
-                </button>
-              </div>
+              </label>
             </form>
+
+            {/* Sticky Bottom Action Bar (Always reachable above mobile keyboard) */}
+            <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur flex items-center gap-3 shrink-0 pb-safe">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="min-h-[48px] px-4 rounded-2xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="submit"
+                form="matjari-product-form"
+                disabled={isSaving}
+                className="flex-1 min-h-[48px] px-5 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] text-white text-sm font-black shadow-lg shadow-sky-600/20 flex items-center justify-center gap-2 disabled:opacity-70 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                {isSaving ? (
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>{t('save_product')}</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

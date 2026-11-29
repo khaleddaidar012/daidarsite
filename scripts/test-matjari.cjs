@@ -190,6 +190,26 @@ async function test() {
     assert.equal((await data(await call('store?id=' + b.store.id))).store.needs_upgrade, false);
     assert.equal((await data(await call('store?id=' + b.store.id))).store.is_paid_subscription, true);
     assert.equal((await data(await call('auth/session', 'GET', undefined, c2))).store.needs_upgrade, false);
+    // PWA Dynamic Manifest & Per-Store Isolation Tests
+    const adminManifestRes = await call('manifest?mode=admin&lang=ar');
+    assert.equal(adminManifestRes.status, 200);
+    assert.match(adminManifestRes.headers.get('content-type') || '', /application\/manifest\+json/);
+    assert.equal(adminManifestRes.headers.get('cache-control'), 'no-store');
+    const adminManifest = await adminManifestRes.json();
+    assert.equal(adminManifest.display, 'standalone');
+    assert.equal(adminManifest.start_url, '/ar/hub/stores/?view=store_owner');
+    assert.ok(adminManifest.icons.some(i => i.purpose === 'maskable'));
+    const storeManifestRes = await call(`manifest?store_id=${b.store.id}&lang=ar`);
+    assert.equal(storeManifestRes.status, 200);
+    const storeManifest = await storeManifestRes.json();
+    assert.equal(storeManifest.name, b.store.name);
+    assert.equal(storeManifest.display, 'standalone');
+    assert.notEqual(storeManifest.id, adminManifest.id);
+    const customDomainManifest = await (await call(`manifest?store_id=${b.store.id}&custom_domain=1`)).json();
+    assert.equal(customDomainManifest.start_url, '/');
+    assert.equal(customDomainManifest.name, b.store.name);
+    const fallbackIconRes = await call(`icon?store_id=${b.store.id}`);
+    assert.equal(fallbackIconRes.status, 302);
     const originalSub = sqlite.prepare('SELECT start_date,end_date FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(a.store.id);
     sqlite.prepare("UPDATE subscriptions SET start_date='2020-01-01',end_date='2020-12-31' WHERE store_id=?").run(a.store.id);
     const expiredSession = await data(await call('auth/session', 'GET', undefined, c1)); assert.equal(expiredSession.store.effective_status, 'expired'); assert.equal(expiredSession.store.needs_upgrade, true); assert.equal(expiredSession.store.is_paid_subscription, false);
