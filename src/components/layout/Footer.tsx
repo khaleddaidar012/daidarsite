@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
-import { MessageCircle, Mail, Facebook, Instagram } from 'lucide-react'
+import { MessageCircle, Mail, Facebook, Instagram, ShieldCheck } from 'lucide-react'
 import { getTranslations } from '@/locales'
 import type { Locale } from '@/types'
 
@@ -10,50 +10,92 @@ interface FooterProps {
 
 export function Footer({ locale }: FooterProps) {
   const t = getTranslations(locale)
-  const isRTL = locale === 'ar'
+  const isAr = locale === 'ar'
   const currentYear = new Date().getFullYear()
 
-  const navLinks = [
-    { href: `/${locale}`, label: t.nav.home },
-    { href: `/${locale}#services`, label: t.nav.services },
-    { href: `/${locale}/portfolio`, label: t.nav.portfolio },
-    { href: `/${locale}/articles`, label: t.nav.articles },
-    { href: `/${locale}/request`, label: t.nav.requestService },
-  ]
+  const serviceLinks = isAr
+    ? [
+        { href: `/${locale}/request?service=website`, label: 'المواقع الإلكترونية' },
+        { href: `/${locale}/request?service=ecommerce`, label: 'المتاجر الإلكترونية' },
+        { href: `/${locale}/request?service=system`, label: 'أنظمة ERP و CRM' },
+        { href: `/${locale}/request?service=system`, label: 'أنظمة الحجوزات والمواعيد' },
+        { href: `/${locale}/request?service=saas`, label: 'الحلول البرمجية المخصصة' },
+      ]
+    : [
+        { href: `/${locale}/request?service=website`, label: 'Business Websites' },
+        { href: `/${locale}/request?service=ecommerce`, label: 'Online Stores' },
+        { href: `/${locale}/request?service=system`, label: 'ERP & CRM Systems' },
+        { href: `/${locale}/request?service=system`, label: 'Booking Systems' },
+        { href: `/${locale}/request?service=saas`, label: 'Custom Software & SaaS' },
+      ]
+
+  const productLinks = isAr
+    ? [
+        { href: `/${locale}/hub`, label: 'منظومة دعيدر هب' },
+        { href: `/${locale}/hub/stores`, label: 'منصة متجري السحابية' },
+        { href: '/track', label: 'تتبع المشاريع' },
+      ]
+    : [
+        { href: `/${locale}/hub`, label: 'Daidar Hub Ecosystem' },
+        { href: `/${locale}/hub/stores`, label: 'Matjari Cloud Stores' },
+        { href: '/track', label: 'Project Tracking' },
+      ]
+
+  const importantLinks = isAr
+    ? [
+        { href: `/${locale}`, label: t.nav.home },
+        { href: `/${locale}#about`, label: 'من نحن' },
+        { href: `/${locale}/portfolio`, label: t.nav.portfolio },
+        { href: `/${locale}/articles`, label: t.nav.articles },
+        { href: `/${locale}#faq`, label: 'الأسئلة الشائعة' },
+        { href: `/${locale}/request`, label: t.nav.requestService },
+      ]
+    : [
+        { href: `/${locale}`, label: t.nav.home },
+        { href: `/${locale}#about`, label: 'About Us' },
+        { href: `/${locale}/portfolio`, label: t.nav.portfolio },
+        { href: `/${locale}/articles`, label: t.nav.articles },
+        { href: `/${locale}#faq`, label: 'FAQ' },
+        { href: `/${locale}/request`, label: t.nav.requestService },
+      ]
 
   return (
-    <footer className="bg-[#0f2744] text-white">
-      {/* Main Footer */}
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-
+    <footer className="bg-[#071B33] text-white border-t border-white/10">
+      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 py-16">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8">
           {/* Brand Column */}
-          <div className="space-y-4">
-            <Link href={`/${locale}`} className="flex items-center gap-2.5 group">
-              <div className="relative w-9 h-9 flex-shrink-0 transition-transform duration-200 group-hover:scale-105">
+          <div className="lg:col-span-4 space-y-5">
+            <Link href={`/${locale}`} className="inline-flex items-center gap-3 group">
+              <div className="relative w-11 h-11 flex-shrink-0 rounded-xl bg-white/10 border border-white/15 p-2 transition-transform duration-200 group-hover:scale-105">
                 <Image
                   src="/logo-light.png"
-                  alt="شعار دعيدر للحلول البرمجية"
+                  alt={isAr ? 'شعار دعيدر للحلول البرمجية' : 'Daidar Solutions Logo'}
                   fill
-                  sizes="36px"
-                  className="object-contain"
+                  sizes="44px"
+                  className="object-contain p-1.5"
                 />
               </div>
-              <span className="font-bold text-white text-sm">
-                {locale === 'ar' ? 'دعيدر للحلول البرمجية' : 'Daidar Solutions'}
-              </span>
+              <div>
+                <span className="block font-black text-white text-base leading-tight">
+                  {isAr ? 'دعيدر للحلول البرمجية' : 'Daidar Solutions'}
+                </span>
+                <span className="block text-[11px] font-bold text-[#38D5FF] mt-0.5">
+                  {isAr ? 'شركاء نجاح بإذن الله' : 'Partners in Success'}
+                </span>
+              </div>
             </Link>
-            <p className="text-[#94b4d4] text-sm leading-relaxed max-w-xs">
+
+            <p className="text-[#9ec0df] text-sm leading-relaxed max-w-sm">
               {t.footer.tagline}
             </p>
 
-            {/* Social Media Badges */}
-            <div className="flex items-center gap-2.5 pt-2">
+            {/* Social Media */}
+            <div className="flex items-center gap-2.5 pt-1">
               <a
                 href="https://www.facebook.com/daidarsoluations/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-[#94b4d4] hover:text-white hover:bg-[#1877F2] hover:border-[#1877F2] transition-all duration-200"
+                className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#9ec0df] hover:text-white hover:bg-[#1877F2] hover:border-[#1877F2] transition-all duration-200"
                 aria-label="Facebook: daidarsoluations"
                 title="Facebook"
               >
@@ -63,7 +105,7 @@ export function Footer({ locale }: FooterProps) {
                 href="https://www.instagram.com/daidarsolutions"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-[#94b4d4] hover:text-white hover:bg-gradient-to-tr hover:from-[#f09433] hover:via-[#dc2743] hover:to-[#bc1888] hover:border-transparent transition-all duration-200"
+                className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#9ec0df] hover:text-white hover:bg-gradient-to-tr hover:from-[#f09433] hover:via-[#dc2743] hover:to-[#bc1888] hover:border-transparent transition-all duration-200"
                 aria-label="Instagram: @daidarsolutions"
                 title="Instagram"
               >
@@ -73,7 +115,7 @@ export function Footer({ locale }: FooterProps) {
                 href="https://wa.me/201061532875"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-[#94b4d4] hover:text-white hover:bg-[#25D366] hover:border-[#25D366] transition-all duration-200"
+                className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#9ec0df] hover:text-white hover:bg-[#25D366] hover:border-[#25D366] transition-all duration-200"
                 aria-label="WhatsApp"
                 title="WhatsApp"
               >
@@ -81,7 +123,7 @@ export function Footer({ locale }: FooterProps) {
               </a>
               <a
                 href="mailto:khaledhesham012@gmail.com"
-                className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-[#94b4d4] hover:text-white hover:bg-[#38bdf8] hover:border-[#38bdf8] transition-all duration-200"
+                className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#9ec0df] hover:text-white hover:bg-[#0099DC] hover:border-[#0099DC] transition-all duration-200"
                 aria-label="Email"
                 title="Email"
               >
@@ -90,15 +132,17 @@ export function Footer({ locale }: FooterProps) {
             </div>
           </div>
 
-          {/* Quick Links */}
-          <div>
-            <h3 className="font-semibold text-white text-sm mb-4">{t.footer.links.title}</h3>
+          {/* Services Column */}
+          <div className="lg:col-span-2">
+            <h3 className="font-black text-white text-sm mb-4">
+              {isAr ? 'الخدمات' : 'Services'}
+            </h3>
             <ul className="space-y-2.5">
-              {navLinks.map((link) => (
-                <li key={link.href}>
+              {serviceLinks.map((link) => (
+                <li key={link.label}>
                   <Link
                     href={link.href}
-                    className="text-[#94b4d4] hover:text-[#38bdf8] transition-colors duration-200 text-sm"
+                    className="text-[#9ec0df] hover:text-[#38D5FF] transition-colors duration-200 text-sm"
                   >
                     {link.label}
                   </Link>
@@ -107,43 +151,63 @@ export function Footer({ locale }: FooterProps) {
             </ul>
           </div>
 
-          {/* Contact */}
-          <div>
-            <h3 className="font-semibold text-white text-sm mb-4">{t.footer.contact.title}</h3>
+          {/* Products Column */}
+          <div className="lg:col-span-2">
+            <h3 className="font-black text-white text-sm mb-4">
+              {isAr ? 'منتجاتنا' : 'Products'}
+            </h3>
+            <ul className="space-y-2.5">
+              {productLinks.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="text-[#9ec0df] hover:text-[#38D5FF] transition-colors duration-200 text-sm"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Important Links Column */}
+          <div className="lg:col-span-2">
+            <h3 className="font-black text-white text-sm mb-4">
+              {isAr ? 'روابط مهمة' : 'Quick Links'}
+            </h3>
+            <ul className="space-y-2.5">
+              {importantLinks.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="text-[#9ec0df] hover:text-[#38D5FF] transition-colors duration-200 text-sm"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Contact Column */}
+          <div className="lg:col-span-2">
+            <h3 className="font-black text-white text-sm mb-4">{t.footer.contact.title}</h3>
             <div className="space-y-3">
               <a
                 href="https://wa.me/201061532875"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-3 text-[#94b4d4] hover:text-[#38bdf8] transition-colors duration-200 text-sm group"
+                className="flex items-center gap-2.5 text-[#9ec0df] hover:text-[#38D5FF] transition-colors text-sm"
               >
-                <MessageCircle size={16} className="text-[#25D366] flex-shrink-0" />
-                <span>+20 106 153 2875</span>
+                <MessageCircle size={15} className="text-[#25D366] flex-shrink-0" />
+                <span dir="ltr">+20 106 153 2875</span>
               </a>
               <a
                 href="mailto:khaledhesham012@gmail.com"
-                className="flex items-center gap-3 text-[#94b4d4] hover:text-[#38bdf8] transition-colors duration-200 text-sm group"
+                className="flex items-center gap-2.5 text-[#9ec0df] hover:text-[#38D5FF] transition-colors text-sm break-all"
               >
-                <Mail size={16} className="text-[#38bdf8] flex-shrink-0" />
+                <Mail size={15} className="text-[#38D5FF] flex-shrink-0" />
                 <span>khaledhesham012@gmail.com</span>
-              </a>
-              <a
-                href="https://www.facebook.com/daidarsoluations/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-[#94b4d4] hover:text-[#38bdf8] transition-colors duration-200 text-sm group"
-              >
-                <Facebook size={16} className="text-[#1877F2] flex-shrink-0" />
-                <span>Facebook / daidarsoluations</span>
-              </a>
-              <a
-                href="https://www.instagram.com/daidarsolutions"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-[#94b4d4] hover:text-[#38bdf8] transition-colors duration-200 text-sm group"
-              >
-                <Instagram size={16} className="text-[#E4405F] flex-shrink-0" />
-                <span>Instagram / @daidarsolutions</span>
               </a>
             </div>
           </div>
@@ -151,14 +215,25 @@ export function Footer({ locale }: FooterProps) {
       </div>
 
       {/* Bottom Bar */}
-      <div className="border-t border-white/10">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5a7a9a]">
+      <div className="border-t border-white/10 bg-[#051427]">
+        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#7ea1c4]">
           <p>
             © {currentYear} {t.footer.company}. {t.footer.rights}.
           </p>
-          <p>
-            {locale === 'ar' ? 'مبني بتقنيات حديثة' : 'Built with modern technologies'}
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <span className="inline-flex items-center gap-1.5 text-[#8eb2d6]">
+              <ShieldCheck size={14} className="text-[#38D5FF]" />
+              {isAr
+                ? 'خصوصية بيانات عملائنا محمية وفق شروط الخدمة'
+                : 'Client data privacy & transparent service terms'}
+            </span>
+            <Link
+              href={`/${locale}#faq`}
+              className="hover:text-[#38D5FF] transition-colors font-bold"
+            >
+              {isAr ? 'السياسات والملكية' : 'Policies & Ownership'}
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

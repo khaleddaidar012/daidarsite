@@ -1,9 +1,11 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { HelpCircle, Plus, Search } from 'lucide-react'
 import clsx from 'clsx'
 import type { Locale } from '@/types'
+import { EASE_PREMIUM, ScrollReveal } from '@/components/motion/MotionPrimitives'
 
 type FaqCat = 'all' | 'start' | 'hub' | 'process' | 'security'
 
@@ -19,23 +21,23 @@ const FAQS: FaqItem[] = [
   {
     cat: 'start',
     qAr: 'كيف أبدأ مشروعي مع دعيدر للحلول البرمجية؟',
-    aAr: 'أرسل لنا فكرة مشروعك عبر صفحة «اطلب خدمة» أو تواصل معنا مباشرة على واتساب. نرتّب جلسة سريعة لفهم نشاطك وأهدافك، ثم نقدم لك خطة واضحة تشمل المزايا والمدة الزمنية والتكلفة التفصيلية قبل البدء.',
+    aAr: 'أرسل لنا فكرة مشروعك عبر صفحة «اطلب مشروعك» أو تواصل معنا مباشرة على واتساب. نرتّب جلسة سريعة لفهم نشاطك وأهدافك، ثم نقدم لك خطة واضحة تشمل المزايا والمدة الزمنية والتكلفة التفصيلية قبل البدء.',
     qEn: 'How do I start my project with Daidar Solutions?',
     aEn: 'Send your idea through our Request Service page or message us on WhatsApp. We align on your goals and deliver a clear scope, timeline, and transparent quote before writing a single line of code.',
   },
   {
     cat: 'start',
     qAr: 'كم تبلغ تكلفة تصميم موقع إلكتروني أو متجر أو نظام مخصص؟',
-    aAr: 'تعتمد التكلفة على نوع المشروع وحجم المزايا. يمكنك إطلاق متجر إلكتروني جاهز فورًا عبر منصة «متجري» في دعيدر هب ابتداءً من ٣٥٠ جنيه شهريًا، أما المواقع والأنظمة المخصصة فيتم تسعيرها بشفافية كاملة بعد فهم المتطلبات بدون مصاريف مخفية.',
+    aAr: 'تعتمد التكلفة على نوع المشروع وحجم المزايا. يمكنك إطلاق متجر إلكتروني جاهز فورًا عبر منصة «متجري» في دعيدر هب ابتداءً من ٣٥٠ جنيهًا شهريًا وفق الباقة الحالية، أما المواقع والأنظمة المخصصة فيتم تسعيرها بشفافية كاملة بعد فهم المتطلبات بدون مصاريف مخفية.',
     qEn: 'How much does a website, online store, or custom system cost?',
-    aEn: 'Pricing depends on scope. You can launch an online store immediately through Matjari inside Daidar Hub starting at 350 EGP/month, while custom websites and business systems receive a transparent milestone quote tailored to your exact requirements.',
+    aEn: 'Pricing depends on scope. You can launch an online store immediately through Matjari inside Daidar Hub starting at 350 EGP/month under the current plan, while custom websites and business systems receive a transparent quote tailored to your requirements.',
   },
   {
     cat: 'start',
     qAr: 'كم يستغرق تنفيذ المشروع من البداية حتى الإطلاق؟',
-    aAr: 'متجر «متجري» الجاهز يُفعّل خلال ساعات قليلة. المواقع الاحترافية تستغرق عادةً من أسبوع إلى ٣ أسابيع، والمتاجر والأنظمة المخصصة من ٣ إلى ٨ أسابيع حسب حجم الشاشات والتقارير مع جدول زمني واضح.',
+    aAr: 'متجر «متجري» الجاهز يُفعّل خلال وقت قصير بعد التسجيل. المواقع الاحترافية تستغرق عادةً من أسبوع إلى ٣ أسابيع، والمتاجر والأنظمة المخصصة من ٣ إلى ٨ أسابيع حسب حجم الشاشات والتقارير مع جدول زمني واضح.',
     qEn: 'How long does it take to build and launch a project?',
-    aEn: 'A ready Matjari store launches within hours. Custom business websites typically take 1–3 weeks, and custom ERP/CRM/e-commerce systems take 3–8 weeks depending on complexity.',
+    aEn: 'A ready Matjari store activates shortly after signup. Custom business websites typically take 1–3 weeks, and custom ERP/CRM/e-commerce systems take 3–8 weeks depending on complexity.',
   },
   {
     cat: 'start',
@@ -47,9 +49,9 @@ const FAQS: FaqItem[] = [
   {
     cat: 'hub',
     qAr: 'ما الفرق بين منصة «متجري» في دعيدر هب وبين بناء متجر مخصص بالكامل؟',
-    aAr: '«متجري» حل سحابي جاهز يبدأ من ٣٥٠ جنيه شهريًا بـ ٥ ثيمات احترافية ورابط قصير أو دومين خاص — مثالي للبداية السريعة واختبار السوق. أما المتجر المخصص فيناسب العلامات التجارية التي تحتاج تصميمًا فريدًا وتكاملات خاصة مع أنظمة داخلية.',
+    aAr: '«متجري» حل سحابي جاهز يبدأ من ٣٥٠ جنيهًا شهريًا بتصميمات احترافية ورابط خاص أو دومين مخصص — مثالي للبداية السريعة واختبار السوق. أما المتجر المخصص فيناسب العلامات التجارية التي تحتاج تصميمًا فريدًا وتكاملات خاصة مع أنظمة داخلية.',
     qEn: 'What is the difference between Matjari (subscription) and a custom-built store?',
-    aEn: 'Matjari is a ready-to-launch cloud store starting at 350 EGP/month with 5 professional themes and custom domain support—ideal for fast launches. Custom stores fit established brands requiring bespoke UX or deep ERP/shipping integrations.',
+    aEn: 'Matjari is a ready-to-launch cloud store starting at 350 EGP/month with curated themes and custom domain support—ideal for fast launches. Custom stores fit established brands requiring bespoke UX or deep internal integrations.',
   },
   {
     cat: 'hub',
@@ -63,7 +65,7 @@ const FAQS: FaqItem[] = [
     qAr: 'هل أحتاج لخبرة تقنية لإدارة موقعي أو متجري بعد التسليم؟',
     aAr: 'أبدًا! نُصمم لوحات التحكم بلغة واضحة وسهلة من الهاتف أو الكمبيوتر لإضافة المنتجات والمقالات ومتابعة الطلبات، ومع إمكانية الاشتراك في «خدمة إدارة السيستم» لو أردت فريقنا يتولى التشغيل اليومي عنك.',
     qEn: 'Do I need technical skills to manage my website or store?',
-    aEn: 'Not at all. Dashboards are designed to be intuitive on both mobile and desktop, and we also offer optional daily System Management packages if you want our team to handle routine operations.',
+    aEn: 'Not at all. Dashboards are designed to be intuitive on both mobile and desktop, and we also offer optional System Management packages if you want our team to assist with routine operations.',
   },
   {
     cat: 'hub',
@@ -75,14 +77,14 @@ const FAQS: FaqItem[] = [
   {
     cat: 'process',
     qAr: 'كيف أتابع تقدم العمل في مشروعي أثناء التنفيذ؟',
-    aAr: 'تحصل على شفافية كاملة عبر نظام تتبع المشاريع الخاص بدعيدر، مع رابط متابعة يعرض المراحل المنجزة وما يجري العمل عليه حاليًا ومعاينة فعلية أولًا بأول.',
+    aAr: 'تحصل على شفافية كاملة عبر نظام تتبع المشاريع الخاص بدعيدر، مع كود متابعة يعرض المراحل المنجزة وما يجري العمل عليه حاليًا ومعاينة فعلية أولًا بأول.',
     qEn: 'How can I track my project progress during development?',
-    aEn: 'You get a dedicated live tracking link showing milestones, current status, and preview builds so you always know exactly where your project stands.',
+    aEn: 'You get a dedicated live tracking code showing milestones, current status, and preview builds so you always know where your project stands.',
   },
   {
     cat: 'process',
     qAr: 'كيف أضمن أن التصميم يناسب طبيعة نشاطي قبل البرمجة؟',
-    aAr: 'نبدأ بفهم هويتك والجمهور المستهدف ونعرض عليك تصور الواجهات وتجربة المستخدم لأخذ موافقتك قبل التنفيذ النهائي، مما يضمن خروج المشروع بالشكل الذي يليق بشغلك.',
+    aAr: 'نبدأ بفهم هويتك والجمهور المستهدف ونعرض عليك تصور الواجهات وتجربة المستخدم لأخذ موافقتك قبل التنفيذ النهائي، مما يضمن خروج المشروع بالشكل الذي يليق بنشاطك.',
     qEn: 'How do I know the design will fit my brand before development?',
     aEn: 'We align on your brand identity and present UI/UX direction for your sign-off before finalizing engineering.',
   },
@@ -95,31 +97,31 @@ const FAQS: FaqItem[] = [
   },
   {
     cat: 'process',
-    qAr: 'ماذا لو أردت إضافة مميزات جديدة بعد الإطلاق؟',
-    aAr: 'نبني كل مشروع بكود نظيف ومعمارية منظمة قابلة للتوسع في أي وقت؛ كلما نما شغلك يمكننا إضافة وحدات أو تقارير أو خدمات جديدة بسلاسة دون إعادة البناء من الصفر.',
-    qEn: 'Can we add new features later after launch?',
+    qAr: 'هل يمكن تطوير المشروع وتوسيعه مستقبلًا بإضافة مزايا جديدة؟',
+    aAr: 'بالتأكيد! نبني كل مشروع بكود نظيف ومعمارية منظمة قابلة للتوسع في أي وقت؛ كلما نما عملك يمكننا إضافة وحدات أو تقارير أو خدمات جديدة بسلاسة دون إعادة البناء من الصفر.',
+    qEn: 'Can we expand the project with new features later?',
     aEn: 'Absolutely. We engineer clean, modular architectures so new modules, reports, and integrations can be added smoothly as your business scales.',
   },
   {
     cat: 'security',
-    qAr: 'كيف تضمنون سرعة الموقع وأمان بيانات العملاء والطلبات؟',
-    aAr: 'نعتمد على بنية Cloudflare السحابية العالمية للسرعة والحماية، مع تشفير كامل HTTPS، وحماية الخادم ضد الثغرات الشائعة (XSS / CSRF)، وفصل دقيق للصلاحيات واختبارات آلية قبل النشر.',
-    qEn: 'How do you ensure speed and data security?',
-    aEn: 'We deploy on Cloudflare global infrastructure with full HTTPS encryption, server-side XSS/CSRF/permission enforcement, and automated tests before release.',
+    qAr: 'كيف تهتمون بسرعة الموقع وأمان بيانات العملاء والطلبات؟',
+    aAr: 'نعتمد على بنية Cloudflare السحابية العالمية للسرعة والاستقرار، مع تشفير HTTPS وفصل واضح للصلاحيات وحماية الواجهات والخوادم ومراجعة الجودة قبل الإطلاق.',
+    qEn: 'How do you handle performance and data security?',
+    aEn: 'We deploy on Cloudflare cloud infrastructure with full HTTPS encryption, role-based access control, server-side input protection, and pre-release checks.',
   },
   {
     cat: 'security',
     qAr: 'هل تتوافق المواقع والمتاجر مع الهواتف ومحركات البحث (SEO)؟',
-    aAr: 'نعم ١٠٠٪. نصمم بأسلوب Mobile-First لأن أغلب العملاء يتصفحون من الهاتف، مع هيكلة سليمة للعناوين والروابط والسرعة، بالإضافة لقسم المقالات الذي يقوّي ظهورك في جوجل.',
-    qEn: 'Are sites mobile-friendly and SEO-optimized?',
-    aEn: '100%. Every build is mobile-first, fast-loading, and structured with clean semantic metadata and an integrated articles engine for organic search growth.',
+    aAr: 'نعم بالتأكيد. نصمم بأسلوب متوافق مع مختلف الشاشات والهواتف الذكية، مع هيكلة سليمة للعناوين والروابط وسرعة التصفح، بالإضافة لقسم المقالات الذي يدعم ظهورك في نتائج البحث.',
+    qEn: 'Are sites mobile-friendly and SEO-ready?',
+    aEn: 'Yes. Every build is responsive across mobile and desktop, structured with clean semantic metadata, fast loading, and an integrated articles engine.',
   },
   {
     cat: 'security',
     qAr: 'هل تقدمون دعمًا فنيًا وصيانة بعد تسليم المشروع؟',
-    aAr: 'بالتأكيد! شعارنا هو «شركاء نجاح»، لذلك لا تنتهي علاقتنا بالتسليم؛ نوفر متابعة فنية لضمان استقرار التشغيل ومعالجة أي ملاحظات مع خيارات صيانة وتطوير مستمر.',
+    aAr: 'بالتأكيد! شعارنا هو «شركاء نجاح»، لذلك نوفر دعمًا فنيًا منظمًا وفق شروط الخدمة لمتابعة الاستقرار ومعالجة أي ملاحظات مع خيارات صيانة وتطوير مستمر.',
     qEn: 'Do you provide technical support and maintenance after delivery?',
-    aEn: 'Yes! Guided by our motto "Partners in Success," we provide post-launch stability care plus flexible ongoing support and feature development options.',
+    aEn: 'Yes! Guided by our motto "Partners in Success," we provide post-launch support under clear service terms plus ongoing maintenance and development options.',
   },
 ]
 
@@ -127,21 +129,21 @@ export function FaqSection({ locale }: { locale: Locale }) {
   const isAr = locale === 'ar'
   const [activeCat, setActiveCat] = useState<FaqCat>('all')
   const [search, setSearch] = useState('')
-  const [openIndex, setOpenIndex] = useState<number | null>(0)
+  const [openIndex, setOpenIndex] = useState<number | null>(1)
 
   const categories: Array<{ id: FaqCat; label: string }> = isAr
     ? [
         { id: 'all', label: 'الكل (15)' },
         { id: 'start', label: 'البدء والتكلفة' },
         { id: 'hub', label: 'المتاجر ودعيدر هب' },
-        { id: 'process', label: 'التنفيذ والملكية' },
+        { id: 'process', label: 'التنفيذ والتوسع' },
         { id: 'security', label: 'الأمان والدعم' },
       ]
     : [
         { id: 'all', label: 'All (15)' },
         { id: 'start', label: 'Getting Started & Pricing' },
         { id: 'hub', label: 'Stores & Daidar Hub' },
-        { id: 'process', label: 'Process & Ownership' },
+        { id: 'process', label: 'Process & Scaling' },
         { id: 'security', label: 'Security & Support' },
       ]
 
@@ -159,30 +161,30 @@ export function FaqSection({ locale }: { locale: Locale }) {
   return (
     <section
       id="faq"
-      className="py-16 lg:py-22 bg-[#f4f8fd] dark:bg-[#081324]"
+      className="py-20 lg:py-28 bg-[#F4F8FC] dark:bg-[#061326]"
       aria-labelledby="faq-heading"
     >
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl">
-        <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6f4fe] dark:bg-[#102542] border border-[#c5e4fc] dark:border-[#1e3c66] px-3.5 py-1 text-xs font-extrabold text-[#0284c7] dark:text-[#38bdf8] mb-3">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+        <ScrollReveal className="text-center max-w-2xl mx-auto mb-12">
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#e6f5fd] dark:bg-[#0d2442] border border-[#bde4fb] dark:border-[#1c3d68] px-4 py-1.5 text-xs font-extrabold text-[#0099DC] dark:text-[#38D5FF] mb-4">
             <HelpCircle size={13} />
             {isAr ? 'الأسئلة الشائعة' : 'Frequently Asked Questions'}
           </span>
           <h2
             id="faq-heading"
-            className="text-2xl sm:text-4xl font-black text-[#0b1f3a] dark:text-[#eef5fd] leading-snug mb-3"
+            className="text-3xl sm:text-4xl lg:text-[42px] font-black text-[#071B33] dark:text-[#f0f7ff] leading-[1.18] tracking-tight mb-3"
           >
             {isAr ? 'أهم ١٥ سؤالًا قبل أن تبدأ مشروعك' : 'Top 15 Questions Before Starting'}
           </h2>
-          <p className="text-sm sm:text-base text-[#4e6682] dark:text-[#9cb6d3] leading-relaxed">
+          <p className="text-sm sm:text-base text-[#496583] dark:text-[#9cb8d6] leading-relaxed">
             {isAr
-              ? 'إجابات صريحة وواضحة حول التكلفة، مدة التنفيذ، متجري، الملكية، والأمان والدعم الفني.'
-              : 'Clear, transparent answers covering pricing, timelines, Matjari stores, ownership, security, and ongoing support.'}
+              ? 'إجابات صريحة وواضحة حول التكلفة، مدة التنفيذ، منصة متجري، الملكية، والتوسع والدعم الفني.'
+              : 'Clear, honest answers covering pricing, timelines, Matjari stores, ownership, scaling, and ongoing support.'}
           </p>
-        </div>
+        </ScrollReveal>
 
         {/* Category Filter & Instant Search */}
-        <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0f1f38] border border-[#dce7f4] dark:border-[#1e3558] p-3.5 shadow-sm">
+        <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0c1d35] border border-[#dce8f5] dark:border-[#1b3457] p-3.5 shadow-sm">
           <div className="flex flex-wrap items-center gap-1.5">
             {categories.map((cat) => (
               <button
@@ -190,13 +192,13 @@ export function FaqSection({ locale }: { locale: Locale }) {
                 type="button"
                 onClick={() => {
                   setActiveCat(cat.id)
-                  setOpenIndex(0)
+                  setOpenIndex(null)
                 }}
                 className={clsx(
-                  'rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer',
+                  'rounded-xl px-3.5 py-2 text-xs font-extrabold transition-all cursor-pointer',
                   activeCat === cat.id
-                    ? 'bg-[#0284c7] text-white shadow-sm'
-                    : 'bg-[#f1f7fd] dark:bg-[#142a48] text-[#435b78] dark:text-[#a8c3e0] hover:bg-[#e3f1fc] dark:hover:bg-[#1b365b]'
+                    ? 'bg-[#0099DC] text-white shadow-sm'
+                    : 'bg-[#f4f8fc] dark:bg-[#122949] text-[#425c79] dark:text-[#a8c3e0] hover:bg-[#e4f2fc] dark:hover:bg-[#19355c]'
                 )}
               >
                 {cat.label}
@@ -214,21 +216,21 @@ export function FaqSection({ locale }: { locale: Locale }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={isAr ? 'ابحث في الأسئلة…' : 'Search questions…'}
-              className="w-full rounded-xl border border-[#dce7f4] dark:border-[#1f375b] bg-[#f7fafd] dark:bg-[#0b182c] ps-9 pe-3 py-2 text-xs sm:text-sm text-[#0b1f3a] dark:text-[#eef5fd] placeholder:text-[#7a92ae] focus:outline-none focus:ring-2 focus:ring-[#0284c7]"
+              className="w-full rounded-xl border border-[#dce8f5] dark:border-[#1f375b] bg-[#f7fafd] dark:bg-[#09182c] ps-9 pe-3 py-2 text-xs sm:text-sm text-[#071B33] dark:text-[#eef5fd] placeholder:text-[#7a92ae] focus:outline-none focus:ring-2 focus:ring-[#0099DC]"
             />
           </div>
         </div>
 
-        {/* Accordion List */}
+        {/* Animated Accordion List */}
         {!filtered.length ? (
-          <div className="rounded-2xl border border-dashed border-[#c7d9ec] dark:border-[#1f375b] bg-white dark:bg-[#0f1f38] p-8 text-center text-sm font-bold text-[#526a87] dark:text-[#9cb6d3]">
+          <div className="rounded-2xl border border-dashed border-[#c7d9ec] dark:border-[#1f375b] bg-white dark:bg-[#0c1d35] p-8 text-center text-sm font-bold text-[#526a87] dark:text-[#9cb6d3]">
             {isAr
               ? 'لا توجد أسئلة مطابقة لبحثك. جرّب كلمة أخرى أو تواصل معنا مباشرة على واتساب.'
               : 'No matching questions found. Try another keyword or chat with us on WhatsApp.'}
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {filtered.map((item, idx) => {
+          <div className="space-y-3">
+            {filtered.map((item) => {
               const isOpen = openIndex === item.num
               const question = isAr ? item.qAr : item.qEn
               const answer = isAr ? item.aAr : item.aEn
@@ -236,10 +238,10 @@ export function FaqSection({ locale }: { locale: Locale }) {
                 <div
                   key={item.num}
                   className={clsx(
-                    'rounded-2xl border bg-white dark:bg-[#0f1f38] transition-all overflow-hidden',
+                    'rounded-[20px] border bg-white dark:bg-[#0c1d35] transition-all overflow-hidden',
                     isOpen
-                      ? 'border-[#38bdf8] shadow-[0_8px_24px_rgba(2,132,199,0.1)]'
-                      : 'border-[#dce7f4] dark:border-[#1e3558] hover:border-[#9fd4f9] dark:hover:border-[#2a4d7d]'
+                      ? 'border-[#0099DC] shadow-[0_10px_28px_rgba(0,153,220,0.12)]'
+                      : 'border-[#dce8f5] dark:border-[#1b3457] hover:border-[#9fd4f9] dark:hover:border-[#2a4d7d]'
                   )}
                 >
                   <button
@@ -248,30 +250,49 @@ export function FaqSection({ locale }: { locale: Locale }) {
                     onClick={() => setOpenIndex(isOpen ? null : item.num)}
                     className="w-full px-5 py-4 flex items-center justify-between gap-3 text-start cursor-pointer"
                   >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#eaf5fe] dark:bg-[#142c4e] text-[11px] font-mono font-black text-[#0284c7] dark:text-[#38bdf8]">
+                    <span className="flex items-center gap-3.5 min-w-0">
+                      <span
+                        className={clsx(
+                          'grid h-8 w-8 shrink-0 place-items-center rounded-xl text-[11px] font-mono font-black transition-colors',
+                          isOpen
+                            ? 'bg-[#0099DC] text-white'
+                            : 'bg-[#eaf5fe] dark:bg-[#132c4e] text-[#0099DC] dark:text-[#38D5FF]'
+                        )}
+                      >
                         {String(item.num).padStart(2, '0')}
                       </span>
-                      <span className="text-sm sm:text-[15px] font-extrabold text-[#0b1f3a] dark:text-[#eef5fd] leading-snug">
+                      <span className="text-sm sm:text-[15.5px] font-black text-[#071B33] dark:text-[#f0f7ff] leading-snug">
                         {question}
                       </span>
                     </span>
                     <span
                       className={clsx(
-                        'grid h-7 w-7 shrink-0 place-items-center rounded-full transition-all duration-200',
+                        'grid h-8 w-8 shrink-0 place-items-center rounded-full transition-all duration-300',
                         isOpen
-                          ? 'bg-[#0284c7] text-white rotate-45'
-                          : 'bg-[#f1f7fd] dark:bg-[#152b4a] text-[#0284c7] dark:text-[#38bdf8]'
+                          ? 'bg-[#0099DC] text-white rotate-45'
+                          : 'bg-[#f4f8fc] dark:bg-[#142a4a] text-[#0099DC] dark:text-[#38D5FF]'
                       )}
                     >
                       <Plus size={15} />
                     </span>
                   </button>
-                  {isOpen && (
-                    <div className="px-5 pb-5 ps-15 text-xs sm:text-sm text-[#4a627e] dark:text-[#a8c2de] leading-relaxed border-t border-[#eef4fb] dark:border-[#182e4d] pt-3.5">
-                      {answer}
-                    </div>
-                  )}
+
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        key="content"
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.25, ease: EASE_PREMIUM }}
+                        className="overflow-hidden"
+                      >
+                        <div className="px-5 pb-5 ps-16 text-xs sm:text-[14.5px] text-[#496583] dark:text-[#a8c2de] leading-relaxed border-t border-[#eef4fb] dark:border-[#172e4f] pt-3.5">
+                          {answer}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )
             })}

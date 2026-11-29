@@ -22,6 +22,7 @@ interface ArticleDbRow {
   title: string
   excerpt: string
   content: string
+  content_length?: number
   category_id: string
   category_slug?: string
   category_name_ar?: string
@@ -144,6 +145,16 @@ function resolveCoverUrl(row: ArticleDbRow, scope?: 'admin' | 'employee') {
     : `/api/articles/image?id=${encodeURIComponent(row.id)}&v=${row.updated_at}`
 }
 
+function estimateReadingMinutes(row: ArticleDbRow): number {
+  const charCount =
+    typeof row.content_length === 'number' && row.content_length > 0
+      ? row.content_length
+      : typeof row.content === 'string' && row.content.length > 0
+      ? row.content.length
+      : Math.max(900, (row.excerpt || '').length * 4)
+  return Math.max(2, Math.min(20, Math.round(charCount / 950)))
+}
+
 function publicArticleDto(row: ArticleDbRow, includeContent: boolean) {
   return {
     id: row.id,
@@ -151,6 +162,7 @@ function publicArticleDto(row: ArticleDbRow, includeContent: boolean) {
     title: row.title,
     excerpt: row.excerpt,
     ...(includeContent ? { content: row.content } : {}),
+    reading_minutes: estimateReadingMinutes(row),
     category_id: row.category_id,
     category_slug: row.category_slug || '',
     category_name_ar: row.category_name_ar || '',
@@ -271,7 +283,7 @@ export async function publicArticles(request: Request, env: Env, subPath = '') {
 
     const articlesQuery = categorySlug
       ? env.DB.prepare(
-          `SELECT a.id, a.slug, a.title, a.excerpt, a.category_id, a.cover_mime, a.cover_alt,
+          `SELECT a.id, a.slug, a.title, a.excerpt, LENGTH(a.content) AS content_length, a.category_id, a.cover_mime, a.cover_alt,
                   CASE WHEN a.cover_mime = 'static' THEN a.cover_base64 ELSE '' END AS static_cover_url,
                   a.status, a.published_at, a.created_at, a.updated_at,
                   c.slug AS category_slug, c.name_ar AS category_name_ar, c.name_en AS category_name_en
@@ -284,7 +296,7 @@ export async function publicArticles(request: Request, env: Env, subPath = '') {
           .bind(categorySlug, limit)
           .all<ArticleDbRow>()
       : env.DB.prepare(
-          `SELECT a.id, a.slug, a.title, a.excerpt, a.category_id, a.cover_mime, a.cover_alt,
+          `SELECT a.id, a.slug, a.title, a.excerpt, LENGTH(a.content) AS content_length, a.category_id, a.cover_mime, a.cover_alt,
                   CASE WHEN a.cover_mime = 'static' THEN a.cover_base64 ELSE '' END AS static_cover_url,
                   a.status, a.published_at, a.created_at, a.updated_at,
                   c.slug AS category_slug, c.name_ar AS category_name_ar, c.name_en AS category_name_en

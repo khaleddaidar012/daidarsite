@@ -1,10 +1,27 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { Menu, X, Globe, Sun, Moon, Blocks, Send } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import {
+  Blocks,
+  CalendarCheck,
+  ChevronDown,
+  Code2,
+  Globe,
+  Layers,
+  Menu,
+  Moon,
+  Send,
+  ShieldCheck,
+  ShoppingCart,
+  Sparkles,
+  Store,
+  Sun,
+  X,
+} from 'lucide-react'
 import { getTranslations } from '@/locales'
 import { useTheme } from '@/components/providers/ThemeProvider'
 import type { Locale } from '@/types'
@@ -20,14 +37,37 @@ export function Navbar({ locale }: NavbarProps) {
   const { toggleTheme } = useTheme()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [openDropdown, setOpenDropdown] = useState<'services' | 'products' | null>(null)
+  const navRef = useRef<HTMLDivElement | null>(null)
 
-  const otherLocale: Locale = locale === 'ar' ? 'en' : 'ar'
+  const isAr = locale === 'ar'
+  const otherLocale: Locale = isAr ? 'en' : 'ar'
   const localePath = pathname.replace(`/${locale}`, `/${otherLocale}`)
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 12)
+    const handleScroll = () => setScrolled(window.scrollY > 14)
     window.addEventListener('scroll', handleScroll, { passive: true })
     return () => window.removeEventListener('scroll', handleScroll)
+  }, [])
+
+  useEffect(() => {
+    const onOutsideClick = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenDropdown(null)
+      }
+    }
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenDropdown(null)
+        setIsMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onOutsideClick)
+    document.addEventListener('keydown', onEsc)
+    return () => {
+      document.removeEventListener('mousedown', onOutsideClick)
+      document.removeEventListener('keydown', onEsc)
+    }
   }, [])
 
   useEffect(() => {
@@ -37,14 +77,37 @@ export function Navbar({ locale }: NavbarProps) {
     }
   }, [isMenuOpen])
 
-  const navLinks = [
-    { href: `/${locale}`, label: t.nav.home },
-    { href: `/${locale}#about`, label: t.about.sectionLabel },
-    { href: `/${locale}#services`, label: t.nav.services },
-    { href: `/${locale}#hub-ecosystem`, label: locale === 'ar' ? 'منتجاتنا' : 'Products' },
-    { href: `/${locale}/portfolio`, label: t.nav.portfolio },
-    { href: `/${locale}/articles`, label: t.nav.articles },
-  ]
+  const serviceDropdownItems = isAr
+    ? [
+        { icon: Globe, title: 'المواقع الإلكترونية', desc: 'مواقع سريعة ومتجاوبة للشركات', href: `/${locale}/request?service=website` },
+        { icon: ShoppingCart, title: 'المتاجر الإلكترونية', desc: 'بيع منتجاتك أونلاين 24/7', href: `/${locale}/request?service=ecommerce` },
+        { icon: Layers, title: 'أنظمة ERP و CRM', desc: 'إدارة المبيعات والمخزون والحسابات', href: `/${locale}/request?service=system` },
+        { icon: CalendarCheck, title: 'أنظمة الحجوزات', desc: 'تنظيم المواعيد والرحلات والمدفوعات', href: `/${locale}/request?service=system` },
+        { icon: Code2, title: 'الحلول المخصصة و SaaS', desc: 'برمجة مصممة خصيصًا لنشاطك', href: `/${locale}/request?service=saas` },
+        { icon: Sparkles, title: 'اكتشف الحل المناسب', desc: 'أداة سريعة لتحديد الخدمة الأنسب', href: `/${locale}#solution-finder` },
+      ]
+    : [
+        { icon: Globe, title: 'Websites', desc: 'Fast, responsive company sites', href: `/${locale}/request?service=website` },
+        { icon: ShoppingCart, title: 'Online Stores', desc: 'Sell products 24/7 online', href: `/${locale}/request?service=ecommerce` },
+        { icon: Layers, title: 'ERP & CRM Systems', desc: 'Sales, inventory & finance control', href: `/${locale}/request?service=system` },
+        { icon: CalendarCheck, title: 'Booking Systems', desc: 'Appointments & reservations', href: `/${locale}/request?service=system` },
+        { icon: Code2, title: 'Custom & SaaS', desc: 'Tailored cloud applications', href: `/${locale}/request?service=saas` },
+        { icon: Sparkles, title: 'Solution Finder', desc: 'Match your goal to the right service', href: `/${locale}#solution-finder` },
+      ]
+
+  const productDropdownItems = isAr
+    ? [
+        { icon: Blocks, title: 'منظومة دعيدر هب', desc: 'البوابة الموحدة لحسابك واشتراكاتك', badge: 'متاح الآن', href: `/${locale}/hub` },
+        { icon: Store, title: 'منصة متجري', desc: 'متجر إلكتروني يبدأ من ٣٥٠ ج/شهر', badge: 'متاح الآن', href: `/${locale}/hub/stores` },
+        { icon: ShieldCheck, title: 'تتبع المشاريع', desc: 'متابعة مراحل تنفيذ مشروعك مباشرة', badge: 'متاح الآن', href: '/track' },
+        { icon: Layers, title: 'استكشف كل المنظومة', desc: 'مخطط المنتجات المتاحة والقادمة', badge: 'تفاعلي', href: `/${locale}#hub-ecosystem` },
+      ]
+    : [
+        { icon: Blocks, title: 'Daidar Hub', desc: 'Unified portal for accounts & billing', badge: 'Live', href: `/${locale}/hub` },
+        { icon: Store, title: 'Matjari Stores', desc: 'Cloud online stores from 350 EGP/mo', badge: 'Live', href: `/${locale}/hub/stores` },
+        { icon: ShieldCheck, title: 'Project Tracking', desc: 'Live client milestone portal', badge: 'Live', href: '/track' },
+        { icon: Layers, title: 'Ecosystem Diagram', desc: 'Explore live and upcoming modules', badge: 'Interactive', href: `/${locale}#hub-ecosystem` },
+      ]
 
   const isActive = (href: string) => {
     if (href.includes('#')) return false
@@ -54,11 +117,12 @@ export function Navbar({ locale }: NavbarProps) {
 
   return (
     <header
+      ref={navRef}
       className={clsx(
-        'fixed top-0 inset-x-0 z-40 transition-all duration-300 backdrop-blur-xl',
+        'fixed top-0 inset-x-0 z-40 transition-all duration-300',
         scrolled
-          ? 'bg-white/95 dark:bg-[#071324]/95 border-b border-[#d5e2f0] dark:border-[#1a3052] shadow-[0_10px_30px_rgba(6,24,52,0.09)]'
-          : 'bg-white/92 dark:bg-[#071324]/90 border-b border-[#e6eff8] dark:border-[#142642]'
+          ? 'bg-white/95 dark:bg-[#071B33]/95 backdrop-blur-xl border-b border-[#d5e3f2] dark:border-[#183358] shadow-[0_12px_34px_rgba(7,27,51,0.1)]'
+          : 'bg-white/95 dark:bg-[#071B33]/95 backdrop-blur-md border-b border-[#e4eef8] dark:border-[#142c4c]'
       )}
       style={{
         paddingLeft: 'env(safe-area-inset-left, 0px)',
@@ -66,21 +130,21 @@ export function Navbar({ locale }: NavbarProps) {
       }}
     >
       <nav
-        className="container mx-auto px-4 sm:px-6 lg:px-8 h-[74px] flex items-center justify-between gap-3"
+        className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 h-[78px] flex items-center justify-between gap-3"
         aria-label="Main navigation"
       >
-        {/* Real Daidar Brand Logo + Name */}
+        {/* Brand Identity (Real Daidar Logo) */}
         <Link
           href={`/${locale}`}
-          className="flex items-center gap-3 focus-visible:ring-2 focus-visible:ring-[#38bdf8] rounded-xl group shrink-0"
+          className="flex items-center gap-3 focus-visible:ring-2 focus-visible:ring-[#38D5FF] rounded-xl group shrink-0"
           aria-label="دعيدر للحلول البرمجية - الصفحة الرئيسية"
         >
-          <div className="relative w-10 h-10 rounded-xl bg-[#f1f7fd] dark:bg-[#0f223e] border border-[#d8e6f5] dark:border-[#1e375b] p-1.5 flex-shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-sm">
+          <div className="relative w-11 h-11 rounded-xl bg-[#F4F8FC] dark:bg-[#102948] border border-[#d6e5f4] dark:border-[#1f426e] p-1.5 flex-shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-sm">
             <Image
               src="/logo.png"
               alt="شعار دعيدر للحلول البرمجية"
               fill
-              sizes="40px"
+              sizes="44px"
               className="object-contain p-1 dark:hidden"
               priority
             />
@@ -88,172 +152,336 @@ export function Navbar({ locale }: NavbarProps) {
               src="/logo-light.png"
               alt="شعار دعيدر للحلول البرمجية"
               fill
-              sizes="40px"
+              sizes="44px"
               className="object-contain p-1 hidden dark:block"
               priority
             />
           </div>
           <div className="hidden sm:block leading-tight">
-            <span className="block font-extrabold text-[#0b1f3a] dark:text-[#eef5fd] text-sm">
-              {locale === 'ar' ? 'دعيدر للحلول البرمجية' : 'Daidar Solutions'}
+            <span className="block font-black text-[#071B33] dark:text-white text-[15px] tracking-tight">
+              {isAr ? 'دعيدر للحلول البرمجية' : 'Daidar Solutions'}
             </span>
-            <span className="block text-[11px] font-bold text-[#0284c7] dark:text-[#38bdf8] mt-0.5">
-              {locale === 'ar' ? 'Daidar Solutions' : 'Partners in Success'}
+            <span className="block text-[11.5px] font-bold text-[#0099DC] dark:text-[#38D5FF] mt-0.5">
+              {isAr ? 'Daidar Solutions' : 'Partners in Success'}
             </span>
           </div>
         </Link>
 
-        {/* Center Clean Nav Links */}
-        <div className="hidden lg:flex items-center gap-1">
-          {navLinks.map((link) => {
-            const active = isActive(link.href)
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={clsx(
-                  'px-3.5 py-2 rounded-xl text-[13px] font-bold transition-all duration-200 whitespace-nowrap',
-                  active
-                    ? 'bg-[#e8f4fe] dark:bg-[#132948] text-[#0284c7] dark:text-[#38bdf8] border border-[#cbe6fc] dark:border-[#214270]'
-                    : 'text-[#314866] dark:text-[#a8c2de] hover:text-[#0284c7] dark:hover:text-[#38bdf8] hover:bg-[#f2f8fe] dark:hover:bg-[#11233e]'
-                )}
-              >
-                {link.label}
-              </Link>
-            )
-          })}
+        {/* Desktop Links + Animated Dropdowns */}
+        <div className="hidden xl:flex items-center gap-1.5">
+          <Link
+            href={`/${locale}`}
+            className={clsx(
+              'px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all whitespace-nowrap',
+              isActive(`/${locale}`)
+                ? 'bg-[#e6f5fe] dark:bg-[#103C68] text-[#0099DC] dark:text-[#38D5FF] border border-[#bfe6fc] dark:border-[#1e548a]'
+                : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
+            )}
+          >
+            {t.nav.home}
+          </Link>
+
+          <Link
+            href={`/${locale}#about`}
+            className="px-4 py-2.5 rounded-xl text-[14px] font-bold text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948] transition-all whitespace-nowrap"
+          >
+            {t.about.sectionLabel}
+          </Link>
+
+          {/* Animated Services Dropdown */}
+          <div
+            className="relative"
+            onMouseEnter={() => setOpenDropdown('services')}
+            onMouseLeave={() => setOpenDropdown((cur) => (cur === 'services' ? null : cur))}
+          >
+            <button
+              type="button"
+              aria-expanded={openDropdown === 'services'}
+              onClick={() => setOpenDropdown((cur) => (cur === 'services' ? null : 'services'))}
+              className={clsx(
+                'inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all cursor-pointer whitespace-nowrap',
+                openDropdown === 'services'
+                  ? 'bg-[#F4F8FC] dark:bg-[#102948] text-[#0099DC] dark:text-[#38D5FF]'
+                  : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
+              )}
+            >
+              <span>{t.nav.services}</span>
+              <ChevronDown
+                size={15}
+                className={clsx('transition-transform duration-200', openDropdown === 'services' && 'rotate-180')}
+              />
+            </button>
+
+            <AnimatePresence>
+              {openDropdown === 'services' && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                  transition={{ duration: 0.18 }}
+                  className="absolute top-full start-0 pt-2.5 w-[520px] z-50"
+                >
+                  <div className="rounded-2xl bg-white dark:bg-[#0c203b] border border-[#d6e5f4] dark:border-[#1c3d68] shadow-[0_22px_55px_rgba(7,27,51,0.18)] p-3 grid grid-cols-2 gap-2">
+                    {serviceDropdownItems.map(({ icon: Icon, title, desc, href }) => (
+                      <Link
+                        key={title}
+                        href={href}
+                        onClick={() => setOpenDropdown(null)}
+                        className="group flex items-start gap-3 rounded-xl p-3 hover:bg-[#F4F8FC] dark:hover:bg-[#122e54] transition-colors"
+                      >
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#e6f5fe] dark:bg-[#103C68] text-[#0099DC] dark:text-[#38D5FF]">
+                          <Icon size={18} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-extrabold text-[#071B33] dark:text-white group-hover:text-[#0099DC] dark:group-hover:text-[#38D5FF] transition-colors">
+                            {title}
+                          </div>
+                          <div className="text-[11.5px] text-[#556f8c] dark:text-[#9ab6d4] leading-snug mt-0.5">
+                            {desc}
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* Animated Products Dropdown */}
+          <div
+            className="relative"
+            onMouseEnter={() => setOpenDropdown('products')}
+            onMouseLeave={() => setOpenDropdown((cur) => (cur === 'products' ? null : cur))}
+          >
+            <button
+              type="button"
+              aria-expanded={openDropdown === 'products'}
+              onClick={() => setOpenDropdown((cur) => (cur === 'products' ? null : 'products'))}
+              className={clsx(
+                'inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all cursor-pointer whitespace-nowrap',
+                openDropdown === 'products' || isActive(`/${locale}/hub`)
+                  ? 'bg-[#F4F8FC] dark:bg-[#102948] text-[#0099DC] dark:text-[#38D5FF]'
+                  : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
+              )}
+            >
+              <span>{isAr ? 'منتجاتنا' : 'Products'}</span>
+              <ChevronDown
+                size={15}
+                className={clsx('transition-transform duration-200', openDropdown === 'products' && 'rotate-180')}
+              />
+            </button>
+
+            <AnimatePresence>
+              {openDropdown === 'products' && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                  transition={{ duration: 0.18 }}
+                  className="absolute top-full start-0 pt-2.5 w-[360px] z-50"
+                >
+                  <div className="rounded-2xl bg-white dark:bg-[#0c203b] border border-[#d6e5f4] dark:border-[#1c3d68] shadow-[0_22px_55px_rgba(7,27,51,0.18)] p-3 space-y-1.5">
+                    {productDropdownItems.map(({ icon: Icon, title, desc, badge, href }) => (
+                      <Link
+                        key={title}
+                        href={href}
+                        onClick={() => setOpenDropdown(null)}
+                        className="group flex items-start gap-3 rounded-xl p-3 hover:bg-[#F4F8FC] dark:hover:bg-[#122e54] transition-colors"
+                      >
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#071B33] text-[#38D5FF]">
+                          <Icon size={17} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[13px] font-extrabold text-[#071B33] dark:text-white group-hover:text-[#0099DC] dark:group-hover:text-[#38D5FF]">
+                              {title}
+                            </span>
+                            <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-extrabold">
+                              {badge}
+                            </span>
+                          </div>
+                          <div className="text-[11.5px] text-[#556f8c] dark:text-[#9ab6d4] leading-snug mt-0.5">
+                            {desc}
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          <Link
+            href={`/${locale}/portfolio`}
+            className={clsx(
+              'px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all whitespace-nowrap',
+              isActive(`/${locale}/portfolio`)
+                ? 'bg-[#e6f5fe] dark:bg-[#103C68] text-[#0099DC] dark:text-[#38D5FF] border border-[#bfe6fc] dark:border-[#1e548a]'
+                : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
+            )}
+          >
+            {t.nav.portfolio}
+          </Link>
+
+          <Link
+            href={`/${locale}/articles`}
+            className={clsx(
+              'px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all whitespace-nowrap',
+              isActive(`/${locale}/articles`)
+                ? 'bg-[#e6f5fe] dark:bg-[#103C68] text-[#0099DC] dark:text-[#38D5FF] border border-[#bfe6fc] dark:border-[#1e548a]'
+                : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
+            )}
+          >
+            {t.nav.articles}
+          </Link>
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Theme + Language Capsule */}
-          <div className="hidden sm:flex items-center rounded-full border border-[#dce7f3] dark:border-[#1e3557] bg-[#f7fafd] dark:bg-[#0e1d34] px-1 py-0.5">
+        {/* Right/Left Utility & Action Buttons */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {/* Theme + Language Pill */}
+          <div className="hidden sm:flex items-center rounded-xl border border-[#d6e5f4] dark:border-[#1c3d68] bg-[#F4F8FC] dark:bg-[#0d223f] p-1">
             <button
               type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-full text-[#0f2744] dark:text-amber-300 hover:bg-white dark:hover:bg-[#172b4a] transition-colors cursor-pointer"
+              className="p-2 rounded-lg text-[#071B33] dark:text-amber-300 hover:bg-white dark:hover:bg-[#16365e] transition-colors cursor-pointer"
               aria-label="تبديل المظهر / Toggle theme"
               id="theme-toggle-btn"
             >
-              <Sun size={15} className="hidden dark:block" />
-              <Moon size={15} className="block dark:hidden" />
+              <Sun size={16} className="hidden dark:block" />
+              <Moon size={16} className="block dark:hidden" />
             </button>
-            <span className="h-4 w-px bg-[#dce7f3] dark:bg-[#1e3557]" aria-hidden="true" />
+            <span className="h-5 w-px bg-[#d6e5f4] dark:bg-[#1c3d68]" aria-hidden="true" />
             <Link
               href={localePath}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold text-[#3d5470] dark:text-[#a6c0dc] hover:text-[#0284c7] dark:hover:text-[#38bdf8] transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-bold text-[#284464] dark:text-[#b8d2ec] hover:text-[#0099DC] dark:hover:text-[#38D5FF] transition-colors"
               aria-label={`Switch to ${otherLocale === 'ar' ? 'Arabic' : 'English'}`}
             >
-              <Globe size={13} />
+              <Globe size={14} />
               <span>{t.lang.switchTo}</span>
             </Link>
           </div>
 
-          {/* Primary Request Project CTA */}
+          {/* Request Project Button */}
           <Link
             href={`/${locale}/request`}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-[#0284c7] to-[#0ea5e9] hover:from-[#0369a1] hover:to-[#0284c7] px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(2,132,199,0.28)] transition-all active:scale-95"
             id="nav-request-btn"
+            className="hidden md:inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-[#0099DC] to-[#1ab3f5] hover:from-[#0284c7] hover:to-[#0099DC] px-5 h-[44px] text-[13.5px] font-extrabold text-white shadow-[0_8px_22px_rgba(0,153,220,0.3)] transition-all hover:-translate-y-0.5 active:scale-95"
           >
-            <Send size={13} />
-            <span>{locale === 'ar' ? 'اطلب مشروعك' : 'Start Project'}</span>
+            <Send size={14} />
+            <span>{isAr ? 'اطلب مشروعك' : 'Start Project'}</span>
           </Link>
 
-          {/* Daidar Hub Deep Navy Button */}
+          {/* Daidar Hub Portal Button */}
           <Link
             href={`/${locale}/hub`}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#071c38] hover:bg-[#0d2b54] dark:bg-[#15355e] dark:hover:bg-[#1d467a] border border-[#1a3a66] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition-all active:scale-95"
+            className="hidden sm:inline-flex items-center gap-2 rounded-xl bg-[#071B33] hover:bg-[#103C68] dark:bg-[#103C68] dark:hover:bg-[#164d84] border border-[#1a4372] px-5 h-[44px] text-[13.5px] font-extrabold text-white shadow-sm transition-all hover:-translate-y-0.5 active:scale-95"
           >
-            <Blocks size={15} className="text-[#38bdf8]" />
-            <span>{locale === 'ar' ? 'دعيدر هب' : 'Daidar Hub'}</span>
+            <Blocks size={16} className="text-[#38D5FF]" />
+            <span>{isAr ? 'دعيدر هب' : 'Daidar Hub'}</span>
           </Link>
 
-          {/* Mobile Theme Quick Button */}
+          {/* Mobile Theme Quick Toggle */}
           <button
             type="button"
             onClick={toggleTheme}
-            className="sm:hidden p-2 rounded-xl border border-[#dce7f3] dark:border-[#1e3557] text-[#0f2744] dark:text-amber-300"
+            className="sm:hidden p-2.5 rounded-xl border border-[#d6e5f4] dark:border-[#1c3d68] text-[#071B33] dark:text-amber-300"
             aria-label="تبديل المظهر / Toggle theme"
           >
-            <Sun size={17} className="hidden dark:block" />
-            <Moon size={17} className="block dark:hidden" />
+            <Sun size={18} className="hidden dark:block" />
+            <Moon size={18} className="block dark:hidden" />
           </button>
 
           {/* Mobile Menu Toggle */}
           <button
+            type="button"
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="lg:hidden p-2 rounded-xl border border-[#dce7f3] dark:border-[#1e3557] text-[#0f2744] dark:text-[#e8f0fb] hover:bg-[#f1f5f9] dark:hover:bg-[#1a2d48] transition-colors cursor-pointer"
+            className="xl:hidden p-2.5 rounded-xl border border-[#d6e5f4] dark:border-[#1c3d68] text-[#071B33] dark:text-white hover:bg-[#F4F8FC] dark:hover:bg-[#102948] transition-colors cursor-pointer"
             aria-label={isMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
             aria-expanded={isMenuOpen}
           >
-            {isMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            {isMenuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
         </div>
       </nav>
 
       {/* Mobile Drawer */}
-      <div
-        className={clsx(
-          'lg:hidden fixed inset-0 top-[74px] z-30 transition-all duration-300',
-          isMenuOpen ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'
-        )}
-      >
-        <div
-          className="absolute inset-0 bg-[#051428]/40 backdrop-blur-sm"
-          onClick={() => setIsMenuOpen(false)}
-        />
-        <div
-          className={clsx(
-            'relative bg-white dark:bg-[#091629] border-b border-[#e2e8f0] dark:border-[#1e3456] p-5 transition-transform duration-300 shadow-2xl',
-            isMenuOpen ? 'translate-y-0' : '-translate-y-2'
-          )}
-        >
-          <div className="flex flex-col gap-1 mb-5">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setIsMenuOpen(false)}
-                className={clsx(
-                  'px-4 py-3 rounded-xl text-sm font-bold transition-all duration-200',
-                  isActive(link.href)
-                    ? 'text-[#0284c7] dark:text-[#38bdf8] bg-[#e8f4fe] dark:bg-[#132948]'
-                    : 'text-[#0f2744] dark:text-[#e8f0fb] hover:text-[#0284c7] hover:bg-[#f8fafc] dark:hover:bg-[#132542]'
-                )}
-              >
-                {link.label}
-              </Link>
-            ))}
-          </div>
+      <AnimatePresence>
+        {isMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="xl:hidden fixed inset-0 top-[78px] z-30"
+          >
+            <div
+              className="absolute inset-0 bg-[#071B33]/50 backdrop-blur-sm"
+              onClick={() => setIsMenuOpen(false)}
+            />
+            <motion.div
+              initial={{ y: -12, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -12, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="relative max-h-[calc(100dvh-78px)] overflow-y-auto bg-white dark:bg-[#071B33] border-b border-[#d6e5f4] dark:border-[#19355c] p-5 shadow-2xl space-y-4"
+            >
+              <div className="flex flex-col gap-1">
+                {[
+                  { href: `/${locale}`, label: t.nav.home },
+                  { href: `/${locale}#about`, label: t.about.sectionLabel },
+                  { href: `/${locale}#services`, label: t.nav.services },
+                  { href: `/${locale}#hub-ecosystem`, label: isAr ? 'منتجاتنا ومنظومة دعيدر هب' : 'Products & Daidar Hub' },
+                  { href: `/${locale}/portfolio`, label: t.nav.portfolio },
+                  { href: `/${locale}/articles`, label: t.nav.articles },
+                  { href: `/${locale}#solution-finder`, label: isAr ? 'ما الحل المناسب لمشروعك؟' : 'Solution Finder' },
+                ].map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => setIsMenuOpen(false)}
+                    className={clsx(
+                      'px-4 py-3 rounded-xl text-[15px] font-bold transition-all',
+                      isActive(link.href)
+                        ? 'text-[#0099DC] dark:text-[#38D5FF] bg-[#e6f5fe] dark:bg-[#103C68]'
+                        : 'text-[#071B33] dark:text-[#eef5fe] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
+                    )}
+                  >
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
 
-          <div className="flex flex-col gap-2.5">
-            <Link
-              href={`/${locale}/request`}
-              onClick={() => setIsMenuOpen(false)}
-              className="btn-primary text-center font-bold inline-flex items-center justify-center gap-2"
-            >
-              <Send size={15} />
-              {locale === 'ar' ? 'اطلب مشروعك' : 'Start Project'}
-            </Link>
-            <Link
-              href={`/${locale}/hub`}
-              onClick={() => setIsMenuOpen(false)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#071c38] px-5 py-3 text-sm font-bold text-white"
-            >
-              <Blocks size={17} className="text-[#38bdf8]" />
-              {locale === 'ar' ? 'دعيدر هب' : 'Daidar Hub'}
-            </Link>
-            <Link
-              href={localePath}
-              onClick={() => setIsMenuOpen(false)}
-              className="btn-secondary text-center"
-            >
-              <Globe size={15} />
-              {t.lang.switchTo}
-            </Link>
-          </div>
-        </div>
-      </div>
+              <div className="grid gap-2.5 pt-2 border-t border-[#e4eef8] dark:border-[#183358]">
+                <Link
+                  href={`/${locale}/request`}
+                  onClick={() => setIsMenuOpen(false)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-[#0099DC] to-[#1ab3f5] px-5 py-3.5 text-sm font-extrabold text-white shadow-md"
+                >
+                  <Send size={15} />
+                  {isAr ? 'اطلب مشروعك الآن' : 'Start Your Project'}
+                </Link>
+                <Link
+                  href={`/${locale}/hub`}
+                  onClick={() => setIsMenuOpen(false)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#071B33] dark:bg-[#103C68] px-5 py-3.5 text-sm font-extrabold text-white"
+                >
+                  <Blocks size={17} className="text-[#38D5FF]" />
+                  {isAr ? 'دعيدر هب' : 'Daidar Hub'}
+                </Link>
+                <Link
+                  href={localePath}
+                  onClick={() => setIsMenuOpen(false)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#d6e5f4] dark:border-[#1c3d68] px-5 py-3 text-sm font-bold text-[#071B33] dark:text-white"
+                >
+                  <Globe size={15} />
+                  {t.lang.switchTo}
+                </Link>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   )
 }

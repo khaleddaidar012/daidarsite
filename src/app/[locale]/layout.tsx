@@ -5,6 +5,7 @@ import { Navbar } from '@/components/layout/Navbar'
 import { Footer } from '@/components/layout/Footer'
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton'
 import { LocaleAttributes } from '@/components/providers/LocaleAttributes'
+import { ScrollProgressBar } from '@/components/motion/MotionPrimitives'
 
 type Props = {
   children: React.ReactNode
@@ -41,7 +42,7 @@ export default async function LocaleLayout({ children, params }: Props) {
   return (
     <div className="relative min-h-screen flex flex-col w-full max-w-full overflow-x-hidden">
       <LocaleAttributes locale={locale} />
-      <SiteChrome><Navbar locale={locale} /></SiteChrome>
+      <SiteChrome><ScrollProgressBar /><Navbar locale={locale} /></SiteChrome>
       <main id="main-content" className="flex-1 w-full max-w-full overflow-x-hidden">
         {children}
       </main>

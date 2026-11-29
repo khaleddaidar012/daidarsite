@@ -4,7 +4,9 @@ import { HeroSection } from '@/components/sections/HeroSection'
 import { ServicesSection } from '@/components/sections/ServicesSection'
 import { HubBannerSection } from '@/components/sections/HubBannerSection'
 import { PortfolioPreview } from '@/components/sections/PortfolioPreview'
+import { WhyDaidarSection } from '@/components/sections/WhyDaidarSection'
 import { ProcessSection } from '@/components/sections/ProcessSection'
+import { SolutionFinderSection } from '@/components/sections/SolutionFinderSection'
 import { ArticlesPreview } from '@/components/sections/ArticlesPreview'
 import { AboutSection } from '@/components/sections/AboutSection'
 import { FaqSection } from '@/components/sections/FaqSection'
@@ -21,11 +23,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   return {
     title: isArabic
-      ? 'دعيدر للحلول البرمجية | نحوّل أفكارك إلى حلول رقمية تنمي أعمالك'
+      ? 'دعيدر للحلول البرمجية | نحوّل أفكارك إلى حلول رقمية تنمّي أعمالك'
       : 'Daidar Solutions | Turning Your Ideas Into Digital Solutions',
     description: isArabic
-      ? 'دعيدر للحلول البرمجية تقدم مواقع إلكترونية، متاجر إلكترونية، أنظمة إدارة أعمال مخصصة وحلول SaaS ومنظومة دعيدر هب.'
-      : 'Daidar Solutions builds custom websites, online stores, ERP/CRM systems, SaaS platforms, and the Daidar Hub ecosystem.',
+      ? 'نطوّر مواقع إلكترونية ومتاجر رقمية وأنظمة إدارة أعمال متكاملة (ERP / CRM) ومنظومة دعيدر هب ومنصة متجري لمساعدة نشاطك على النمو بثقة.'
+      : 'Daidar Solutions builds custom websites, online stores, ERP/CRM systems, SaaS platforms, and the Daidar Hub cloud ecosystem.',
   }
 }
 
@@ -39,7 +41,9 @@ export default async function HomePage({ params }: Props) {
       <ServicesSection locale={locale} />
       <HubBannerSection locale={locale} />
       <PortfolioPreview locale={locale} />
+      <WhyDaidarSection locale={locale} />
       <ProcessSection locale={locale} />
+      <SolutionFinderSection locale={locale} />
       <ArticlesPreview locale={locale} />
       <AboutSection locale={locale} />
       <FaqSection locale={locale} />

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { AlertCircle, ArrowLeft, ArrowRight, BookOpen, RefreshCw } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, BookOpen, RefreshCw, Sparkles } from 'lucide-react'
 import { getTranslations } from '@/locales'
 import type { Locale } from '@/types'
 import {
@@ -10,11 +10,12 @@ import {
   ArticleCardSkeleton,
   type PublicArticleSummary,
 } from '@/components/articles/ArticleCard'
+import { ScrollReveal } from '@/components/motion/MotionPrimitives'
 
 export function ArticlesPreview({ locale }: { locale: Locale }) {
   const t = getTranslations(locale)
-  const isRTL = locale === 'ar'
-  const ArrowIcon = isRTL ? ArrowLeft : ArrowRight
+  const isAr = locale === 'ar'
+  const ArrowIcon = isAr ? ArrowLeft : ArrowRight
   const [articles, setArticles] = useState<PublicArticleSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -41,72 +42,75 @@ export function ArticlesPreview({ locale }: { locale: Locale }) {
   return (
     <section
       id="articles"
-      className="py-16 lg:py-22 bg-white dark:bg-[#0b172a] border-y border-[#e2ecf6] dark:border-[#182c4a]"
+      className="py-20 lg:py-28 bg-white dark:bg-[#071528] border-y border-[#e2ecf6] dark:border-[#172e4f]"
       aria-labelledby="articles-preview-heading"
     >
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e6f4fe] dark:bg-[#102542] border border-[#c5e4fc] dark:border-[#1e3c66] px-3.5 py-1 text-xs font-extrabold text-[#0284c7] dark:text-[#38bdf8] mb-3">
+      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8">
+        <ScrollReveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12 lg:mb-14">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#e6f5fd] dark:bg-[#0d2442] border border-[#bde4fb] dark:border-[#1c3d68] px-4 py-1.5 text-xs font-extrabold text-[#0099DC] dark:text-[#38D5FF] mb-4">
+              <Sparkles size={13} />
               {t.articles.sectionLabel}
             </span>
             <h2
               id="articles-preview-heading"
-              className="text-2xl sm:text-4xl font-black text-[#0b1f3a] dark:text-[#eef5fd] leading-snug mb-2"
+              className="text-3xl sm:text-4xl lg:text-[44px] font-black text-[#071B33] dark:text-[#f0f7ff] leading-[1.18] tracking-tight mb-3"
             >
               {t.articles.homeTitle}
             </h2>
-            <p className="text-sm sm:text-base text-[#4e6682] dark:text-[#9cb6d3] max-w-xl leading-relaxed">
+            <p className="text-sm sm:text-base text-[#496583] dark:text-[#9cb8d6] leading-relaxed">
               {t.articles.homeSubtitle}
             </p>
           </div>
           <Link
             href={`/${locale}/articles`}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#c9dff4] dark:border-[#21416d] bg-[#f7fafd] dark:bg-[#10223d] hover:border-[#0284c7] hover:text-[#0284c7] px-5 py-2.5 text-xs sm:text-sm font-extrabold text-[#0b1f3a] dark:text-[#e8f0fb] shadow-sm transition-all whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#c8dff4] dark:border-[#21416d] bg-[#f4f8fc] dark:bg-[#0e223d] hover:border-[#0099DC] hover:text-[#0099DC] px-5 py-3 text-sm font-extrabold text-[#071B33] dark:text-[#e8f0fb] shadow-sm transition-all whitespace-nowrap shrink-0"
           >
             <span>{t.articles.viewAll}</span>
-            <ArrowIcon size={15} />
+            <ArrowIcon size={16} />
           </Link>
-        </div>
+        </ScrollReveal>
 
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[0, 1, 2].map((idx) => (
               <ArticleCardSkeleton key={idx} />
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-2xl border border-red-200 dark:border-red-900/50 bg-[#f8fbff] dark:bg-[#0f1f38] p-8 text-center max-w-lg mx-auto">
+          <div className="rounded-[24px] border border-red-200 dark:border-red-900/50 bg-[#f8fbff] dark:bg-[#0c1d35] p-8 text-center max-w-lg mx-auto">
             <AlertCircle size={32} className="mx-auto text-red-500 mb-3" />
-            <h3 className="font-bold text-[#0b1f3a] dark:text-[#eef5fd] mb-1.5">
+            <h3 className="font-bold text-[#071B33] dark:text-[#eef5fd] mb-1.5">
               {t.articles.errorTitle}
             </h3>
-            <p className="text-sm text-[#4e6682] dark:text-[#9cb6d3] mb-5">{t.articles.errorDesc}</p>
+            <p className="text-sm text-[#496583] dark:text-[#9cb8d6] mb-5">{t.articles.errorDesc}</p>
             <button
               type="button"
               onClick={() => void load()}
-              className="btn-primary inline-flex items-center gap-2 text-sm"
+              className="btn-primary inline-flex items-center gap-2 text-sm cursor-pointer"
             >
               <RefreshCw size={15} />
               {t.articles.retry}
             </button>
           </div>
         ) : !articles.length ? (
-          <div className="rounded-2xl border border-dashed border-[#c7d9ec] dark:border-[#1e3558] bg-[#f7fafd] dark:bg-[#0f1f38] p-10 text-center max-w-xl mx-auto">
-            <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#e6f4fe] dark:bg-[#142c4e] text-[#0284c7] dark:text-[#38bdf8]">
+          <div className="rounded-[24px] border border-dashed border-[#c7d9ec] dark:border-[#1e3558] bg-[#f4f8fc] dark:bg-[#0c1d35] p-10 text-center max-w-xl mx-auto">
+            <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#e6f5fd] dark:bg-[#142c4e] text-[#0099DC] dark:text-[#38D5FF]">
               <BookOpen size={22} />
             </span>
-            <h3 className="font-extrabold text-[#0b1f3a] dark:text-[#eef5fd] text-lg mb-1.5">
+            <h3 className="font-extrabold text-[#071B33] dark:text-[#eef5fd] text-lg mb-1.5">
               {t.articles.emptyTitle}
             </h3>
-            <p className="text-sm text-[#4e6682] dark:text-[#9cb6d3] leading-relaxed">
+            <p className="text-sm text-[#496583] dark:text-[#9cb8d6] leading-relaxed">
               {t.articles.emptyDesc}
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {articles.map((article) => (
-              <ArticleCard key={article.id} article={article} locale={locale} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {articles.map((article, idx) => (
+              <ScrollReveal key={article.id} delay={idx * 0.04} className="h-full">
+                <ArticleCard article={article} locale={locale} />
+              </ScrollReveal>
             ))}
           </div>
         )}

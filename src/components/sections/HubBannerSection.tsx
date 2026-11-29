@@ -1,147 +1,562 @@
+'use client'
+
+import { useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
-  CalendarClock,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  KeyRound,
   Layers,
-  ShieldCheck,
+  Radar,
   ShoppingBag,
+  Sparkles,
 } from 'lucide-react'
+import clsx from 'clsx'
 import type { Locale } from '@/types'
+import { EASE_PREMIUM, ScrollReveal } from '@/components/motion/MotionPrimitives'
 
-export function HubBannerSection({ locale }: { locale: Locale }) {
+interface HubBannerSectionProps {
+  locale: Locale
+}
+
+interface EcosystemModule {
+  id: string
+  status: 'live' | 'soon'
+  icon: React.ElementType
+  titleAr: string
+  titleEn: string
+  shortAr: string
+  shortEn: string
+  descAr: string
+  descEn: string
+  bulletsAr: string[]
+  bulletsEn: string[]
+  ctaAr?: string
+  ctaEn?: string
+  href?: string
+  posDesktop: string
+}
+
+const MODULES: EcosystemModule[] = [
+  {
+    id: 'matjari',
+    status: 'live',
+    icon: ShoppingBag,
+    titleAr: 'منصة متجري',
+    titleEn: 'Matjari Stores',
+    shortAr: 'متجرك أونلاين فورًا',
+    shortEn: 'Cloud Storefronts',
+    descAr:
+      'أنشئ متجرك الإلكتروني بخطوات بسيطة بـ 5 تصميمات احترافية ورابط خاص أو دومين مخصص، مع باقة أساسية تبدأ من 350 جنيه شهريًا.',
+    descEn:
+      'Launch a ready cloud store in minutes with 5 curated themes, custom domain support, and plans starting at 350 EGP/month.',
+    bulletsAr: [
+      'متجر سريع متوافق مع الهاتف والكمبيوتر',
+      'لوحة تحكم لإدارة المنتجات والطلبات والتصنيفات',
+      'ربط مباشر بواتساب ودعم الدومين الخاص',
+    ],
+    bulletsEn: [
+      'Fast mobile-first storefront with 5 themes',
+      'Simple dashboard for products, categories, and orders',
+      'Direct WhatsApp ordering and custom domain support',
+    ],
+    ctaAr: 'استكشف منصة متجري',
+    ctaEn: 'Explore Matjari',
+    href: '/hub/stores',
+    posDesktop: 'lg:top-2 lg:start-2',
+  },
+  {
+    id: 'systems',
+    status: 'live',
+    icon: Layers,
+    titleAr: 'إدارة الأنظمة',
+    titleEn: 'System Management',
+    shortAr: 'تشغيل ومراقبة مركزية',
+    shortEn: 'Central Operations',
+    descAr:
+      'الوصول إلى أنظمتك ومنتجاتك المرتبطة بدعيدر هب من لوحة واحدة منظمة، مع خيار خدمة إدارة السيستم لمتابعة التشغيل اليومي.',
+    descEn:
+      'Access and coordinate all your active Daidar systems from one hub, with optional hands-on operational management.',
+    bulletsAr: [
+      'عرض موحد لكل خدماتك وأنظمتك النشطة',
+      'دعم فني منظم وتحديثات مستمرة',
+      'إمكانية التوسع وإضافة وحدات جديدة بسهولة',
+    ],
+    bulletsEn: [
+      'Unified view of all your active digital tools',
+      'Structured technical support and smooth updates',
+      'Modular growth without starting over',
+    ],
+    ctaAr: 'افتح دعيدر هب',
+    ctaEn: 'Open Daidar Hub',
+    href: '/hub',
+    posDesktop: 'lg:top-2 lg:end-2',
+  },
+  {
+    id: 'track',
+    status: 'live',
+    icon: Radar,
+    titleAr: 'تتبع المشاريع',
+    titleEn: 'Project Tracking',
+    shortAr: 'شفافية خطوة بخطوة',
+    shortEn: 'Milestone Tracking',
+    descAr:
+      'تابع تنفيذ مشروعك البرمجي لحظة بلحظة عبر كود متابعة خاص يعرض المراحل المنجزة، التحديثات الحالية، والخطوة القادمة.',
+    descEn:
+      'Follow your custom software project live using your tracking code—see completed milestones and current engineering progress.',
+    bulletsAr: [
+      'عرض واضح لنسبة الإنجاز والمراحل المعتمدة',
+      'سجل تحديثات منظم بدون تشتت في الرسائل',
+      'وصول سريع من أي جهاز في أي وقت',
+    ],
+    bulletsEn: [
+      'Clear milestone progress and status visibility',
+      'Organized update timeline with zero guesswork',
+      'Accessible anytime from mobile or desktop',
+    ],
+    ctaAr: 'تتبع مشروعك الآن',
+    ctaEn: 'Track a Project',
+    href: '/track',
+    posDesktop: 'lg:top-1/2 lg:-translate-y-1/2 lg:start-0',
+  },
+  {
+    id: 'subscriptions',
+    status: 'live',
+    icon: CreditCard,
+    titleAr: 'إدارة الاشتراكات',
+    titleEn: 'Subscriptions',
+    shortAr: 'باقات وتجديد واضح',
+    shortEn: 'Clear Billing & Plans',
+    descAr:
+      'إدارة اشتراكاتك وتواريخ الصلاحية وتجديد الباقات بوضوح تام عبر InstaPay و Vodafone Cash والتحويل البنكي دون تعقيد.',
+    descEn:
+      'Manage active plans, renewal dates, and upgrades transparently with InstaPay, Vodafone Cash, and bank transfer support.',
+    bulletsAr: [
+      'متابعة تاريخ انتهاء الاشتراك وتنبيهات التجديد',
+      'شفافية كاملة في الباقات بدون مصاريف مخفية',
+      'تفعيل سريع ومراجعة مباشرة من فريقنا',
+    ],
+    bulletsEn: [
+      'Clear renewal dates and plan visibility',
+      'Transparent pricing with zero hidden fees',
+      'Fast verification and activation by our team',
+    ],
+    ctaAr: 'عرض منظومة هب',
+    ctaEn: 'View Hub Plans',
+    href: '/hub',
+    posDesktop: 'lg:top-1/2 lg:-translate-y-1/2 lg:end-0',
+  },
+  {
+    id: 'sso',
+    status: 'live',
+    icon: KeyRound,
+    titleAr: 'الحساب الموحد',
+    titleEn: 'Unified Account',
+    shortAr: 'دخول واحد آمن',
+    shortEn: 'Single Secure Login',
+    descAr:
+      'حساب واحد يمنحك الدخول الآمن إلى متجرك، لوحة دعيدر هب، وخدماتك المرتبطة مع دعم تسجيل الدخول عبر Google.',
+    descEn:
+      'One secure identity across your storefront, Daidar Hub workspace, and connected tools, including Google Sign-In.',
+    bulletsAr: [
+      'دخول سريع بحساب Google أو البريد الإلكتروني',
+      'حماية الجلسات وتشفير HTTPS كامل',
+      'تجربة سلسة بين جميع منتجات دعيدر',
+    ],
+    bulletsEn: [
+      'Fast sign-in via Google or email',
+      'Protected sessions over full HTTPS encryption',
+      'Seamless navigation across Daidar products',
+    ],
+    ctaAr: 'الدخول إلى حسابك',
+    ctaEn: 'Sign In to Hub',
+    href: '/hub',
+    posDesktop: 'lg:bottom-2 lg:start-2',
+  },
+  {
+    id: 'future',
+    status: 'soon',
+    icon: Activity,
+    titleAr: 'المنتجات المستقبلية',
+    titleEn: 'Upcoming Modules',
+    shortAr: 'Daidar Flow وتكاملات',
+    shortEn: 'Daidar Flow & More',
+    descAr:
+      'نعمل حاليًا على توسيع منظومة دعيدر هب بإضافات جديدة لنقاط البيع (POS) والمخزون والتكاملات السحابية لخدمة نمو أعمالك.',
+    descEn:
+      'We are actively expanding Daidar Hub with upcoming POS, inventory, and cloud automation modules built for growing teams.',
+    bulletsAr: [
+      'إضافات نقاط البيع وإدارة المخزون (قيد التطوير)',
+      'تكامل أعمق بين المتجر ونظام المحاسبة',
+      'يمكنك طلب بناء نسختك المخصصة الآن عبر فريقنا',
+    ],
+    bulletsEn: [
+      'POS and inventory expansion modules (in development)',
+      'Deeper sync between storefronts and accounting',
+      'Need it sooner? Request a custom build today',
+    ],
+    ctaAr: 'اطلب حلاً مخصصًا الآن',
+    ctaEn: 'Request Custom Solution',
+    href: '/request?service=saas',
+    posDesktop: 'lg:bottom-2 lg:end-2',
+  },
+]
+
+export function HubBannerSection({ locale }: HubBannerSectionProps) {
   const isAr = locale === 'ar'
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight
+  const [activeId, setActiveId] = useState<string>('matjari')
 
-  const modules = isAr
-    ? [
-        {
-          icon: ShoppingBag,
-          title: 'منصة متجري',
-          desc: 'متجر إلكتروني جاهز ابتداءً من ٣٥٠ ج/شهر',
-          href: `/${locale}/hub/stores`,
-        },
-        {
-          icon: CalendarClock,
-          title: 'إدارة السيستم',
-          desc: 'متابعة وتشغيل يومي لنظامك',
-          href: `/${locale}/hub`,
-        },
-        {
-          icon: Layers,
-          title: 'تتبع المشاريع',
-          desc: 'شفافية كاملة لمراحل التنفيذ',
-          href: '/track',
-        },
-        {
-          icon: ShieldCheck,
-          title: 'حساب موحّد',
-          desc: 'إدارة اشتراكاتك بدخول Google',
-          href: `/${locale}/hub`,
-        },
-      ]
-    : [
-        {
-          icon: ShoppingBag,
-          title: 'Matjari Stores',
-          desc: 'Ready online store from 350 EGP/mo',
-          href: `/${locale}/hub/stores`,
-        },
-        {
-          icon: CalendarClock,
-          title: 'System Ops',
-          desc: 'Daily managed system operations',
-          href: `/${locale}/hub`,
-        },
-        {
-          icon: Layers,
-          title: 'Project Tracking',
-          desc: 'Transparent live milestone status',
-          href: '/track',
-        },
-        {
-          icon: ShieldCheck,
-          title: 'Unified Account',
-          desc: 'Manage all subscriptions with Google',
-          href: `/${locale}/hub`,
-        },
-      ]
+  const active = MODULES.find((m) => m.id === activeId) ?? MODULES[0]
+  const ActiveIcon = active.icon
+
+  function resolveHref(raw?: string) {
+    if (!raw) return `/${locale}/hub`
+    if (raw === '/track') return '/track'
+    return `/${locale}${raw}`
+  }
 
   return (
-    <section id="hub-ecosystem" className="py-8 lg:py-12 bg-[#f4f8fd] dark:bg-[#081324]">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#04142c] via-[#082857] to-[#054580] text-white p-6 sm:p-8 lg:p-10 shadow-[0_24px_60px_rgba(4,20,44,0.28)] border border-[#1a457a]">
-          {/* Ambient Luminous Glows */}
-          <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-            <div className="absolute -top-20 start-1/4 h-56 w-80 rounded-full bg-[#38bdf8]/20 blur-3xl" />
-            <div className="absolute -bottom-24 end-1/4 h-56 w-80 rounded-full bg-[#0284c7]/25 blur-3xl" />
+    <section
+      id="hub-ecosystem"
+      className="relative overflow-hidden bg-[#071B33] text-white py-20 lg:py-28 border-y border-white/10"
+      aria-labelledby="hub-ecosystem-heading"
+    >
+      {/* Ambient Radial Lighting & Subtle Grid */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(640px circle at 20% 25%, rgba(0, 153, 220, 0.22), transparent 65%), radial-gradient(520px circle at 82% 75%, rgba(56, 213, 255, 0.16), transparent 60%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.07]"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(56,213,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(56,213,255,0.6) 1px, transparent 1px)',
+          backgroundSize: '48px 48px',
+        }}
+      />
+
+      <div className="relative mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8">
+        {/* Section Header */}
+        <ScrollReveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12 lg:mb-16">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#0099DC]/15 border border-[#38D5FF]/35 px-4 py-1.5 text-xs font-extrabold text-[#38D5FF] mb-4">
+              <Sparkles size={13} />
+              {isAr ? 'منظومة دعيدر هب — Daidar Hub' : 'Daidar Hub Cloud Ecosystem'}
+            </span>
+            <h2
+              id="hub-ecosystem-heading"
+              className="text-3xl sm:text-4xl lg:text-[46px] font-black text-white leading-[1.16] tracking-tight mb-4"
+            >
+              {isAr ? 'منظومة واحدة. إمكانيات متعددة.' : 'One Ecosystem. Endless Capabilities.'}
+            </h2>
+            <p className="text-sm sm:text-base lg:text-lg text-[#b3d0ea] leading-relaxed">
+              {isAr
+                ? 'دعيدر هب ليست مجرد لوحة تحكم، بل منظومة سحابية تجمع منتجاتنا وخدماتنا الرقمية في مكان واحد لإدارة أعمالك بسهولة وتنظيم.'
+                : 'Daidar Hub is more than a dashboard—it is a unified cloud ecosystem connecting our digital products and services so you can run your business with clarity.'}
+            </p>
           </div>
 
-          <div className="relative z-10 grid lg:grid-cols-12 gap-6 items-center">
-            {/* Brand Identity with Real Daidar Light Logo */}
-            <div className="lg:col-span-3 flex items-center gap-4">
-              <div className="h-16 w-16 shrink-0 rounded-2xl bg-white/10 border border-white/20 p-3 backdrop-blur-md grid place-items-center shadow-inner">
-                <img
-                  src="/logo-light.png"
-                  alt="شعار دعيدر هب"
-                  width={44}
-                  height={44}
-                  className="h-full w-full object-contain"
-                />
-              </div>
-              <div className="min-w-0">
-                <div className="text-2xl font-black text-white leading-tight">
-                  {isAr ? 'دعيدر هب' : 'Daidar Hub'}
-                </div>
-                <div className="text-xs font-bold text-[#7dd3fc] tracking-wide mt-0.5">
-                  Daidar Hub Ecosystem
-                </div>
-              </div>
-            </div>
+          <Link
+            href={`/${locale}/hub`}
+            className="inline-flex items-center justify-center gap-2.5 h-[52px] rounded-2xl bg-gradient-to-l from-[#0099DC] to-[#0ea5e9] hover:brightness-110 px-6 text-sm font-black text-white shadow-[0_14px_34px_rgba(0,153,220,0.38)] transition-all whitespace-nowrap shrink-0"
+          >
+            <span>{isAr ? 'استكشف منظومة دعيدر هب' : 'Explore Daidar Hub'}</span>
+            <ArrowIcon size={17} />
+          </Link>
+        </ScrollReveal>
 
-            {/* Center Heading + 4 Module Cards */}
-            <div className="lg:col-span-7 space-y-4">
-              <div>
-                <h2 className="text-lg sm:text-xl font-extrabold text-white">
-                  {isAr
-                    ? 'Daidar Hub | منظومة متكاملة لإدارة وتشغيل أعمالك'
-                    : 'Daidar Hub | Unified Ecosystem to Run Your Business'}
-                </h2>
-                <p className="text-xs sm:text-sm text-[#c2ddf7] mt-1 leading-relaxed">
-                  {isAr
-                    ? 'مجموعة من الأنظمة الجاهزة والقابلة للتخصيص لإطلاق متجرك أو متابعة مشروعك واشتراكاتك من مكان واحد.'
-                    : 'Ready-to-launch cloud tools and unified subscription management built and operated by Daidar.'}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-                {modules.map(({ icon: Icon, title, desc, href }) => (
-                  <Link
-                    key={title}
-                    href={href}
-                    className="group rounded-2xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 hover:border-[#7dd3fc]/50 px-3.5 py-3 backdrop-blur-sm transition-all"
-                  >
-                    <div className="flex items-center gap-2 mb-1">
-                      <Icon size={15} className="text-[#38bdf8] shrink-0" />
-                      <strong className="text-xs font-extrabold text-white truncate">{title}</strong>
-                    </div>
-                    <p className="text-[11px] text-[#bfd9f5] leading-snug">{desc}</p>
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-            {/* Action CTA */}
-            <div className="lg:col-span-2 flex lg:justify-end">
-              <Link
-                href={`/${locale}/hub`}
-                className="w-full lg:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/12 hover:bg-white hover:text-[#071e3d] px-5 py-3.5 text-xs sm:text-sm font-extrabold text-white backdrop-blur-md transition-all active:scale-95 whitespace-nowrap"
+        {/* Main Interactive Grid: Left Hub-and-Spoke Visual + Right Detail Preview */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Interactive Hub-and-Spoke Diagram */}
+          <ScrollReveal className="lg:col-span-7">
+            {/* Desktop Orbital Diagram */}
+            <div className="hidden lg:block relative h-[470px] w-full rounded-[30px] border border-white/15 bg-[#0b2342]/70 backdrop-blur-md p-6 shadow-[0_24px_60px_rgba(0,0,0,0.35)]">
+              {/* Animated SVG Connection Lines */}
+              <svg
+                viewBox="0 0 600 420"
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                aria-hidden="true"
               >
-                <span>{isAr ? 'استكشف دعيدر هب' : 'Explore Hub'}</span>
-                <ArrowIcon size={15} />
-              </Link>
+                <defs>
+                  <linearGradient id="hub-line-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#0099DC" stopOpacity="0.25" />
+                    <stop offset="50%" stopColor="#38D5FF" stopOpacity="0.85" />
+                    <stop offset="100%" stopColor="#0099DC" stopOpacity="0.25" />
+                  </linearGradient>
+                </defs>
+                {/* 6 spokes from center (300,210) to 6 node anchors */}
+                {[
+                  'M 300 210 Q 200 130 110 72',
+                  'M 300 210 Q 400 130 490 72',
+                  'M 300 210 L 95 210',
+                  'M 300 210 L 505 210',
+                  'M 300 210 Q 200 290 110 348',
+                  'M 300 210 Q 400 290 490 348',
+                ].map((d, i) => {
+                  const isActiveLine = MODULES[i]?.id === activeId
+                  return (
+                    <g key={d}>
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke={isActiveLine ? '#38D5FF' : 'url(#hub-line-grad)'}
+                        strokeWidth={isActiveLine ? 2.4 : 1.3}
+                        strokeOpacity={isActiveLine ? 0.95 : 0.45}
+                        strokeDasharray={isActiveLine ? undefined : '5 6'}
+                      />
+                    </g>
+                  )
+                })}
+                <circle
+                  cx="300"
+                  cy="210"
+                  r="74"
+                  fill="none"
+                  stroke="#38D5FF"
+                  strokeOpacity="0.18"
+                  strokeWidth="1.5"
+                  strokeDasharray="6 6"
+                />
+                <circle
+                  cx="300"
+                  cy="210"
+                  r="116"
+                  fill="none"
+                  stroke="#0099DC"
+                  strokeOpacity="0.12"
+                  strokeWidth="1"
+                />
+              </svg>
+
+              {/* Center Core Node: Real Daidar Logo */}
+              <div className="absolute top-1/2 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 z-10">
+                <div className="relative grid h-32 w-32 place-items-center rounded-[28px] bg-gradient-to-br from-[#103C68] to-[#071B33] border border-[#38D5FF]/55 shadow-[0_0_50px_rgba(56,213,255,0.3)]">
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div className="relative h-12 w-12">
+                      <Image
+                        src="/logo-light.png"
+                        alt="Daidar Hub"
+                        fill
+                        sizes="48px"
+                        className="object-contain"
+                      />
+                    </div>
+                    <span className="text-xs font-black tracking-wide text-white">Daidar Hub</span>
+                    <span className="rounded-full bg-[#38D5FF]/15 border border-[#38D5FF]/35 px-2 py-0.5 text-[9.5px] font-extrabold text-[#38D5FF]">
+                      {isAr ? 'النواة المركزية' : 'Core Platform'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 6 Interactive Spoke Nodes */}
+              {MODULES.map((mod) => {
+                const Icon = mod.icon
+                const isActive = mod.id === activeId
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onMouseEnter={() => setActiveId(mod.id)}
+                    onClick={() => setActiveId(mod.id)}
+                    className={clsx(
+                      'absolute z-20 w-[198px] rounded-2xl border p-3.5 text-start transition-all duration-200 cursor-pointer',
+                      mod.posDesktop,
+                      isActive
+                        ? 'bg-[#103C68] border-[#38D5FF] shadow-[0_14px_32px_rgba(0,153,220,0.32)] scale-[1.03]'
+                        : 'bg-[#081d38]/90 border-white/15 hover:border-[#38D5FF]/50 hover:bg-[#0d2a4d]'
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span
+                        className={clsx(
+                          'grid h-8 w-8 place-items-center rounded-xl',
+                          isActive
+                            ? 'bg-[#0099DC] text-white'
+                            : 'bg-white/10 text-[#38D5FF]'
+                        )}
+                      >
+                        <Icon size={16} />
+                      </span>
+                      <span
+                        className={clsx(
+                          'rounded-full px-2 py-0.5 text-[9.5px] font-extrabold border',
+                          mod.status === 'live'
+                            ? 'bg-emerald-400/15 border-emerald-400/35 text-emerald-300'
+                            : 'bg-amber-400/15 border-amber-400/35 text-amber-200'
+                        )}
+                      >
+                        {mod.status === 'live'
+                          ? isAr
+                            ? 'متاح الآن'
+                            : 'Live'
+                          : isAr
+                          ? 'قيد التطوير'
+                          : 'In Dev'}
+                      </span>
+                    </div>
+                    <div className="text-xs font-black text-white leading-snug">
+                      {isAr ? mod.titleAr : mod.titleEn}
+                    </div>
+                    <div className="text-[10.5px] text-[#9ec2e6] mt-0.5">
+                      {isAr ? mod.shortAr : mod.shortEn}
+                    </div>
+                  </button>
+                )
+              })}
             </div>
-          </div>
+
+            {/* Mobile & Tablet Clean Node Selector Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 lg:hidden">
+              {MODULES.map((mod) => {
+                const Icon = mod.icon
+                const isActive = mod.id === activeId
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => setActiveId(mod.id)}
+                    className={clsx(
+                      'rounded-2xl border p-3.5 text-start transition-all cursor-pointer',
+                      isActive
+                        ? 'bg-[#103C68] border-[#38D5FF] shadow-[0_10px_24px_rgba(0,153,220,0.28)]'
+                        : 'bg-[#0b2342]/80 border-white/15'
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-1.5 mb-2">
+                      <span
+                        className={clsx(
+                          'grid h-8 w-8 place-items-center rounded-xl',
+                          isActive ? 'bg-[#0099DC] text-white' : 'bg-white/10 text-[#38D5FF]'
+                        )}
+                      >
+                        <Icon size={16} />
+                      </span>
+                      <span
+                        className={clsx(
+                          'rounded-full px-2 py-0.5 text-[9px] font-extrabold border',
+                          mod.status === 'live'
+                            ? 'bg-emerald-400/15 border-emerald-400/35 text-emerald-300'
+                            : 'bg-amber-400/15 border-amber-400/35 text-amber-200'
+                        )}
+                      >
+                        {mod.status === 'live'
+                          ? isAr
+                            ? 'متاح'
+                            : 'Live'
+                          : isAr
+                          ? 'قريبًا'
+                          : 'Soon'}
+                      </span>
+                    </div>
+                    <div className="text-xs font-black text-white">
+                      {isAr ? mod.titleAr : mod.titleEn}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </ScrollReveal>
+
+          {/* Interactive Product Preview Detail Card */}
+          <ScrollReveal delay={0.08} className="lg:col-span-5">
+            <div className="rounded-[28px] border border-white/15 bg-gradient-to-b from-[#0e2a4d]/90 to-[#081a32]/95 p-6 sm:p-8 shadow-[0_24px_64px_rgba(0,0,0,0.38)] backdrop-blur-md">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={active.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.28, ease: EASE_PREMIUM }}
+                >
+                  <div className="flex items-center justify-between gap-3 mb-5">
+                    <div className="flex items-center gap-3">
+                      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#0099DC]/20 border border-[#38D5FF]/40 text-[#38D5FF]">
+                        <ActiveIcon size={23} />
+                      </span>
+                      <div>
+                        <h3 className="text-xl font-black text-white">
+                          {isAr ? active.titleAr : active.titleEn}
+                        </h3>
+                        <p className="text-xs font-bold text-[#8ec8ee]">
+                          {isAr ? active.shortAr : active.shortEn}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={clsx(
+                        'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold border shrink-0',
+                        active.status === 'live'
+                          ? 'bg-emerald-400/15 border-emerald-400/35 text-emerald-300'
+                          : 'bg-amber-400/15 border-amber-400/35 text-amber-200'
+                      )}
+                    >
+                      {active.status === 'live' ? (
+                        <CheckCircle2 size={12} />
+                      ) : (
+                        <Clock size={12} />
+                      )}
+                      {active.status === 'live'
+                        ? isAr
+                          ? 'متاح الآن'
+                          : 'Available Now'
+                        : isAr
+                        ? 'قيد التطوير / قريبًا'
+                        : 'In Development'}
+                    </span>
+                  </div>
+
+                  <p className="text-sm sm:text-[15px] text-[#c5dcf2] leading-relaxed mb-6">
+                    {isAr ? active.descAr : active.descEn}
+                  </p>
+
+                  <ul className="space-y-3 mb-7">
+                    {(isAr ? active.bulletsAr : active.bulletsEn).map((item) => (
+                      <li
+                        key={item}
+                        className="flex items-start gap-2.5 text-sm text-[#e1effc]"
+                      >
+                        <CheckCircle2
+                          size={16}
+                          className="text-[#38D5FF] shrink-0 mt-0.5"
+                        />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-white/10">
+                    <Link
+                      href={resolveHref(active.href)}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0099DC] hover:bg-[#14a9ea] px-5 py-3 text-sm font-black text-white shadow-[0_10px_24px_rgba(0,153,220,0.3)] transition-all"
+                    >
+                      <span>{isAr ? active.ctaAr : active.ctaEn}</span>
+                      <ArrowIcon size={15} />
+                    </Link>
+
+                    <span className="text-xs font-bold text-[#88b2db]">
+                      {isAr
+                        ? 'اضغط على أي وحدة لاستعراض تفاصيلها'
+                        : 'Select any module to preview details'}
+                    </span>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </ScrollReveal>
         </div>
       </div>
     </section>
