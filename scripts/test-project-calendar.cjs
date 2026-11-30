@@ -45,3 +45,5 @@ assert.equal(calendarWeeks([], '2026-05').length, 6)
 const reuse = calendarWeeks([project('a', '2026-10-04','2026-10-05'),project('b','2026-10-06','2026-10-08')], '2026-10')[1]
 assert.equal(reuse.segments[0].lane, reuse.segments[1].lane)
 console.log('Calendar tests passed: connected weekly spans, overlaps, lane reuse, month clipping, one-day projects, leap years, and four/six-week months.')
+
+const undated=calendarWeeks([project('undated','','2026-10-15')],'2026-10').flatMap(w=>w.segments);assert.equal(undated.length,1);assert.equal(undated[0].span,1);

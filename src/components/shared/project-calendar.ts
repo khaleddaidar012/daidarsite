@@ -13,8 +13,8 @@ export function calendarWeeks<T extends CalendarProject>(projects: T[], month: s
     const end = monthStart + Math.min(daysInMonth, firstDay + 6) - 1
     const laneEnds: number[] = []
     const segments = projects
-      .filter(project => dayNumber(project.start_date) <= end && dayNumber(project.end_date) >= start)
-      .map(project => ({ project, start: Math.max(start, dayNumber(project.start_date)), end: Math.min(end, dayNumber(project.end_date)) }))
+      .filter(project => dayNumber(project.start_date||project.end_date) <= end && dayNumber(project.end_date) >= start)
+      .map(project => ({ project, start: Math.max(start, dayNumber(project.start_date||project.end_date)), end: Math.min(end, dayNumber(project.end_date)) }))
       .sort((a, b) => a.start - b.start || b.end - a.end || a.project.id.localeCompare(b.project.id))
       .map(segment => {
         let lane = laneEnds.findIndex(last => last < segment.start)
@@ -25,7 +25,7 @@ export function calendarWeeks<T extends CalendarProject>(projects: T[], month: s
           column: segment.start - monthStart - firstDay + 2,
           span: segment.end - segment.start + 1,
           lane,
-          startsHere: segment.start === dayNumber(segment.project.start_date),
+          startsHere: segment.start === dayNumber(segment.project.start_date||segment.project.end_date),
           endsHere: segment.end === dayNumber(segment.project.end_date),
         }
       })

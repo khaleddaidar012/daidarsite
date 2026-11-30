@@ -15,7 +15,6 @@ import { buildDaidarSupportWhatsAppUrl } from '../../shared/whatsapp';
 import { useLanguage } from './context/LanguageContext';
 import { storefrontUrl, openStorePreview } from './services/storefront-url';
 import { syncPwaMetadata, usePwaInstall } from './hooks/usePwaInstall';
-import { PwaInstallSheet } from './components/PwaInstallSheet';
 import {
   PwaInstallSheet,
   PwaInstallSuccessToast,
@@ -28,7 +27,6 @@ const integratedWithHub = import.meta.env.VITE_MATJARI_HUB_INTEGRATED === '1';
 
 export const App: React.FC = () => {
   const { isArabic } = useLanguage();
-  const pwa = usePwaInstall();
 
 
   const [currentUser, setCurrentUser] = useState<User | null>(null);
