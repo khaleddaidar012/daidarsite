@@ -16,6 +16,7 @@ import { useLanguage } from './context/LanguageContext';
 import { storefrontUrl, openStorePreview } from './services/storefront-url';
 import { syncPwaMetadata, usePwaInstall } from './hooks/usePwaInstall';
 import {
+  InAppBrowserBanner,
   PwaInstallSheet,
   PwaInstallSuccessToast,
   SmartPwaPromptModal,
@@ -351,12 +352,13 @@ export const App: React.FC = () => {
 
   // Keep PWA manifest, theme-color, and apple-touch-icon synchronized per store or admin
   useEffect(() => {
+    if (isLoading) return;
     if (view === 'storefront' && storefrontStore) {
       syncPwaMetadata({ mode: 'storefront', store: storefrontStore, isArabic });
     } else {
       syncPwaMetadata({ mode: 'admin', store: currentStore, isArabic });
     }
-  }, [view, storefrontStore, currentStore, isArabic]);
+  }, [isLoading, view, storefrontStore, currentStore, isArabic]);
 
   // Strict per-store cart isolation (never leak Store A cart into Store B)
   useEffect(() => {
@@ -459,6 +461,15 @@ export const App: React.FC = () => {
 
     return (
       <>
+        <InAppBrowserBanner
+          visible={pwa.showInAppBanner}
+          isArabic={isArabic}
+          isAndroid={pwa.isAndroid}
+          isIOS={pwa.isIOS}
+          appName={isArabic ? pwa.inAppBrowser.appNameAr : pwa.inAppBrowser.appNameEn}
+          externalChromeUrl={pwa.externalChromeUrl}
+          onDismiss={pwa.dismissInAppBanner}
+        />
         <NetworkStatusBanner
           isOnline={pwa.isOnline}
           hasUpdate={pwa.hasUpdate}
@@ -517,13 +528,24 @@ export const App: React.FC = () => {
           isArabic={isArabic}
           appName={storefrontStore.name}
           appIcon={storefrontStore.logo_data || '/matjari/icons/icon-192.png'}
+          canPromptNatively={pwa.canPromptNatively}
+          isAndroid={pwa.isAndroid}
+          isInAppBrowser={pwa.inAppBrowser.isInApp}
+          inAppName={isArabic ? pwa.inAppBrowser.appNameAr : pwa.inAppBrowser.appNameEn}
+          externalChromeUrl={pwa.externalChromeUrl}
         />
         <PwaInstallSheet
           isOpen={pwa.showGuideModal}
           onClose={() => pwa.setShowGuideModal(false)}
           isArabic={isArabic}
           isIOS={pwa.isIOS}
+          isAndroid={pwa.isAndroid}
           isMobile={pwa.isMobile}
+          isInAppBrowser={pwa.inAppBrowser.isInApp}
+          inAppName={isArabic ? pwa.inAppBrowser.appNameAr : pwa.inAppBrowser.appNameEn}
+          canPromptNatively={pwa.canPromptNatively}
+          externalChromeUrl={pwa.externalChromeUrl}
+          onDirectInstall={() => void pwa.triggerInstall()}
           appName={storefrontStore.name}
           appIcon={storefrontStore.logo_data || '/matjari/icons/icon-192.png'}
         />
@@ -540,6 +562,15 @@ export const App: React.FC = () => {
   if (view === 'super_admin' && currentUser?.role === 'super_admin') {
     return (
       <>
+        <InAppBrowserBanner
+          visible={pwa.showInAppBanner}
+          isArabic={isArabic}
+          isAndroid={pwa.isAndroid}
+          isIOS={pwa.isIOS}
+          appName={isArabic ? pwa.inAppBrowser.appNameAr : pwa.inAppBrowser.appNameEn}
+          externalChromeUrl={pwa.externalChromeUrl}
+          onDismiss={pwa.dismissInAppBanner}
+        />
         <NetworkStatusBanner
           isOnline={pwa.isOnline}
           hasUpdate={pwa.hasUpdate}
@@ -559,6 +590,15 @@ export const App: React.FC = () => {
   if (view === 'store_owner' && currentUser) {
     return (
       <>
+        <InAppBrowserBanner
+          visible={pwa.showInAppBanner}
+          isArabic={isArabic}
+          isAndroid={pwa.isAndroid}
+          isIOS={pwa.isIOS}
+          appName={isArabic ? pwa.inAppBrowser.appNameAr : pwa.inAppBrowser.appNameEn}
+          externalChromeUrl={pwa.externalChromeUrl}
+          onDismiss={pwa.dismissInAppBanner}
+        />
         <NetworkStatusBanner
           isOnline={pwa.isOnline}
           hasUpdate={pwa.hasUpdate}
@@ -587,13 +627,24 @@ export const App: React.FC = () => {
           isArabic={isArabic}
           appName={currentStore?.name || (isArabic ? 'دعيدر | منصة متجري' : 'Daidar Matjari')}
           appIcon={currentStore?.logo_data || '/matjari/icons/icon-192.png'}
+          canPromptNatively={pwa.canPromptNatively}
+          isAndroid={pwa.isAndroid}
+          isInAppBrowser={pwa.inAppBrowser.isInApp}
+          inAppName={isArabic ? pwa.inAppBrowser.appNameAr : pwa.inAppBrowser.appNameEn}
+          externalChromeUrl={pwa.externalChromeUrl}
         />
         <PwaInstallSheet
           isOpen={pwa.showGuideModal}
           onClose={() => pwa.setShowGuideModal(false)}
           isArabic={isArabic}
           isIOS={pwa.isIOS}
+          isAndroid={pwa.isAndroid}
           isMobile={pwa.isMobile}
+          isInAppBrowser={pwa.inAppBrowser.isInApp}
+          inAppName={isArabic ? pwa.inAppBrowser.appNameAr : pwa.inAppBrowser.appNameEn}
+          canPromptNatively={pwa.canPromptNatively}
+          externalChromeUrl={pwa.externalChromeUrl}
+          onDirectInstall={() => void pwa.triggerInstall()}
           appName={currentStore?.name || (isArabic ? 'دعيدر | منصة متجري' : 'Daidar Matjari')}
           appIcon={currentStore?.logo_data || '/matjari/icons/icon-192.png'}
         />
@@ -610,6 +661,15 @@ export const App: React.FC = () => {
   if (view === 'merchant_login') {
     return (
       <>
+        <InAppBrowserBanner
+          visible={pwa.showInAppBanner}
+          isArabic={isArabic}
+          isAndroid={pwa.isAndroid}
+          isIOS={pwa.isIOS}
+          appName={isArabic ? pwa.inAppBrowser.appNameAr : pwa.inAppBrowser.appNameEn}
+          externalChromeUrl={pwa.externalChromeUrl}
+          onDismiss={pwa.dismissInAppBanner}
+        />
         <MerchantLoginView
           onLoginSuccess={handleLoginSuccess}
           onBackToHome={() => navigateTo('landing')}

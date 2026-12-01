@@ -120,7 +120,8 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
             :shortRow?.slug
               ?`/s/${encodeURIComponent(shortRow.slug)}`
               :`/${lang}/hub/stores/?view=storefront&store_id=${encodeURIComponent(storeRow.id)}`;
-          const hasLogo=typeof storeRow.logo_data==='string'&&storeRow.logo_data.startsWith('data:image/');
+          const decodedLogo=typeof storeRow.logo_data==='string'&&storeRow.logo_data.startsWith('data:image/')?decodePaymentProof(storeRow.logo_data):null;
+          const hasLogo=!!decodedLogo;
           const iconSrc=hasLogo?`/api/store/icon?store_id=${encodeURIComponent(storeRow.id)}`:'/matjari/icons/icon-192.png';
           const manifest={
             id:isCustomDomain?'/':`/?matjari_store=${encodeURIComponent(storeRow.id)}`,
@@ -137,8 +138,10 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
             theme_color:palette.theme,
             icons:hasLogo
               ?[
-                  {src:iconSrc,sizes:'192x192',type:'image/png',purpose:'any'},
-                  {src:iconSrc,sizes:'512x512',type:'image/png',purpose:'any'},
+                  {src:iconSrc,sizes:'any',type:decodedLogo.mime,purpose:'any'},
+                  {src:'/matjari/icons/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},
+                  {src:'/matjari/icons/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},
+                  {src:'/matjari/icons/icon-maskable-192.png',sizes:'192x192',type:'image/png',purpose:'maskable'},
                   {src:'/matjari/icons/icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'},
                 ]
               :[

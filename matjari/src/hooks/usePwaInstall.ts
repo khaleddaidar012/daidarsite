@@ -2,10 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import type { Store, StoreThemeId } from '../types';
 import { resolveStoreThemeId } from '../../../shared/store-themes';
+import {
+  buildAndroidChromeIntentUrl,
+  detectInAppBrowser,
+  stripPwaInstallParam,
+  type InAppBrowserInfo,
+} from '../lib/pwa-browser';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+declare global {
+  interface Window {
+    __MATJARI_DEFERRED_PROMPT__?: BeforeInstallPromptEvent | null;
+    __MATJARI_APP_INSTALLED__?: boolean;
+    __MATJARI_INITIAL_REFERRER__?: string;
+  }
 }
 
 const THEME_META_COLORS: Record<StoreThemeId, string> = {
@@ -16,20 +30,33 @@ const THEME_META_COLORS: Record<StoreThemeId, string> = {
   catalog: '#059669',
 };
 
-let cachedDeferredPrompt: BeforeInstallPromptEvent | null = null;
+let cachedDeferredPrompt: BeforeInstallPromptEvent | null =
+  typeof window !== 'undefined' ? window.__MATJARI_DEFERRED_PROMPT__ || null : null;
 const promptListeners = new Set<(ev: BeforeInstallPromptEvent | null) => void>();
 
 function notifyPromptListeners(ev: BeforeInstallPromptEvent | null) {
   cachedDeferredPrompt = ev;
+  if (typeof window !== 'undefined') {
+    window.__MATJARI_DEFERRED_PROMPT__ = ev;
+  }
   promptListeners.forEach((fn) => fn(ev));
 }
 
 if (typeof window !== 'undefined') {
+  if (window.__MATJARI_DEFERRED_PROMPT__) {
+    cachedDeferredPrompt = window.__MATJARI_DEFERRED_PROMPT__;
+  }
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
     notifyPromptListeners(event as BeforeInstallPromptEvent);
   });
+  window.addEventListener('matjari:deferred-prompt', () => {
+    if (window.__MATJARI_DEFERRED_PROMPT__) {
+      notifyPromptListeners(window.__MATJARI_DEFERRED_PROMPT__);
+    }
+  });
   window.addEventListener('appinstalled', () => {
+    window.__MATJARI_APP_INSTALLED__ = true;
     notifyPromptListeners(null);
   });
 }
@@ -40,7 +67,8 @@ function detectStandalone(): boolean {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
     window.matchMedia('(display-mode: minimal-ui)').matches ||
-    nav.standalone === true
+    nav.standalone === true ||
+    window.__MATJARI_APP_INSTALLED__ === true
   );
 }
 
@@ -50,10 +78,40 @@ function detectIOS(): boolean {
   return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
+function detectAndroid(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /\bAndroid\b/i.test(navigator.userAgent || '');
+}
+
 function detectMobile(): boolean {
   if (typeof window === 'undefined') return false;
   const ua = navigator.userAgent || '';
   return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || window.innerWidth < 768;
+}
+
+function readInAppBrowser(): InAppBrowserInfo {
+  if (typeof window === 'undefined') {
+    return { isInApp: false, source: null, appNameAr: '', appNameEn: '' };
+  }
+  let storedRef = '';
+  try {
+    storedRef = sessionStorage.getItem('matjari:inapp-referrer') || '';
+  } catch {
+    storedRef = '';
+  }
+  const currentRef = document.referrer || window.__MATJARI_INITIAL_REFERRER__ || '';
+  if (currentRef && /^android-app:\/\//i.test(currentRef)) {
+    try {
+      sessionStorage.setItem('matjari:inapp-referrer', currentRef);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return detectInAppBrowser({
+    userAgent: navigator.userAgent || '',
+    referrer: currentRef,
+    storedReferrer: storedRef,
+  });
 }
 
 function firstVisitStorageKey(contextKey: string): string {
@@ -87,10 +145,14 @@ export function syncPwaMetadata(options: {
   const { mode, store, isArabic } = options;
   const lang = isArabic ? 'ar' : 'en';
 
+  // Preserve static /matjari.webmanifest on Arabic admin view so Chrome does not
+  // re-fetch the manifest and discard an already-fired beforeinstallprompt event.
   const manifestUrl =
     mode === 'storefront' && store?.id
       ? `/api/store/manifest?store_id=${encodeURIComponent(store.id)}&lang=${lang}`
-      : `/api/store/manifest?mode=admin&lang=${lang}`;
+      : isArabic
+        ? '/matjari.webmanifest'
+        : `/api/store/manifest?mode=admin&lang=${lang}`;
 
   let manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
   if (!manifestLink) {
@@ -164,16 +226,39 @@ export function usePwaInstall(options?: {
   const contextKey = options?.contextKey || null;
   const autoPromptEnabled = options?.autoPromptEnabled ?? false;
 
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(cachedDeferredPrompt);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
+    () => cachedDeferredPrompt || (typeof window !== 'undefined' ? window.__MATJARI_DEFERRED_PROMPT__ || null : null)
+  );
   const [isInstalled, setIsInstalled] = useState<boolean>(detectStandalone);
   const [isIOS] = useState<boolean>(detectIOS);
+  const [isAndroid] = useState<boolean>(detectAndroid);
   const [isMobile, setIsMobile] = useState<boolean>(detectMobile);
+  const [inAppBrowser] = useState<InAppBrowserInfo>(readInAppBrowser);
+  const [inAppBannerDismissed, setInAppBannerDismissed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return sessionStorage.getItem('matjari:inapp-banner-dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
   const [showFirstVisitModal, setShowFirstVisitModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [justInstalled, setJustInstalled] = useState(false);
+  const [returnedFromHandoff] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('pwa_install') === '1';
+  });
+  const handoffHandledRef = useRef(false);
   const installedToastTimerRef = useRef<number | null>(null);
+  const externalFallbackTimerRef = useRef<number | null>(null);
+
+  const isDesktop = !isMobile && !isIOS && !isAndroid;
+
+  const externalChromeUrl =
+    typeof window !== 'undefined' ? buildAndroidChromeIntentUrl(window.location.href, true) : '';
 
   const handleInstallSuccess = useCallback(() => {
     setIsInstalled(true);
@@ -187,6 +272,12 @@ export function usePwaInstall(options?: {
   }, [contextKey]);
 
   useEffect(() => {
+    // Pick up any prompt captured before React mounted
+    if (window.__MATJARI_DEFERRED_PROMPT__ && !cachedDeferredPrompt) {
+      cachedDeferredPrompt = window.__MATJARI_DEFERRED_PROMPT__;
+      setDeferredPrompt(window.__MATJARI_DEFERRED_PROMPT__);
+    }
+
     const onPromptChange = (ev: BeforeInstallPromptEvent | null) => {
       setDeferredPrompt(ev);
       // Uninstall recovery: if browser fires beforeinstallprompt again and we are NOT in standalone mode,
@@ -233,8 +324,27 @@ export function usePwaInstall(options?: {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      if (externalFallbackTimerRef.current) {
+        window.clearTimeout(externalFallbackTimerRef.current);
+      }
     };
   }, [handleInstallSuccess]);
+
+  // If the user just handed off from WhatsApp / in-app browser via ?pwa_install=1,
+  // clean the URL and immediately open the 1-tap install modal once the view is ready.
+  useEffect(() => {
+    if (!returnedFromHandoff || handoffHandledRef.current || !autoPromptEnabled || !contextKey) return;
+    handoffHandledRef.current = true;
+    try {
+      const cleaned = stripPwaInstallParam(window.location.href);
+      window.history.replaceState({}, '', cleaned);
+    } catch {
+      // ignore history errors
+    }
+    if (!detectStandalone() && !isInstalled) {
+      setShowFirstVisitModal(true);
+    }
+  }, [returnedFromHandoff, autoPromptEnabled, contextKey, isInstalled]);
 
   // First-visit Smart Install Modal after 3 seconds (per app/store scope)
   useEffect(() => {
@@ -242,6 +352,7 @@ export function usePwaInstall(options?: {
       setShowFirstVisitModal(false);
       return;
     }
+    if (returnedFromHandoff) return;
     if (hasSeenFirstVisitPrompt(contextKey)) return;
 
     const timer = window.setTimeout(() => {
@@ -251,7 +362,7 @@ export function usePwaInstall(options?: {
     }, 3000);
 
     return () => window.clearTimeout(timer);
-  }, [autoPromptEnabled, contextKey, isInstalled]);
+  }, [autoPromptEnabled, contextKey, isInstalled, returnedFromHandoff]);
 
   // Register Matjari Service Worker & listen for version updates
   useEffect(() => {
@@ -300,15 +411,48 @@ export function usePwaInstall(options?: {
     setShowFirstVisitModal(false);
   }, [contextKey]);
 
+  const dismissInAppBanner = useCallback(() => {
+    setInAppBannerDismissed(true);
+    try {
+      sessionStorage.setItem('matjari:inapp-banner-dismissed', '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const openInExternalBrowser = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const intentUrl = buildAndroidChromeIntentUrl(window.location.href, true);
+    if (isAndroid && intentUrl) {
+      window.location.href = intentUrl;
+      if (externalFallbackTimerRef.current) {
+        window.clearTimeout(externalFallbackTimerRef.current);
+      }
+      // If the in-app WebView blocked intent:// or Chrome isn't installed, show the helper sheet.
+      externalFallbackTimerRef.current = window.setTimeout(() => {
+        if (document.visibilityState === 'visible') {
+          setShowGuideModal(true);
+        }
+      }, 950);
+      return;
+    }
+    setShowGuideModal(true);
+  }, [isAndroid]);
+
   const triggerInstall = useCallback(async () => {
     if (isInstalled) return 'already_installed' as const;
     if (contextKey) markFirstVisitPromptSeen(contextKey);
     setShowFirstVisitModal(false);
 
-    if (deferredPrompt) {
+    const activePrompt =
+      deferredPrompt ||
+      cachedDeferredPrompt ||
+      (typeof window !== 'undefined' ? window.__MATJARI_DEFERRED_PROMPT__ || null : null);
+
+    if (activePrompt) {
       try {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
+        await activePrompt.prompt();
+        const choice = await activePrompt.userChoice;
         if (choice.outcome === 'accepted') {
           notifyPromptListeners(null);
           handleInstallSuccess();
@@ -321,9 +465,17 @@ export function usePwaInstall(options?: {
         return 'guide' as const;
       }
     }
+
+    // Inside Android WhatsApp / Social in-app browsers, native install never fires:
+    // hand off directly to Google Chrome with ?pwa_install=1!
+    if (isAndroid && inAppBrowser.isInApp) {
+      openInExternalBrowser();
+      return 'external_browser' as const;
+    }
+
     setShowGuideModal(true);
     return 'guide' as const;
-  }, [deferredPrompt, isInstalled, contextKey, handleInstallSuccess]);
+  }, [deferredPrompt, isInstalled, contextKey, handleInstallSuccess, isAndroid, inAppBrowser.isInApp, openInExternalBrowser]);
 
   const applyUpdate = useCallback(() => {
     if (waitingWorker) {
@@ -336,8 +488,15 @@ export function usePwaInstall(options?: {
   return {
     isInstalled,
     isIOS,
+    isAndroid,
     isMobile,
+    isDesktop,
     isOnline,
+    inAppBrowser,
+    showInAppBanner: inAppBrowser.isInApp && !isInstalled && !inAppBannerDismissed,
+    dismissInAppBanner,
+    externalChromeUrl,
+    openInExternalBrowser,
     canPromptNatively: !!deferredPrompt,
     hasUpdate: !!waitingWorker,
     showFirstVisitModal,

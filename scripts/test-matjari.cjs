@@ -210,6 +210,48 @@ async function test() {
     assert.equal(customDomainManifest.name, b.store.name);
     const fallbackIconRes = await call(`icon?store_id=${b.store.id}`);
     assert.equal(fallbackIconRes.status, 302);
+    // Custom JPEG store logo must preserve valid 192x192 & 512x512 PNG icons in manifest
+    const tinyJpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]).toString('base64');
+    sqlite.prepare('UPDATE stores SET logo_data=? WHERE id=?').run(tinyJpeg, b.store.id);
+    const logoManifest = await (await call(`manifest?store_id=${b.store.id}&lang=ar`)).json();
+    assert.ok(logoManifest.icons.some(i => i.src.includes('/api/store/icon?store_id=') && i.type === 'image/jpeg'));
+    assert.ok(logoManifest.icons.some(i => i.src === '/matjari/icons/icon-192.png' && i.sizes === '192x192' && i.type === 'image/png'));
+    assert.ok(logoManifest.icons.some(i => i.src === '/matjari/icons/icon-512.png' && i.sizes === '512x512' && i.type === 'image/png'));
+    sqlite.prepare('UPDATE stores SET logo_data=NULL WHERE id=?').run(b.store.id);
+    // In-app browser detection & Android Chrome intent handoff tests
+    const pwaBrowser = load('matjari/src/lib/pwa-browser.ts');
+    const waCustomTab = pwaBrowser.detectInAppBrowser({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
+      referrer: 'android-app://com.whatsapp/',
+    });
+    assert.equal(waCustomTab.isInApp, true);
+    assert.equal(waCustomTab.source, 'whatsapp');
+    assert.equal(waCustomTab.appNameAr, 'واتساب');
+    const waBusiness = pwaBrowser.detectInAppBrowser({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0.0.0 Mobile Safari/537.36',
+      storedReferrer: 'android-app://com.whatsapp.w4b/',
+    });
+    assert.equal(waBusiness.isInApp, true);
+    assert.equal(waBusiness.source, 'whatsapp');
+    const fbInApp = pwaBrowser.detectInAppBrowser({
+      userAgent: 'Mozilla/5.0 (Linux; Android 13; SM-A536E) AppleWebKit/537.36 [FBAN/FB4A;FBAV/440.0.0.0;]',
+    });
+    assert.equal(fbInApp.isInApp, true);
+    assert.equal(fbInApp.source, 'facebook');
+    const realAndroidChrome = pwaBrowser.detectInAppBrowser({
+      userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
+      referrer: 'https://daidarsoluations.com/ar/hub',
+    });
+    assert.equal(realAndroidChrome.isInApp, false);
+    const desktopChrome = pwaBrowser.detectInAppBrowser({
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+    });
+    assert.equal(desktopChrome.isInApp, false);
+    const intentUrl = pwaBrowser.buildAndroidChromeIntentUrl('https://daidarsoluations.com/ar/hub/stores/?view=store_owner&tab=overview');
+    assert.ok(intentUrl.startsWith('intent://daidarsoluations.com/ar/hub/stores/?view=store_owner&tab=overview&pwa_install=1#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='));
+    assert.ok(intentUrl.endsWith(';end'));
+    assert.equal(pwaBrowser.buildAndroidChromeIntentUrl('javascript:alert(1)'), '');
+    assert.equal(pwaBrowser.stripPwaInstallParam('https://daidarsoluations.com/ar/hub/stores/?view=storefront&store_id=abc&pwa_install=1'), '/ar/hub/stores/?view=storefront&store_id=abc');
     const originalSub = sqlite.prepare('SELECT start_date,end_date FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(a.store.id);
     sqlite.prepare("UPDATE subscriptions SET start_date='2020-01-01',end_date='2020-12-31' WHERE store_id=?").run(a.store.id);
     const expiredSession = await data(await call('auth/session', 'GET', undefined, c1)); assert.equal(expiredSession.store.effective_status, 'expired'); assert.equal(expiredSession.store.needs_upgrade, true); assert.equal(expiredSession.store.is_paid_subscription, false);
