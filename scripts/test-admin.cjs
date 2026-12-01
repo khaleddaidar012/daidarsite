@@ -292,7 +292,7 @@ async function test() {
   assert.equal((await call('crm')).status,401)
   assert.equal((await employeeCall('crm','GET',undefined,employeeCookie)).status,403)
   const crmList=await call('crm','GET',undefined,cookie);assert.equal(crmList.status,200);assert.equal((await crmList.json()).total,0)
-  const lead={action:'create',id:crypto.randomUUID(),name:'عميل تجريبي',location:'دمياط',phone:'٠١٠ ١٢٣٤٥٦٧٨',status:'interested',service:'subscription_store'}
+  const lead={action:'create',id:crypto.randomUUID(),name:'عميل تجريبي',location:'دمياط',note:'متابعة غدًا\nيفضل الاتصال مساءً',phone:'٠١٠ ١٢٣٤٥٦٧٨',status:'interested',service:'subscription_store'}
   assert.equal((await call('crm','POST',{...lead,status:'invalid'},cookie)).status,422)
   assert.equal((await call('crm','POST',{...lead,phone:'bad'},cookie)).status,422)
   assert.equal((await call('crm','POST',lead,cookie,'https://evil.example')).status,403)
@@ -309,7 +309,7 @@ async function test() {
   const change={...lead,action:'update',phone:'01012345678',status:'subscribed',revision:1};assert.equal((await employeeCall('crm','POST',change,employeeCookie)).status,200)
   assert.equal((await employeeCall('crm','POST',change,employeeCookie)).status,409)
   assert.equal((await call('crm','POST',{...lead,name:'بيانات مختلفة'},cookie)).status,409)
-  const matched=(await (await call('crm?q='+encodeURIComponent('٠١٠١٢')+'&status=subscribed&service=subscription_store','GET',undefined,cookie)).json());assert.equal(matched.total,1);assert.equal(matched.leads[0].revision,2)
+  const matched=(await (await call('crm?q='+encodeURIComponent('٠١٠١٢')+'&status=subscribed&service=subscription_store','GET',undefined,cookie)).json());assert.equal(matched.total,1);assert.equal(matched.leads[0].revision,2);assert.equal(matched.leads[0].note,lead.note);assert.equal((await call('crm','POST',{...lead,id:crypto.randomUUID(),note:'x'.repeat(2001)},cookie)).status,422)
   assert.equal((await (await call('crm?status=no_response','GET',undefined,cookie)).json()).total,0)
   assert.equal((await employeeCall('crm?action=permissions','GET',undefined,employeeCookie)).status,403)
   assert.equal((await call('crm','POST',crmGrant(0,0),cookie)).status,200)
