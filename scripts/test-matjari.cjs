@@ -88,13 +88,13 @@ async function test() {
     const r2 = await call('auth/register', 'POST', reg('merchant2')); const b = await data(r2), c2 = session(r2);
     const receipt = 'data:image/png;base64,iVBORw0KGgo=';
     for (const feature of ['inventory', 'financial_accounts', 'backups', 'phone_notifications', 'whatsapp_management']) assert.equal((await call('subscription-requests', 'POST', { features: ['main_store', feature], proof: receipt }, c1)).status, 400);
-    const bundle = await call('subscription-requests', 'POST', { features: ['main_store', 'protection_bundle'], proof: receipt, due_now: 1 }, c1); assert.equal(bundle.status, 201); const bundleData = await bundle.json(); assert.equal(bundleData.request.due_now, 450); sqlite.prepare('DELETE FROM subscription_payment_requests WHERE id=?').run(bundleData.request.id);
+    const bundle = await call('subscription-requests', 'POST', { features: ['main_store', 'protection_bundle'], proof: receipt, due_now: 1 }, c1); assert.equal(bundle.status, 201); const bundleData = await bundle.json(); assert.equal(bundleData.request.due_now, 300); sqlite.prepare('DELETE FROM subscription_payment_requests WHERE id=?').run(bundleData.request.id);
     const plans = load('matjari/lib/subscription-plans.ts'); assert.equal(plans.storePlanName(['main_store']), 'الباقة الأساسية'); assert.equal(plans.storePlanName(['main_store', 'protection_bundle']), 'باقة الحماية والمتابعة');
-    assert.equal(displayStorePlan({ price: 450, notes: JSON.stringify({ features: ['main_store', 'protection_bundle'] }) }), 'باقة الحماية والمتابعة');
+    assert.equal(displayStorePlan({ price: 300, notes: JSON.stringify({ features: ['main_store', 'protection_bundle'] }) }), 'باقة الحماية والمتابعة');
     assert.equal((await call('subscription-requests', 'POST', { features: ['main_store', 'custom_domain'], proof: 'bad' }, c1)).status, 400);
     assert.equal((await call('subscription-requests', 'POST', { features: ['main_store', 'made_up'], proof: receipt }, c1)).status, 400);
     assert.equal((await call('subscription-requests', 'POST', { features: ['main_store', 'custom_domain'], proof: receipt }, c1)).status, 400);
-    const paymentResult = await call('subscription-requests', 'POST', { features: ['main_store'], proof: receipt, monthly_total: 1, due_now: 1, theme_id: 'minimal' }, c1); assert.equal(paymentResult.status, 201); const paymentBody = await paymentResult.json(); assert.equal(paymentBody.request.monthly_total, 350); assert.equal(paymentBody.request.annual_total, 0); assert.equal(paymentBody.request.due_now, 350); assert.equal(paymentBody.request.status, 'pending'); assert.equal(paymentBody.theme_id, 'minimal');
+    const paymentResult = await call('subscription-requests', 'POST', { features: ['main_store'], proof: receipt, monthly_total: 1, due_now: 1, theme_id: 'minimal' }, c1); assert.equal(paymentResult.status, 201); const paymentBody = await paymentResult.json(); assert.equal(paymentBody.request.monthly_total, 200); assert.equal(paymentBody.request.annual_total, 0); assert.equal(paymentBody.request.due_now, 200); assert.equal(paymentBody.request.status, 'pending'); assert.equal(paymentBody.theme_id, 'minimal');
     assert.equal((await data(await call('auth/session', 'GET', undefined, c1))).store.theme_id, 'minimal');
     assert.equal((await call('subscription-requests', 'POST', { features: ['main_store'], proof: receipt, theme_id: 'bad-theme' }, c2)).status, 400);
     assert.equal((await call('subscription-requests', 'POST', { features: ['main_store'], proof: receipt, theme_id: 'catalog' }, c2)).status, 201);
@@ -109,7 +109,7 @@ async function test() {
     sqlite.prepare("INSERT INTO employee_store_renewal_requests(id,store_id,employee_id,employee_name,employee_email,months,proof_mime,proof_base64,status) VALUES(?,?,?,?,?,3,'image/png','iVBORw0KGgo=','pending')").run('initial-subscription', created.merchant.store.id, 'employee-test', 'موظف', 'employee@example.com');
     assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(created.merchant.store.id).is_active, 0);
     assert.equal((await call('admin/employee-renewal-requests/initial-subscription/review', 'POST', { status: 'approved' }, ac)).status, 200);
-    const initialSub = sqlite.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(created.merchant.store.id); assert.equal(initialSub.status, 'active'); assert.equal(initialSub.price, 1050); assert.equal(initialSub.plan_name, 'الباقة الأساسية'); assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(created.merchant.store.id).is_active, 1);
+    const initialSub = sqlite.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(created.merchant.store.id); assert.equal(initialSub.status, 'active'); assert.equal(initialSub.price, 600); assert.equal(initialSub.plan_name, 'الباقة الأساسية'); assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(created.merchant.store.id).is_active, 1);
     const approvedEnd = initialSub.end_date; assert.equal((await call('admin/employee-renewal-requests/initial-subscription/review', 'POST', { status: 'approved' }, ac)).status, 409); assert.equal(sqlite.prepare('SELECT end_date FROM subscriptions WHERE store_id=?').get(created.merchant.store.id).end_date, approvedEnd);
 
     assert.equal((await call('admin/subscription-requests', 'GET', undefined, c1)).status, 403);
@@ -138,7 +138,7 @@ async function test() {
     const updatedOrders = await data(await call('orders', 'GET', undefined, c1)); assert.equal(updatedOrders.orders[0].status, 'shipped');
     assert.equal((await call(`admin/subscription-requests/${paymentBody.request.id}/review`, 'POST', { status: 'approved' }, ac)).status, 200);
     assert.equal((await call(`admin/subscription-requests/${paymentBody.request.id}/review`, 'POST', { status: 'approved' }, ac)).status, 409);
-    const approvedSub = sqlite.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(a.store.id); assert.equal(approvedSub.plan_name, 'الباقة الأساسية'); assert.equal(approvedSub.price, 350); assert.equal(JSON.parse(approvedSub.notes).annual_domain_fee, 0); assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(a.store.id).is_active, 1);
+    const approvedSub = sqlite.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(a.store.id); assert.equal(approvedSub.plan_name, 'الباقة الأساسية'); assert.equal(approvedSub.price, 200); assert.equal(JSON.parse(approvedSub.notes).annual_domain_fee, 0); assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(a.store.id).is_active, 1);
     const paidSession = await data(await call('auth/session', 'GET', undefined, c1)); assert.equal(paidSession.store.needs_upgrade, false); assert.equal(paidSession.store.is_paid_subscription, true); assert.equal(paidSession.subscription.plan_name, 'الباقة الأساسية'); assert.equal(paidSession.subscription.is_paid, true); assert.ok(paidSession.subscription.start_date); assert.ok(paidSession.subscription.end_date);
     const paidPublicStore = await data(await call('store?id=' + a.store.id)); assert.equal(paidPublicStore.store.needs_upgrade, false); assert.equal(paidPublicStore.store.is_paid_subscription, true); assert.equal(paidPublicStore.store.plan_name, 'الباقة الأساسية');
     const tinyPng = 'data:image/png;base64,iVBORw0KGgo=';
@@ -185,7 +185,7 @@ async function test() {
     const upgradedRenew = await data(await call(`admin/merchants/${b.store.id}/renew-subscription`, 'POST', { months: 12 }, ac));
     assert.equal(upgradedRenew.subscription.is_paid, true);
     assert.equal(upgradedRenew.subscription.plan_name, 'الباقة الأساسية');
-    assert.equal(Number(upgradedRenew.subscription.price), 4200);
+    assert.equal(Number(upgradedRenew.subscription.price), 2400);
     assert.notEqual(upgradedRenew.subscription.end_date, '2031-01-23');
     assert.equal((await data(await call('store?id=' + b.store.id))).store.needs_upgrade, false);
     assert.equal((await data(await call('store?id=' + b.store.id))).store.is_paid_subscription, true);

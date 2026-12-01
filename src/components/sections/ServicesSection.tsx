@@ -185,7 +185,7 @@ function StoreMiniUI({ isAr }: { isAr: boolean }) {
       <div className="mt-2.5 flex items-center justify-between rounded-xl bg-white dark:bg-[#0c1d35] border border-[#dce8f5] dark:border-[#1d3960] px-3 py-1.5 text-[10.5px] text-[#4b6785] dark:text-[#9ab6d4]">
         <span className="font-bold">{isAr ? 'لوحة إدارة الطلبات والمخزون' : 'Orders & Stock Admin'}</span>
         <span className="font-extrabold text-[#0099DC] dark:text-[#38D5FF]">
-          {isAr ? 'متجري: من ٣٥٠ ج/شهر' : 'Matjari: 350 EGP/mo'}
+          {isAr ? 'متجري: من ٢٠٠ ج/شهر' : 'Matjari: 200 EGP/mo'}
         </span>
       </div>
     </div>

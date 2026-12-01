@@ -75,8 +75,8 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
     : `${import.meta.env.BASE_URL}logo.png`;
 
   const whatsappMessage = isArabic
-    ? 'مرحبًا دعيدر للحلول البرمجية، أود الاستفسار عن إنشاء متجر إلكتروني (ابتداءً من 350 جنيه شهريًا).'
-    : 'Hello Daidar Solutions, I would like to inquire about creating an online store (starting from 350 EGP/month).';
+    ? 'مرحبًا دعيدر للحلول البرمجية، أود الاستفسار عن إنشاء متجر إلكتروني (ابتداءً من 200 جنيه شهريًا).'
+    : 'Hello Daidar Solutions, I would like to inquire about creating an online store (starting from 200 EGP/month).';
   const whatsappHref = buildDaidarSupportWhatsAppUrl(whatsappMessage);
 
   const featureSlides: FeatureSlide[] = [
@@ -495,14 +495,14 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                     <>
                       <span className="block">امتلك متجرك الإلكتروني</span>
                       <span className="block pt-1 pb-1.5 bg-gradient-to-l from-[#0084d6] via-[#0275be] to-[#0e4a86] dark:from-sky-400 dark:to-cyan-300 bg-clip-text text-transparent">
-                        ابتداءً من 350 جنيه شهريًا
+                        ابتداءً من 200 جنيه شهريًا
                       </span>
                     </>
                   ) : (
                     <>
                       <span className="block">Own your online store</span>
                       <span className="block pt-1 pb-1.5 bg-gradient-to-r from-[#0084d6] via-[#0275be] to-[#0e4a86] dark:from-sky-400 dark:to-cyan-300 bg-clip-text text-transparent">
-                        starting from 350 EGP/month
+                        starting from 200 EGP/month
                       </span>
                     </>
                   )}
@@ -550,8 +550,8 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
               {/* Honest Pricing Scope Clarity Note */}
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium leading-6 max-w-xl">
                 {isArabic
-                  ? '350 جنيه شهريًا هو السعر الابتدائي للباقة الأساسية؛ الإضافات الاختيارية أو الدومين الخاص تُحدد حسب اختيارك.'
-                  : '350 EGP/month is the starting monthly price for the Basic plan; optional add-ons or a custom domain are selected separately.'}
+                  ? '200 جنيه شهريًا هو السعر الابتدائي للباقة الأساسية؛ الإضافات الاختيارية أو الدومين الخاص تُحدد حسب اختيارك.'
+                  : '200 EGP/month is the starting monthly price for the Basic plan; optional add-ons or a custom domain are selected separately.'}
               </p>
 
               {/* Key Real Store Highlights */}
@@ -749,8 +749,8 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                 Icon: BadgePercent,
                 title: isArabic ? 'بتكلفة أقل من إيجار متجر حقيقي' : 'Lower cost than a physical shop',
                 detail: isArabic
-                  ? 'ابدأ متجرك الإلكتروني ابتداءً من 350 جنيه شهريًا بدل تكاليف الإيجار والتجهيز التقليدية.'
-                  : 'Start your online store from 350 EGP/month without physical store rent and setup overhead.',
+                  ? 'ابدأ متجرك الإلكتروني ابتداءً من 200 جنيه شهريًا بدل تكاليف الإيجار والتجهيز التقليدية.'
+                  : 'Start your online store from 200 EGP/month without physical store rent and setup overhead.',
               },
               {
                 Icon: Clock,
@@ -821,8 +821,8 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                 bg: 'bg-[#0e1f38] dark:bg-slate-800',
                 title: isArabic ? 'جهّز منتجاتك واختر باقتك' : 'Add products & choose your plan',
                 desc: isArabic
-                  ? 'أضف صور منتجاتك وأسعارها وتصنيفاتها، واختر الباقة المناسبة لنشاطك ابتداءً من 350 جنيه شهريًا.'
-                  : 'Add product photos, prices, and categories, and select the plan that fits your business starting from 350 EGP/month.',
+                  ? 'أضف صور منتجاتك وأسعارها وتصنيفاتها، واختر الباقة المناسبة لنشاطك ابتداءً من 200 جنيه شهريًا.'
+                  : 'Add product photos, prices, and categories, and select the plan that fits your business starting from 200 EGP/month.',
               },
               {
                 num: isArabic ? '٣' : '3',
@@ -856,7 +856,7 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
             <div className="space-y-2.5 text-start z-10 max-w-xl">
               <span className="px-3 py-1 rounded-full bg-white/15 text-white font-extrabold text-xs inline-flex items-center gap-1.5">
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isArabic ? 'ابتداءً من 350 جنيه شهريًا · بدون عمولات' : 'Starting from 350 EGP/month · Zero commissions'}</span>
+                <span>{isArabic ? 'ابتداءً من 200 جنيه شهريًا · بدون عمولات' : 'Starting from 200 EGP/month · Zero commissions'}</span>
               </span>
               <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black leading-tight">
                 {isArabic ? 'جاهز تطلق متجرك الإلكتروني اليوم؟' : 'Ready to launch your online store today?'}

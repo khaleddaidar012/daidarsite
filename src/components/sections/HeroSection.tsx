@@ -29,14 +29,14 @@ export function HeroSection({ locale }: HeroSectionProps) {
   // Section 6: Real, honest client value pillars — ZERO fabricated percentages
   const valuePillars = isAr
     ? [
-        { icon: Store, title: 'متجر يبدأ من ٣٥٠ ج/شهر', sub: 'وفق الباقة الحالية في متجري' },
+        { icon: Store, title: 'متجر يبدأ من ٢٠٠ ج/شهر', sub: 'وفق الباقة الحالية في متجري' },
         { icon: Clock, title: 'متاح لعملائك ٢٤/٧', sub: 'حضور رقمي واستقبال طلبات بلا توقف' },
         { icon: Smartphone, title: 'متوافق مع جميع الأجهزة', sub: 'تجربة سلسة على الموبايل والكمبيوتر' },
         { icon: Layers, title: 'حلول مخصصة لنشاطك', sub: 'تطوير يناسب دورة عمل شركتك' },
         { icon: Headphones, title: 'دعم فني مستمر', sub: 'متابعة وصيانة وفق شروط الخدمة' },
       ]
     : [
-        { icon: Store, title: 'Stores from 350 EGP/mo', sub: 'Per current Matjari plan' },
+        { icon: Store, title: 'Stores from 200 EGP/mo', sub: 'Per current Matjari plan' },
         { icon: Clock, title: 'Available 24/7', sub: 'Always-on storefront & inquiries' },
         { icon: Smartphone, title: 'Responsive Across Devices', sub: 'Crafted for mobile & desktop' },
         { icon: Layers, title: 'Tailored to Your Business', sub: 'Built around your real workflow' },

@@ -50,12 +50,12 @@ const VIEWS = [
     kpisAr: [
       { label: 'استقبال الطلبات', value: '24 / 7' },
       { label: 'الثيمات الجاهزة', value: '5 ثيمات' },
-      { label: 'الباقة الأساسية', value: '350 ج/شهر' },
+      { label: 'الباقة الأساسية', value: '200 ج/شهر' },
     ],
     kpisEn: [
       { label: 'Order Intake', value: '24 / 7' },
       { label: 'Themes', value: '5 Themes' },
-      { label: 'Starts At', value: '350 EGP' },
+      { label: 'Starts At', value: '200 EGP' },
     ],
     bars: [42, 55, 62, 71, 80, 86, 94],
     toastAr: 'إشعار تجريبي · طلب شراء جديد عبر واجهة المتجر',

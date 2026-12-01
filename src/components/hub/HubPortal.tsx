@@ -5,7 +5,7 @@ import BasicOrderFlow from './BasicOrderFlow'
 import EcosystemPanel from '../../../shared/EcosystemPanel'
 import {safeHubReturn} from '../../../shared/hub-navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, ArrowLeft, ArrowRight, BadgeCheck, Blocks, Check, ChevronLeft, ChevronRight, CircleUserRound, Clock3, CreditCard, Globe2, KeyRound, Layers3, LogIn, LogOut, Mail, Monitor, Package, RotateCcw, ShieldCheck, Sparkles, Store, ShoppingCart, Utensils, Shirt, Refrigerator, Scale, CalendarDays } from 'lucide-react'
+import { Activity, ArrowLeft, ArrowRight, BadgeCheck, Blocks, Check, ChevronLeft, ChevronRight, CircleUserRound, Clock3, CreditCard, Eye, EyeOff, Globe2, KeyRound, Layers3, LogIn, LogOut, Mail, Monitor, Package, RotateCcw, ShieldCheck, Sparkles, Store, ShoppingCart, Utensils, Shirt, Refrigerator, Scale, CalendarDays } from 'lucide-react'
 
 type Locale = 'ar' | 'en'
 type HubUser = { id: string; email: string; name: string }
@@ -174,7 +174,7 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
   }
   const DirectionIcon = ar ? ArrowLeft : ArrowRight
   const card = 'rounded-2xl border border-slate-200 bg-white shadow-sm transition dark:border-slate-700 dark:bg-slate-900'
-  if(entry==='login')return <AuthPanel {...{ar,t,mode,setMode,submitAuth,busy,error,notice,card,locale}} />
+  if(entry==='login')return <div dir={ar ? 'rtl' : 'ltr'} className="mx-auto w-full max-w-[480px] py-2 sm:py-6"><AuthPanel {...{ar,t,mode,setMode,submitAuth,busy,error,notice,locale}} /></div>
 
   return <div dir={ar ? 'rtl' : 'ltr'} className="min-h-screen bg-[#f4f9fd] px-4 py-6 text-slate-900 dark:bg-[#081424] dark:text-white sm:px-6 sm:py-8">
     <div className="mx-auto max-w-6xl">
@@ -247,16 +247,220 @@ function HubDiscovery({ ar, user, order, onChoose, onAccount, onServices }: { ar
   </>
 }
 
-function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, card, locale = 'ar', compact = false }: any) {
+function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, locale = 'ar' }: any) {
   const [tag, setTag] = useState(0)
   useEffect(() => { const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; if (reduce) return; const timer = setInterval(() => setTag(v => (v + 1) % 2), 4200); return () => clearInterval(timer) }, [])
-  return <section className={`${card} p-5 sm:p-7`}>
-    <div className="mb-5 min-h-12 overflow-hidden rounded-xl bg-sky-50 px-4 py-3 dark:bg-sky-950/40"><div key={tag} className="flex animate-hub-swap items-center gap-3 font-bold text-[#0c3156] dark:text-sky-200"><span className="grid h-8 w-8 place-items-center rounded-lg bg-sky-100 text-sky-600 dark:bg-sky-900">{tag ? <Activity size={18} /> : <Blocks size={18} />}</span>{tag ? t.organize : t.systems}</div></div>
-    <h2 className="text-2xl font-black">{mode === 'login' ? t.login : mode === 'signup' ? t.signup : mode === 'set-password' ? (ar ? 'اختيار كلمة مرور جديدة' : 'Choose a new password') : t.reset}</h2><p className="mt-1 text-sm text-slate-500">{t.accountHint}</p>
-    <a href={process.env.NEXT_PUBLIC_ECOSYSTEM_ENABLED==='1'?`/api/ecosystem/google?locale=${locale}&return_to=${encodeURIComponent(safeHubReturn(typeof window!=='undefined'?new URLSearchParams(location.search).get('return_to'):null)||`/${locale}/hub/dashboard`)}`:`/api/hub/google?locale=${locale}`} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 font-bold dark:border-slate-700"><span className="font-black text-lg">G</span>{t.signupGoogle}</a>
-    <form className="mt-5 space-y-3" onSubmit={submitAuth}>{mode === "login" && <label className="flex items-start gap-2 text-xs leading-6 text-slate-500"><input type="checkbox" name="link_identity" defaultChecked={typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('ecosystem_link')}/>{ar?"ربط حساب دعيدر القديم وأنظمته بحسابي الحالي بعد إثبات كلمة المرور":"Connect my existing Daidar account and its systems after verifying its password"}</label>}{mode === 'signup' && <Field label={t.name} name="name" icon={<CircleUserRound size={17} />} required minLength={2} />}{mode === 'reset' && <p className="text-sm text-slate-500">{t.resetSent}</p>}{mode !== 'set-password' && <Field label={mode==='login'?(ar?'البريد الإلكتروني أو اسم المستخدم':'Email or username'):t.email} name="email" type={mode==='login'?'text':'email'} autoComplete="username" icon={<Mail size={17} />} required />}{mode !== 'reset' && <Field label={mode === 'set-password' ? (ar ? 'كلمة المرور الجديدة' : 'New password') : t.password} name="password" type="password" icon={<KeyRound size={17} />} required minLength={mode==='login'?1:12} autoComplete={mode === 'signup' || mode === 'set-password' ? 'new-password' : 'current-password'} placeholder={mode==='login'?undefined:t.passwordHint} />}<div className="min-h-5">{error && <span className="text-sm text-red-600">{error}</span>}{notice && <span className="text-sm text-emerald-700">{notice}</span>}</div><button disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 font-bold text-white disabled:opacity-60">{busy ? t.saving : mode === 'reset' ? t.send : mode === 'set-password' ? t.continue : t.continue}<LogIn size={17} /></button></form>
-    <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">{mode === 'login' && <button onClick={() => { setMode('reset') }} className="text-sky-700 underline dark:text-sky-300">{t.resetLink}</button>}{(mode === 'login' || mode === 'signup') && <button onClick={() => setMode(mode === 'login' ? 'signup' : 'login')} className="text-sky-700 underline dark:text-sky-300">{mode === 'login' ? t.noAccount : t.hasAccount} {mode === 'login' ? t.signup : t.login}</button>}{(mode === 'reset' || mode === 'set-password') && <button onClick={() => setMode('login')} className="text-sky-700 underline dark:text-sky-300">{t.back}</button>}</div>
-  </section>
+  const googleHref = process.env.NEXT_PUBLIC_ECOSYSTEM_ENABLED === '1'
+    ? `/api/ecosystem/google?locale=${locale}&return_to=${encodeURIComponent(safeHubReturn(typeof window !== 'undefined' ? new URLSearchParams(location.search).get('return_to') : null) || `/${locale}/hub/dashboard`)}`
+    : `/api/hub/google?locale=${locale}`
+  const title = mode === 'login' ? t.login : mode === 'signup' ? t.signup : mode === 'set-password' ? (ar ? 'اختيار كلمة مرور جديدة' : 'Choose a new password') : t.reset
+  const subtitle = mode === 'reset'
+    ? (ar ? 'أدخل بريدك الإلكتروني المسجّل لإرسال رابط إعادة التعيين.' : 'Enter your registered email to receive a reset link.')
+    : mode === 'set-password'
+      ? (ar ? 'اختر كلمة مرور قوية لحماية حسابك.' : 'Choose a strong password to protect your account.')
+      : t.accountHint
+
+  return (
+    <section
+      dir={ar ? 'rtl' : 'ltr'}
+      className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_24px_64px_rgba(11,36,66,0.09)]"
+    >
+      {/* Brand Navy-to-Sky Header */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#0B2442] via-[#0F355E] to-[#0284C7] px-6 py-6 text-white sm:px-8 sm:py-7">
+        <div aria-hidden="true" className="pointer-events-none absolute -end-12 -top-12 h-40 w-40 rounded-full bg-sky-300/20 blur-2xl" />
+        <div className="relative z-10">
+          <div className="mb-4 inline-flex min-h-9 items-center gap-2.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-extrabold text-sky-100 backdrop-blur-sm">
+            <span className="grid h-6 w-6 place-items-center rounded-full bg-sky-400/25 text-sky-200">
+              {tag ? <Activity size={14} /> : <Blocks size={14} />}
+            </span>
+            <span key={tag} className="animate-hub-swap">{tag ? t.organize : t.systems}</span>
+          </div>
+          <h2 className="text-2xl font-black tracking-tight text-white sm:text-[26px]">{title}</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-sky-100/90">{subtitle}</p>
+        </div>
+      </div>
+
+      {/* Crisp Light Form Body */}
+      <div className="space-y-5 bg-white p-6 text-slate-900 sm:p-8">
+        {(mode === 'login' || mode === 'signup') && (
+          <>
+            {/* Segmented Mode Switcher */}
+            <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1" role="tablist" aria-label={ar ? 'نوع الدخول' : 'Authentication mode'}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'login'}
+                onClick={() => setMode('login')}
+                className={`min-h-10 rounded-xl px-3 py-2 text-sm font-extrabold transition cursor-pointer ${
+                  mode === 'login'
+                    ? 'bg-white text-[#0B2442] shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {t.login}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'signup'}
+                onClick={() => setMode('signup')}
+                className={`min-h-10 rounded-xl px-3 py-2 text-sm font-extrabold transition cursor-pointer ${
+                  mode === 'signup'
+                    ? 'bg-white text-[#0B2442] shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {t.signup}
+              </button>
+            </div>
+
+            {/* Clean Google Sign-In Button */}
+            <a
+              href={googleHref}
+              className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-extrabold text-slate-800 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/15"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z" />
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z" />
+                <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09Z" />
+                <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.86 8.88 4.75 12 4.75Z" />
+              </svg>
+              <span>{t.signupGoogle}</span>
+            </a>
+
+            {/* Divider */}
+            <div className="flex items-center gap-3">
+              <span className="h-px flex-1 bg-slate-200" />
+              <span className="text-xs font-bold text-slate-400">
+                {ar ? 'أو بالبريد الإلكتروني وكلمة المرور' : 'or continue with email'}
+              </span>
+              <span className="h-px flex-1 bg-slate-200" />
+            </div>
+          </>
+        )}
+
+        <form className="space-y-4" onSubmit={submitAuth}>
+          {mode === 'signup' && (
+            <Field
+              label={t.name}
+              name="name"
+              icon={<CircleUserRound size={18} />}
+              placeholder={ar ? 'اكتب اسمك الكامل' : 'Your full name'}
+              required
+              minLength={2}
+            />
+          )}
+
+          {mode === 'reset' && (
+            <p className="rounded-xl border border-sky-100 bg-sky-50/70 px-3.5 py-2.5 text-xs font-semibold leading-6 text-sky-900">
+              {t.resetSent}
+            </p>
+          )}
+
+          {mode !== 'set-password' && (
+            <Field
+              label={mode === 'login' ? (ar ? 'البريد الإلكتروني أو اسم المستخدم' : 'Email or username') : t.email}
+              name="email"
+              type={mode === 'login' ? 'text' : 'email'}
+              autoComplete="username"
+              dir="ltr"
+              placeholder="name@example.com"
+              icon={<Mail size={18} />}
+              required
+            />
+          )}
+
+          {mode !== 'reset' && (
+            <Field
+              label={mode === 'set-password' ? (ar ? 'كلمة المرور الجديدة' : 'New password') : t.password}
+              name="password"
+              type="password"
+              icon={<KeyRound size={18} />}
+              required
+              minLength={mode === 'login' ? 1 : 12}
+              autoComplete={mode === 'signup' || mode === 'set-password' ? 'new-password' : 'current-password'}
+              placeholder={mode === 'login' ? '••••••••' : t.passwordHint}
+            />
+          )}
+
+          {mode === 'login' && (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs leading-6 text-slate-600 transition hover:border-slate-300">
+              <input
+                type="checkbox"
+                name="link_identity"
+                className="mt-1 h-4 w-4 shrink-0 rounded accent-sky-600"
+                defaultChecked={typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('ecosystem_link')}
+              />
+              <span>
+                {ar
+                  ? 'ربط حساب دعيدر القديم وأنظمته بحسابي الحالي بعد إثبات كلمة المرور'
+                  : 'Connect my existing Daidar account and its systems after verifying its password'}
+              </span>
+            </label>
+          )}
+
+          {error && (
+            <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold leading-6 text-rose-700">
+              {error}
+            </div>
+          )}
+
+          {notice && (
+            <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold leading-6 text-emerald-800">
+              {notice}
+            </div>
+          )}
+
+          <button
+            disabled={busy}
+            className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-[#0284C7] to-[#0B4F78] px-5 py-3.5 text-sm font-black text-white shadow-lg shadow-sky-700/20 transition hover:from-[#0369A1] hover:to-[#083B5C] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+          >
+            <span>{busy ? t.saving : mode === 'reset' ? t.send : t.continue}</span>
+            <LogIn size={18} />
+          </button>
+        </form>
+
+        {/* Secondary Links */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs font-bold">
+          {mode === 'login' && (
+            <button
+              type="button"
+              onClick={() => setMode('reset')}
+              className="text-sky-700 transition hover:text-sky-900 hover:underline cursor-pointer"
+            >
+              {t.resetLink}
+            </button>
+          )}
+          {(mode === 'login' || mode === 'signup') && (
+            <button
+              type="button"
+              onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
+              className="text-slate-600 transition hover:text-[#0B2442] cursor-pointer"
+            >
+              {mode === 'login' ? t.noAccount : t.hasAccount}{' '}
+              <span className="font-extrabold text-sky-700 underline">
+                {mode === 'login' ? t.signup : t.login}
+              </span>
+            </button>
+          )}
+          {(mode === 'reset' || mode === 'set-password') && (
+            <button
+              type="button"
+              onClick={() => setMode('login')}
+              className="text-sky-700 transition hover:text-sky-900 hover:underline cursor-pointer"
+            >
+              {t.back}
+            </button>
+          )}
+        </div>
+
+        <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-400">
+          <ShieldCheck size={14} className="shrink-0 text-sky-600" />
+          <span>{ar ? 'حساب دعيدر الموحد لإدارة متجرك وأنظمتك بأمان' : 'Unified Daidar account to manage your store and systems securely'}</span>
+        </p>
+      </div>
+    </section>
+  )
 }
 function AccountPanel({ ar, t, card, orders, subscriptions, releases, onRenew, onOpenOrder }: any) {
   const [transferReason, setTransferReason] = useState('')
@@ -265,7 +469,35 @@ function AccountPanel({ ar, t, card, orders, subscriptions, releases, onRenew, o
   async function requestTransfer(id: string) { setLoading(true); try { const r = await fetch('/api/hub/transfer-requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscriptionId: id, reason: transferReason }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error); setMessage(ar ? 'تم تسجيل طلب نقل الجهاز.' : 'Device transfer request submitted.') } catch (e) { setMessage(e instanceof Error ? e.message : t.error) } finally { setLoading(false) } }
   return <section className={`${card} p-6 sm:p-8`}><StepTitle icon={<CircleUserRound />} title={t.account} subtitle={t.subscriptions} /><div className="mt-6"><h3 className="font-extrabold">{t.orders}</h3>{orders.length ? <div className="mt-3 space-y-3">{orders.map((o: Order) => <article key={o.id} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-2"><b>{o.orderNumber}</b><Badge text={t[o.status as keyof typeof t] || o.status} /></div><p className="mt-2 text-sm text-slate-500">{o.snapshot.product} · {o.snapshot.activity} · {money(o.snapshot.total, ar)} {ar ? 'جنيه' : 'EGP'}</p>{o.snapshot.plan === 'basic' && <button type="button" onClick={() => onOpenOrder(o)} className="mt-3 rounded-lg bg-sky-600 px-4 py-2 text-sm font-bold text-white">{ar ? 'متابعة الطلب' : 'Continue order'}</button>}{o.rejection_reason && <p className="mt-2 text-sm text-red-600">{o.rejection_reason}</p>}{o.admin_note && <p className="mt-2 text-sm text-sky-700">{o.admin_note}</p>}</article>)}</div> : <p className="mt-2 text-sm text-slate-500">{t.noOrders}</p>}</div><div className="mt-7"><h3 className="font-extrabold">{t.subscriptions}</h3>{subscriptions.length ? <div className="mt-3 space-y-3">{subscriptions.map((s: Subscription) => <article key={s.id} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-2"><b>{s.snapshot.product}</b><Badge text={t[s.status as keyof typeof t] || s.status} /></div><p className="mt-2 text-sm text-slate-500">{s.snapshot.activity} · {t.devicesLinked}: {s.allowed_devices}</p><p className="mt-1 text-sm text-slate-500">{t.expires}: {s.expires_at ? new Date(s.expires_at).toLocaleDateString(ar ? 'ar-EG' : 'en-US') : t.notStarted}</p><div className="mt-3 rounded-lg bg-sky-50 p-3 text-sm dark:bg-sky-950/40">{s.status === 'awaiting_activation' ? t.notStarted : t.releaseOff}</div>{releases.map((r:{id:string;version:string;filename:string})=><a key={r.id} href={`/api/hub/download/${r.id}`} className="mt-3 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">{t.downloads} · {r.version}</a>)}{s.status === 'active' && <a href={`/api/hub/license/${s.id}`} className="mt-2 inline-flex rounded-lg border border-sky-600 px-4 py-2 text-sm font-bold text-sky-700">{ar ? 'تنزيل ملف الرخصة' : 'Download license file'}</a>}<button onClick={() => onRenew(s.id)} className="mt-3 block rounded-lg bg-sky-600 px-4 py-2 text-sm font-bold text-white">{t.renewal}</button><div className="mt-4 flex gap-2"><input value={transferReason} onChange={e => setTransferReason(e.target.value)} placeholder={ar ? 'سبب نقل الجهاز' : 'Reason for transfer'} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-slate-700" /><button disabled={loading || transferReason.length < 5} onClick={() => requestTransfer(s.id)} className="rounded-lg border border-slate-200 px-3 text-sm font-bold disabled:opacity-50 dark:border-slate-700">{t.transfer}</button></div></article>)}</div> : <p className="mt-2 text-sm text-slate-500">{t.noOrders}</p>}</div>{message && <p className="mt-4 text-sm text-sky-700">{message}</p>}</section>
 }
-function Field({ label, name, type = 'text', icon, ...props }: any) { return <label className="block"><span className="mb-1 block text-sm font-bold">{label}</span><span className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 dark:border-slate-700"><span className="text-slate-400">{icon}</span><input name={name} type={type} className="min-w-0 flex-1 bg-transparent py-3 outline-none" {...props} /></span></label> }
+function Field({ label, name, type = 'text', icon, ...props }: any) {
+  const [revealed, setRevealed] = useState(false)
+  const isPassword = type === 'password'
+  const inputType = isPassword ? (revealed ? 'text' : 'password') : type
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-xs font-extrabold text-slate-700">{label}</span>
+      <span className="group flex items-center gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/75 px-3.5 transition focus-within:border-sky-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-500/12">
+        <span className="shrink-0 text-slate-400 transition group-focus-within:text-sky-600">{icon}</span>
+        <input
+          name={name}
+          type={inputType}
+          className="min-w-0 flex-1 bg-transparent py-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 outline-none"
+          {...props}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setRevealed(v => !v)}
+            aria-label={revealed ? 'Hide password' : 'Show password'}
+            className="shrink-0 rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700 cursor-pointer"
+          >
+            {revealed ? <EyeOff size={17} /> : <Eye size={17} />}
+          </button>
+        )}
+      </span>
+    </label>
+  )
+}
 function StepTitle({ icon, title, subtitle }: any) { return <div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300">{icon}</span><span><h2 className="text-xl font-black">{title}</h2><p className="mt-1 text-sm text-slate-500">{subtitle}</p></span></div> }
 function Primary({ children, disabled, onClick }: any) { return <button onClick={onClick} disabled={disabled} className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-5 py-3 font-bold text-white disabled:opacity-50">{children}</button> }
 function StepActions({ ar, t, onBack, onNext, hideNext }: any) { return <div className="mt-7 flex justify-between"><button onClick={onBack} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 font-bold dark:border-slate-700"><ChevronRight className={ar ? '' : 'rotate-180'} size={18} />{t.back}</button>{!hideNext && <Primary onClick={onNext}>{t.continue}<ChevronLeft className={ar ? '' : 'rotate-180'} size={18} /></Primary>}</div> }

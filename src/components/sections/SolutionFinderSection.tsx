@@ -77,16 +77,16 @@ const OPTIONS: FinderOption[] = [
     recTitleAr: 'متجري (إطلاق سريع) أو متجر إلكتروني مخصص',
     recTitleEn: 'Matjari Cloud Store or Custom E-Commerce',
     recDescAr:
-      'يمكنك البدء فورًا عبر منصة «متجري» في دعيدر هب ابتداءً من ٣٥٠ جنيه شهريًا، أو طلب تطوير متجر مخصص بالكامل بمزايا وتكاملات خاصة.',
+      'يمكنك البدء فورًا عبر منصة «متجري» في دعيدر هب ابتداءً من ٢٠٠ جنيه شهريًا، أو طلب تطوير متجر مخصص بالكامل بمزايا وتكاملات خاصة.',
     recDescEn:
-      'Launch quickly with Matjari inside Daidar Hub starting at 350 EGP/month, or commission a fully bespoke online storefront.',
+      'Launch quickly with Matjari inside Daidar Hub starting at 200 EGP/month, or commission a fully bespoke online storefront.',
     highlightsAr: [
-      'منصة متجري: باقة تبدأ من ٣٥٠ جنيه شهريًا وتفعيل سريع',
+      'منصة متجري: باقة تبدأ من ٢٠٠ جنيه شهريًا وتفعيل سريع',
       'متاح لعملائك لاستقبال الطلبات على مدار الساعة',
       'إمكانية الترقية أو بناء متجر مخصص حسب توسع نشاطك',
     ],
     highlightsEn: [
-      'Matjari stores start at 350 EGP/month with fast setup',
+      'Matjari stores start at 200 EGP/month with fast setup',
       'Always open 24/7 for browsing and placing orders',
       'Option for custom-engineered storefronts & integrations',
     ],

@@ -98,13 +98,13 @@ export function Navbar({ locale }: NavbarProps) {
   const productDropdownItems = isAr
     ? [
         { icon: Blocks, title: 'منظومة دعيدر هب', desc: 'البوابة الموحدة لحسابك واشتراكاتك', badge: 'متاح الآن', href: `/${locale}/hub` },
-        { icon: Store, title: 'منصة متجري', desc: 'متجر إلكتروني يبدأ من ٣٥٠ ج/شهر', badge: 'متاح الآن', href: `/${locale}/hub/stores` },
+        { icon: Store, title: 'منصة متجري', desc: 'متجر إلكتروني يبدأ من ٢٠٠ ج/شهر', badge: 'متاح الآن', href: `/${locale}/hub/stores` },
         { icon: ShieldCheck, title: 'تتبع المشاريع', desc: 'متابعة مراحل تنفيذ مشروعك مباشرة', badge: 'متاح الآن', href: '/track' },
         { icon: Layers, title: 'استكشف كل المنظومة', desc: 'مخطط المنتجات المتاحة والقادمة', badge: 'تفاعلي', href: `/${locale}#hub-ecosystem` },
       ]
     : [
         { icon: Blocks, title: 'Daidar Hub', desc: 'Unified portal for accounts & billing', badge: 'Live', href: `/${locale}/hub` },
-        { icon: Store, title: 'Matjari Stores', desc: 'Cloud online stores from 350 EGP/mo', badge: 'Live', href: `/${locale}/hub/stores` },
+        { icon: Store, title: 'Matjari Stores', desc: 'Cloud online stores from 200 EGP/mo', badge: 'Live', href: `/${locale}/hub/stores` },
         { icon: ShieldCheck, title: 'Project Tracking', desc: 'Live client milestone portal', badge: 'Live', href: '/track' },
         { icon: Layers, title: 'Ecosystem Diagram', desc: 'Explore live and upcoming modules', badge: 'Interactive', href: `/${locale}#hub-ecosystem` },
       ]

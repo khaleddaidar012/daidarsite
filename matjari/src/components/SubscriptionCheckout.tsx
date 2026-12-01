@@ -8,7 +8,7 @@ import { StoreThemePicker } from './StoreThemePicker';
 
 type Props={store:StoreType;products?:Product[];support:string;isArabic:boolean;onThemeSaved?:(themeId:StoreThemeId)=>void};
 const features:{id:SubscriptionFeatureKey;name:string;price:number;period:'monthly'|'annual';description:string;Icon:typeof Store}[]=[
- {id:'main_store',name:'المتجر الرئيسي',price:350,period:'monthly',description:'إنشاء وإدارة واجهة متجرك على الإنترنت',Icon:Store},
+ {id:'main_store',name:'المتجر الرئيسي',price:200,period:'monthly',description:'إنشاء وإدارة واجهة متجرك على الإنترنت',Icon:Store},
  {id:'protection_bundle',name:'الحماية والمتابعة',price:100,period:'monthly',description:'نسخ احتياطي لبيانات متجرك وإشعارات تلقائية على هاتفك في إضافة واحدة',Icon:Database},
 
 ];

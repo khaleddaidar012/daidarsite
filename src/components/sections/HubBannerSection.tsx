@@ -53,9 +53,9 @@ const MODULES: EcosystemModule[] = [
     shortAr: 'متجرك أونلاين فورًا',
     shortEn: 'Cloud Storefronts',
     descAr:
-      'أنشئ متجرك الإلكتروني بخطوات بسيطة بـ 5 تصميمات احترافية ورابط خاص أو دومين مخصص، مع باقة أساسية تبدأ من 350 جنيه شهريًا.',
+      'أنشئ متجرك الإلكتروني بخطوات بسيطة بـ 5 تصميمات احترافية ورابط خاص أو دومين مخصص، مع باقة أساسية تبدأ من 200 جنيه شهريًا.',
     descEn:
-      'Launch a ready cloud store in minutes with 5 curated themes, custom domain support, and plans starting at 350 EGP/month.',
+      'Launch a ready cloud store in minutes with 5 curated themes, custom domain support, and plans starting at 200 EGP/month.',
     bulletsAr: [
       'متجر سريع متوافق مع الهاتف والكمبيوتر',
       'لوحة تحكم لإدارة المنتجات والطلبات والتصنيفات',

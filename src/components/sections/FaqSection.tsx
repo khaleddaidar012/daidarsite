@@ -28,9 +28,9 @@ const FAQS: FaqItem[] = [
   {
     cat: 'start',
     qAr: 'كم تبلغ تكلفة تصميم موقع إلكتروني أو متجر أو نظام مخصص؟',
-    aAr: 'تعتمد التكلفة على نوع المشروع وحجم المزايا. يمكنك إطلاق متجر إلكتروني جاهز فورًا عبر منصة «متجري» في دعيدر هب ابتداءً من ٣٥٠ جنيهًا شهريًا وفق الباقة الحالية، أما المواقع والأنظمة المخصصة فيتم تسعيرها بشفافية كاملة بعد فهم المتطلبات بدون مصاريف مخفية.',
+    aAr: 'تعتمد التكلفة على نوع المشروع وحجم المزايا. يمكنك إطلاق متجر إلكتروني جاهز فورًا عبر منصة «متجري» في دعيدر هب ابتداءً من ٢٠٠ جنيه شهريًا وفق الباقة الحالية، أما المواقع والأنظمة المخصصة فيتم تسعيرها بشفافية كاملة بعد فهم المتطلبات بدون مصاريف مخفية.',
     qEn: 'How much does a website, online store, or custom system cost?',
-    aEn: 'Pricing depends on scope. You can launch an online store immediately through Matjari inside Daidar Hub starting at 350 EGP/month under the current plan, while custom websites and business systems receive a transparent quote tailored to your requirements.',
+    aEn: 'Pricing depends on scope. You can launch an online store immediately through Matjari inside Daidar Hub starting at 200 EGP/month under the current plan, while custom websites and business systems receive a transparent quote tailored to your requirements.',
   },
   {
     cat: 'start',
@@ -49,9 +49,9 @@ const FAQS: FaqItem[] = [
   {
     cat: 'hub',
     qAr: 'ما الفرق بين منصة «متجري» في دعيدر هب وبين بناء متجر مخصص بالكامل؟',
-    aAr: '«متجري» حل سحابي جاهز يبدأ من ٣٥٠ جنيهًا شهريًا بتصميمات احترافية ورابط خاص أو دومين مخصص — مثالي للبداية السريعة واختبار السوق. أما المتجر المخصص فيناسب العلامات التجارية التي تحتاج تصميمًا فريدًا وتكاملات خاصة مع أنظمة داخلية.',
+    aAr: '«متجري» حل سحابي جاهز يبدأ من ٢٠٠ جنيه شهريًا بتصميمات احترافية ورابط خاص أو دومين مخصص — مثالي للبداية السريعة واختبار السوق. أما المتجر المخصص فيناسب العلامات التجارية التي تحتاج تصميمًا فريدًا وتكاملات خاصة مع أنظمة داخلية.',
     qEn: 'What is the difference between Matjari (subscription) and a custom-built store?',
-    aEn: 'Matjari is a ready-to-launch cloud store starting at 350 EGP/month with curated themes and custom domain support—ideal for fast launches. Custom stores fit established brands requiring bespoke UX or deep internal integrations.',
+    aEn: 'Matjari is a ready-to-launch cloud store starting at 200 EGP/month with curated themes and custom domain support—ideal for fast launches. Custom stores fit established brands requiring bespoke UX or deep internal integrations.',
   },
   {
     cat: 'hub',
