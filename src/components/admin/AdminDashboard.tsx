@@ -7,7 +7,7 @@ import ChatUnreadBadge from '@/components/shared/ChatUnreadBadge'
 import EmployeesManager from './EmployeesManager'
 import ProjectTracker from '@/components/shared/ProjectTracker'
 import AdminClock from './AdminClock'
-import { LayoutDashboard, FolderKanban, Users, Mail, ArrowUpLeft, LogOut, ExternalLink, ShieldCheck, Sparkles, Blocks, Database, MessageCircle, Newspaper } from 'lucide-react'
+import { LayoutDashboard, FolderKanban, Users, Mail, ArrowUpLeft, LogOut, ExternalLink, ShieldCheck, Sparkles, Blocks, Database, MessageCircle, Newspaper, Star } from 'lucide-react'
 import './admin.css'
 import HubAdminManager from './HubAdminManager'
 import D1UsageDashboard from './D1UsageDashboard'
@@ -15,6 +15,7 @@ import PasswordVault from './PasswordVault'
 import { KeyRound } from 'lucide-react'
 import AdminNotifications from './AdminNotifications'
 import ArticleEditorManager from '@/components/shared/ArticleEditorManager'
+import ReviewsManager, { AdminReviewLinkBanner } from './ReviewsManager'
 
 const sections = [
   {id:'crm',label:'CRM · متابعة العملاء',icon:Users,detail:'العملاء المحتملون والتعاقدات وصلاحيات الفريق'},
@@ -24,6 +25,7 @@ const sections = [
   { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard, detail: 'متابعة أداء الموقع' },
   { id: 'projects', label: 'المشاريع', icon: FolderKanban, detail: 'إدارة معرض أعمالك' },
   { id: 'articles', label: 'المقالات', icon: Newspaper, detail: 'إدارة مقالات الموقع والتصنيفات' },
+  { id: 'reviews', label: 'آراء العملاء', icon: Star, detail: 'رابط تسجيل الآراء المخفي وإدارة التقييمات' },
   { id: 'employees', label: 'فريق العمل', icon: Users, detail: 'الحضور والإجازات' },
   { id: 'messages', label: 'رسائل العملاء', icon: Mail, detail: 'كل الطلبات في مكان واحد' },
   { id: 'hub', label: 'دعيدر هب', icon: Blocks, detail: 'الطلبات والاشتراكات والإصدارات' },
@@ -129,6 +131,7 @@ export default function AdminDashboard() {
         <section aria-label="الإحصائيات" className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">{stats.map(s => <div key={s.days} className="bg-white border rounded-2xl p-5"><h2 className="text-slate-500 font-bold">{s.days === 0 ? 'اليوم بتوقيت القاهرة' : `آخر ${s.days} يوم`}</h2><p className="text-3xl font-extrabold text-sky-600 mt-4">{s.visitors.toLocaleString('ar-EG')}</p><p className="text-sm text-slate-500">زائر فريد</p><p className="text-xl font-bold mt-4">{s.emails.toLocaleString('ar-EG')} <span className="text-sm font-normal">إيميل مُرسل</span></p></div>)}</section>
         <p className="text-sm text-slate-500 mb-8">الإحصائيات تبدأ من تفعيل النظام. الزائر الفريد يُحسب لكل متصفح؛ تغيير الجهاز أو حذف بيانات المتصفح قد يحسبه مرة أخرى. الإيميل المُرسل يعني قبول خدمة البريد للإرسال، وليس تأكيد وصوله.</p>
         <div className="admin-section-heading"><h2>ابدأ من هنا</h2><span className="text-sm text-slate-500">اختصارات للشغل اليومي</span></div><div className="admin-shortcuts">{sections.filter(s => s.id !== 'overview').map(({ id, label, icon: Icon, detail }) => <button key={id} onClick={() => navigate(id)}><span className={`admin-shortcut-icon ${id}`}><Icon size={24} /></span><span><strong>{label}</strong><small>{detail}</small></span><ArrowUpLeft size={19} /></button>)}</div>
+        <AdminReviewLinkBanner onOpenReviews={() => navigate('reviews')} />
         <div className="admin-overview-note"><ShieldCheck size={20} /><div><strong>مساحة خاصة لإدارة شغلك</strong><p>حسابات الموظفين منفصلة عن الإدارة، وكل موظف يشوف سجله وطلباته فقط.</p></div><a href="/employee" target="_blank" rel="noreferrer">صفحة الموظفين <ExternalLink size={14} /></a></div>
         </div>
         <div hidden={activeSection !== 'employees'}><div className="admin-local-nav"><a href="#employee-accounts"><Users size={16} /> الحسابات</a><a href="#employee-report"><LayoutDashboard size={16} /> تقرير الحضور</a><a href="#employee-requests"><Mail size={16} /> الإجازات والاستئذان</a></div><EmployeesManager onUnauthorized={() => setSession(null)} /></div>
@@ -145,6 +148,7 @@ export default function AdminDashboard() {
         {activeSection === 'passwords' && <PasswordVault />}
         {activeSection === 'crm' && <CrmManager scope="admin"/>}
         {activeSection === 'articles' && <ArticleEditorManager scope="admin" onUnauthorized={() => setSession(null)} />}
+        {activeSection === 'reviews' && <ReviewsManager onUnauthorized={() => setSession(null)} />}
         <div hidden={activeSection !== 'tracking'}><ProjectTracker /></div><div hidden={activeSection !== 'databases'}><D1UsageDashboard /></div>
         <footer className="admin-footer"><span>دعيدر للحلول البرمجية</span><span>لوحة الإدارة · كل التفاصيل في مكان واحد</span></footer>
       </>}
