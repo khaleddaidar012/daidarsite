@@ -171,7 +171,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
     }
     if(path==='chat')return await staffChat(request,env,{key:'employee:'+employee.id,name:employee.name,employeeId:employee.id})
     if (path === 'password-vault') return await passwordVault(request, env, { admin: false, add: employee.add_passwords === 1, reveal: employee.view_passwords === 1 })
-    if (path === 'crm') return await crm(request,env,{id:employee.id,admin:false})
+    if (path === 'crm') return await crm(request,env,{id:employee.id,name:employee.name,admin:false})
     if (path === 'work-projects') { if (!employee.track_projects) return json({error:'حسابك لا يملك صلاحية تتبع المشاريع'},403); return await workProjects(request, env, false) }
     if (path === 'd1-usage' && request.method === 'GET') {
       if (!employee.view_d1_usage) return json({ error: 'حسابك لا يملك صلاحية عرض سعة قواعد البيانات.' }, 403)

@@ -3,7 +3,9 @@ export async function ensureCrm(env:Env){
  await env.DB!.batch([
   env.DB!.prepare('CREATE TABLE IF NOT EXISTS crm_permissions(employee_id TEXT PRIMARY KEY REFERENCES employees(id),can_view INTEGER NOT NULL DEFAULT 0 CHECK(can_view IN(0,1)),can_edit INTEGER NOT NULL DEFAULT 0 CHECK(can_edit IN(0,1) AND can_edit<=can_view))'),
   env.DB!.prepare("CREATE TABLE IF NOT EXISTS crm_leads(id TEXT PRIMARY KEY,name TEXT NOT NULL,location TEXT NOT NULL,phone TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN('interested','no_response','subscribed')),service TEXT NOT NULL CHECK(service IN('subscription_store')),created_by TEXT NOT NULL,updated_by TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1)"),
-  env.DB!.prepare('CREATE INDEX IF NOT EXISTS crm_leads_updated ON crm_leads(updated_at DESC,id)')
+  env.DB!.prepare('CREATE INDEX IF NOT EXISTS crm_leads_updated ON crm_leads(updated_at DESC,id)'),
+  env.DB!.prepare("CREATE TABLE IF NOT EXISTS crm_lead_contacts(id TEXT PRIMARY KEY,lead_id TEXT NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,channel TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',created_by TEXT NOT NULL,created_by_name TEXT NOT NULL DEFAULT '',contacted_at INTEGER NOT NULL)"),
+  env.DB!.prepare('CREATE INDEX IF NOT EXISTS crm_lead_contacts_lead ON crm_lead_contacts(lead_id,contacted_at DESC,id DESC)')
  ])
  const columns=await env.DB!.prepare('PRAGMA table_info(crm_leads)').all<{name:string}>()
  if(!columns.results.some(c=>c.name==='note')){
@@ -16,16 +18,28 @@ export async function crmRights(env:Env,employeeId:string){
  catch(error){if(error instanceof Error&&/no such table:.*crm_permissions/i.test(error.message))return {crm_view:0,crm_edit:0};throw error}
 }
 const normalize=(value:string)=>value.normalize('NFKC').replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
-export async function crm(request:Request,env:Env,actor:{id:string;admin:boolean}){
+const isUuid=(value:unknown):value is string=>typeof value==='string'&&/^[-a-f0-9]{36}$/i.test(value)
+export async function crm(request:Request,env:Env,actor:{id:string;admin:boolean;name?:string}){
  if(actor.admin)await ensureCrm(env)
  const rights=actor.admin?{crm_view:1,crm_edit:1}:await crmRights(env,actor.id)
  if(!rights.crm_view)return json({error:'ليس لديك صلاحية عرض CRM'},403)
  if(!actor.admin)await ensureCrm(env)
+ const actorName=(actor.name||(actor.admin?'الإدارة':'')).trim().slice(0,120)
  const url=new URL(request.url)
  if(request.method==='GET'){
-  if(url.searchParams.get('action')==='permissions'){
+  const action=url.searchParams.get('action')
+  if(action==='permissions'){
    if(!actor.admin)return json({error:'إدارة الصلاحيات للإدارة فقط'},403)
    return json({employees:(await env.DB!.prepare('SELECT e.id,e.name,e.active,COALESCE(p.can_view,0) AS can_view,COALESCE(p.can_edit,0) AS can_edit FROM employees e LEFT JOIN crm_permissions p ON p.employee_id=e.id ORDER BY e.name').all()).results})
+  }
+  if(action==='contacts'){
+   const leadId=url.searchParams.get('lead_id')||''
+   if(!isUuid(leadId))return json({error:'معرّف العميل غير صحيح'},422)
+   const lead=await env.DB!.prepare('SELECT id FROM crm_leads WHERE id=?').bind(leadId).first<{id:string}>()
+   if(!lead)return json({error:'العميل غير موجود'},404)
+   const countRow=await env.DB!.prepare('SELECT COUNT(*) AS count FROM crm_lead_contacts WHERE lead_id=?').bind(leadId).first<{count:number}>()
+   const history=await env.DB!.prepare('SELECT id,lead_id,channel,note,created_by_name,contacted_at FROM crm_lead_contacts WHERE lead_id=? ORDER BY contacted_at DESC,id DESC LIMIT 200').bind(leadId).all()
+   return json({lead_id:leadId,total:countRow?.count||0,contacts:history.results,can_edit:rights.crm_edit===1})
   }
   const query=normalize(url.searchParams.get('q')||'').trim(),status=url.searchParams.get('status')||'',service=url.searchParams.get('service')||'',page=Number(url.searchParams.get('page')||1)
   if(query.length>160||!['','interested','no_response','subscribed'].includes(status)||!['','subscription_store'].includes(service)||!Number.isSafeInteger(page)||page<1||page>10000)return json({error:'خيارات البحث غير صحيحة'},422)
@@ -33,7 +47,7 @@ export async function crm(request:Request,env:Env,actor:{id:string;admin:boolean
   const where="(?='' OR instr(lower(name),lower(?))>0 OR (?<>'' AND instr(phone,?)>0)) AND (?='' OR status=?) AND (?='' OR service=?)"
   const args=[query,query,phone,phone,status,status,service,service]
   const total=await env.DB!.prepare('SELECT COUNT(*) AS count FROM crm_leads WHERE '+where).bind(...args).first<{count:number}>()
-  const rows=await env.DB!.prepare('SELECT id,name,location,phone,status,service,note,created_at,updated_at,revision FROM crm_leads WHERE '+where+' ORDER BY updated_at DESC,id LIMIT 50 OFFSET ?').bind(...args,(page-1)*50).all()
+  const rows=await env.DB!.prepare('SELECT id,name,location,phone,status,service,note,created_at,updated_at,revision,(SELECT COUNT(*) FROM crm_lead_contacts c WHERE c.lead_id=crm_leads.id) AS contact_count,(SELECT c.contacted_at FROM crm_lead_contacts c WHERE c.lead_id=crm_leads.id ORDER BY c.contacted_at DESC,c.id DESC LIMIT 1) AS last_contacted_at,(SELECT c.channel FROM crm_lead_contacts c WHERE c.lead_id=crm_leads.id ORDER BY c.contacted_at DESC,c.id DESC LIMIT 1) AS last_contact_channel FROM crm_leads WHERE '+where+' ORDER BY updated_at DESC,id LIMIT 50 OFFSET ?').bind(...args,(page-1)*50).all()
   return json({leads:rows.results,total:total?.count||0,page,can_edit:rights.crm_edit===1})
  }
  if(request.method!=='POST')return json({error:'طريقة غير مسموحة'},405)
@@ -48,7 +62,20 @@ export async function crm(request:Request,env:Env,actor:{id:string;admin:boolean
   return json({success:true})
  }
  if(!rights.crm_edit)return json({error:'لديك صلاحية العرض فقط'},403)
- if(!['create','update'].includes(body.action)||typeof body.id!=='string'||!/^[-a-f0-9]{36}$/i.test(body.id)||typeof body.name!=='string'||!body.name.trim()||body.name.length>160||typeof body.location!=='string'||!body.location.trim()||body.location.length>200||typeof body.phone!=='string'||body.phone.length>40||!['interested','no_response','subscribed'].includes(body.status)||body.service!=='subscription_store')return json({error:'راجع الاسم والمكان والهاتف والحالة والخدمة'},422)
+ if(body.action==='log_contact'){
+  if(!isUuid(body.id)||!isUuid(body.lead_id))return json({error:'بيانات التواصل غير مكتملة'},422)
+  if(typeof body.channel!=='string'||!body.channel.trim()||body.channel.trim().length>80)return json({error:'اختر أو اكتب وسيلة التواصل (حتى ٨٠ حرفًا)'},422)
+  if(body.note!==undefined&&(typeof body.note!=='string'||body.note.length>2000))return json({error:'الملاحظة يجب ألا تتجاوز ٢٠٠٠ حرف'},422)
+  const lead=await env.DB!.prepare('SELECT id FROM crm_leads WHERE id=?').bind(body.lead_id).first<{id:string}>()
+  if(!lead)return json({error:'العميل غير موجود'},404)
+  const channel=body.channel.trim(),note=body.note===undefined?'':body.note.trim(),now=Date.now()
+  await env.DB!.prepare('INSERT OR IGNORE INTO crm_lead_contacts(id,lead_id,channel,note,created_by,created_by_name,contacted_at) VALUES(?,?,?,?,?,?,?)').bind(body.id,body.lead_id,channel,note,actor.id,actorName,now).run()
+  const saved=await env.DB!.prepare('SELECT id,lead_id,channel,note,created_by,created_by_name,contacted_at FROM crm_lead_contacts WHERE id=?').bind(body.id).first<{id:string;lead_id:string;channel:string;note:string;created_by:string;created_by_name:string;contacted_at:number}>()
+  if(!saved||saved.lead_id!==body.lead_id||saved.channel!==channel||saved.note!==note||saved.created_by!==actor.id)return json({error:'سجل التواصل محفوظ ببيانات أخرى؛ حدّث القائمة'},409)
+  const countRow=await env.DB!.prepare('SELECT COUNT(*) AS count FROM crm_lead_contacts WHERE lead_id=?').bind(body.lead_id).first<{count:number}>()
+  return json({success:true,id:saved.id,contact:{id:saved.id,lead_id:saved.lead_id,channel:saved.channel,note:saved.note,created_by_name:saved.created_by_name,contacted_at:saved.contacted_at},contact_count:countRow?.count||0})
+ }
+ if(!['create','update'].includes(body.action)||!isUuid(body.id)||typeof body.name!=='string'||!body.name.trim()||body.name.length>160||typeof body.location!=='string'||!body.location.trim()||body.location.length>200||typeof body.phone!=='string'||body.phone.length>40||!['interested','no_response','subscribed'].includes(body.status)||body.service!=='subscription_store')return json({error:'راجع الاسم والمكان والهاتف والحالة والخدمة'},422)
  if(body.note!==undefined&&(typeof body.note!=='string'||body.note.length>2000))return json({error:'الملاحظة يجب ألا تتجاوز ٢٠٠٠ حرف'},422)
  const name=body.name.trim(),location=body.location.trim(),phone=normalize(body.phone).replace(/[\s()+-]/g,'')
  if(!/^\+?\d{8,15}$/.test(phone))return json({error:'اكتب رقم هاتف صحيحًا من ٨ إلى ١٥ رقمًا'},422)

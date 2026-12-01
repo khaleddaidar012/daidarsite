@@ -52,7 +52,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
     if (path === 'service-subscriptions') return await serviceSubscriptions(request, env)
     if (path === 'notifications') return await adminNotifications(request, env)
     if (['employees', 'attendance', 'employee-requests', 'payroll'].includes(path)) return await adminEmployees(request, env, path)
-    if (path === 'crm') return await crm(request,env,{id:env.ADMIN_EMAIL||'admin',admin:true})
+    if (path === 'crm') return await crm(request,env,{id:env.ADMIN_EMAIL||'admin',name:'الإدارة',admin:true})
     if (path === 'work-projects') return await workProjects(request, env, true)
     if (path === 'd1-usage' && request.method === 'GET') return await d1UsageResponse(env)
     if (path.startsWith('hub-')) return await adminHub(request, env, path, env.ADMIN_EMAIL.trim())
