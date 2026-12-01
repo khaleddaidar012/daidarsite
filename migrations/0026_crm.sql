@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS crm_permissions(employee_id TEXT PRIMARY KEY REFERENCES employees(id),can_view INTEGER NOT NULL DEFAULT 0 CHECK(can_view IN(0,1)),can_edit INTEGER NOT NULL DEFAULT 0 CHECK(can_edit IN(0,1) AND can_edit<=can_view));
+CREATE TABLE IF NOT EXISTS crm_leads(id TEXT PRIMARY KEY,name TEXT NOT NULL,location TEXT NOT NULL,phone TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN('interested','no_response','subscribed')),service TEXT NOT NULL CHECK(service IN('subscription_store')),created_by TEXT NOT NULL,updated_by TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX IF NOT EXISTS crm_leads_updated ON crm_leads(updated_at DESC,id);

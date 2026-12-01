@@ -289,6 +289,33 @@ async function test() {
   assert.equal((await employeeCall('store-admin/store-test/subscription-receipt', 'GET', undefined, employeeCookie)).status, 403)
   assert.equal((await employeeCall('store-admin', 'POST', { store_name: 'متجر اختبار', activity_type: 'عام', whatsapp_number: '01000000000', username: 'store-test', password: 'store-password' }, employeeCookie)).status, 403)
   const storeEmployeeId = employeeList.find(item => item.email === employeeForm.email).id
+  assert.equal((await call('crm')).status,401)
+  assert.equal((await employeeCall('crm','GET',undefined,employeeCookie)).status,403)
+  const crmList=await call('crm','GET',undefined,cookie);assert.equal(crmList.status,200);assert.equal((await crmList.json()).total,0)
+  const lead={action:'create',id:crypto.randomUUID(),name:'عميل تجريبي',location:'دمياط',phone:'٠١٠ ١٢٣٤٥٦٧٨',status:'interested',service:'subscription_store'}
+  assert.equal((await call('crm','POST',{...lead,status:'invalid'},cookie)).status,422)
+  assert.equal((await call('crm','POST',{...lead,phone:'bad'},cookie)).status,422)
+  assert.equal((await call('crm','POST',lead,cookie,'https://evil.example')).status,403)
+  assert.equal((await call('crm','POST',lead,cookie)).status,200)
+  assert.equal((await call('crm','POST',lead,cookie)).status,200)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM crm_leads').get().n,1)
+  const crmGrant=(can_view,can_edit)=>({action:'permissions',employee_id:storeEmployeeId,can_view,can_edit})
+  assert.equal((await call('crm','POST',crmGrant(0,1),cookie)).status,422)
+  assert.equal((await call('crm','POST',crmGrant(1,0),cookie)).status,200)
+  const crmEmployee=(await (await employeeCall('crm','GET',undefined,employeeCookie)).json());assert.equal(crmEmployee.can_edit,false);assert.equal(crmEmployee.leads[0].phone,'01012345678')
+  assert.equal((await employeeCall('crm','POST',{...lead,id:crypto.randomUUID()},employeeCookie)).status,403)
+  assert.equal((await employeeCall('crm','POST',crmGrant(1,1),employeeCookie)).status,403)
+  assert.equal((await call('crm','POST',crmGrant(1,1),cookie)).status,200)
+  const change={...lead,action:'update',phone:'01012345678',status:'subscribed',revision:1};assert.equal((await employeeCall('crm','POST',change,employeeCookie)).status,200)
+  assert.equal((await employeeCall('crm','POST',change,employeeCookie)).status,409)
+  assert.equal((await call('crm','POST',{...lead,name:'بيانات مختلفة'},cookie)).status,409)
+  const matched=(await (await call('crm?q='+encodeURIComponent('٠١٠١٢')+'&status=subscribed&service=subscription_store','GET',undefined,cookie)).json());assert.equal(matched.total,1);assert.equal(matched.leads[0].revision,2)
+  assert.equal((await (await call('crm?status=no_response','GET',undefined,cookie)).json()).total,0)
+  assert.equal((await employeeCall('crm?action=permissions','GET',undefined,employeeCookie)).status,403)
+  assert.equal((await call('crm','POST',crmGrant(0,0),cookie)).status,200)
+  assert.equal((await employeeCall('crm','GET',undefined,employeeCookie)).status,403)
+  assert.equal((await employeeCall('crm','POST',{...change,revision:2},employeeCookie)).status,403)
+
   assert.equal((await call('employees', 'POST', { ...employeeForm, id: storeEmployeeId, password: '', create_store: 1, manage_store_subscriptions: 1, view_ecosystem_stats: 1 }, cookie)).status, 200)
   sqlite.exec(`CREATE TABLE IF NOT EXISTS stores(id TEXT PRIMARY KEY,name TEXT NOT NULL,is_active INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
     CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,store_id TEXT,username TEXT,is_active INTEGER NOT NULL DEFAULT 1);

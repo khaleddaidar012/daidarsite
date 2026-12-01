@@ -1,3 +1,4 @@
+import {crm,crmRights} from '../../lib/crm'
 import { passwordVault } from '../../lib/password-vault'
 import { staffChat } from '../../lib/staff-chat'
 import { workProjects } from '../../lib/work-projects'
@@ -29,6 +30,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
       const employee = await env.DB.prepare('SELECT * FROM employees WHERE email = ? AND active = 1').bind(body.email.trim().toLowerCase()).first<Employee>()
       const valid = await verifyPassword(body.password, employee?.password_hash || ('00'.repeat(24) + ':' + '00'.repeat(32)))
       if (!employee || !valid) return json({ error: 'بيانات الدخول غير صحيحة' }, 401)
+      Object.assign(employee,await crmRights(env,employee.id))
       const token = crypto.randomUUID() + crypto.randomUUID()
       await env.DB.batch([
         env.DB.prepare('DELETE FROM employee_sessions WHERE expires_at <= ?').bind(now),
@@ -169,6 +171,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
     }
     if(path==='chat')return await staffChat(request,env,{key:'employee:'+employee.id,name:employee.name,employeeId:employee.id})
     if (path === 'password-vault') return await passwordVault(request, env, { admin: false, add: employee.add_passwords === 1, reveal: employee.view_passwords === 1 })
+    if (path === 'crm') return await crm(request,env,{id:employee.id,admin:false})
     if (path === 'work-projects') { if (!employee.track_projects) return json({error:'حسابك لا يملك صلاحية تتبع المشاريع'},403); return await workProjects(request, env, false) }
     if (path === 'd1-usage' && request.method === 'GET') {
       if (!employee.view_d1_usage) return json({ error: 'حسابك لا يملك صلاحية عرض سعة قواعد البيانات.' }, 403)

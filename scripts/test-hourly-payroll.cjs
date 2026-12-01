@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('node:assert/strict'),ts=require('typescript'),{DatabaseSync}=require('node:sqlite');
-function load(file,deps={}){const m={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>deps[n]||require(n),m,m.exports);return m.exports}
+function load(file,deps={}){const m={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(n=>deps[n]||(n.startsWith('.')&&fs.existsSync(require('node:path').resolve(require('node:path').dirname(file),n)+'.ts')?load(require('node:path').resolve(require('node:path').dirname(file),n)+'.ts'):require(n)),m,m.exports);return m.exports}
 const db=new DatabaseSync(':memory:'); db.exec(`CREATE TABLE employees(id TEXT PRIMARY KEY,monthly_salary_piasters INTEGER,max_monthly_hours REAL); INSERT INTO employees VALUES('e',300000,104);`);
 db.exec(fs.readFileSync('migrations/0023_hourly_payroll_rates.sql','utf8'));
 const env={DB:{prepare(sql){let args=[];return{bind(...v){args=v;return this},async all(){return{results:db.prepare(sql).all(...args)}}}}}};
