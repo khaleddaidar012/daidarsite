@@ -426,3 +426,79 @@ main {
 }
 .animate-hub-swap { animation: hub-swap 4.2s ease-in-out both; }
 @media (prefers-reduced-motion: reduce) { .animate-hub-swap { animation: none; } }
+
+/* ============================================
+   Reviews Gleam / Shimmer Accent
+   ============================================ */
+@keyframes reviewsGleamSweep {
+  0%, 48% {
+    transform: translateX(-170%) skewX(-24deg);
+    opacity: 0;
+  }
+  58% {
+    opacity: 0.95;
+  }
+  78% {
+    opacity: 0.85;
+  }
+  88%, 100% {
+    transform: translateX(240%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes reviewsGleamPulse {
+  0%, 100% {
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.22), 0 0 0 0 rgba(251, 191, 36, 0.35);
+  }
+  50% {
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.36), 0 0 0 6px rgba(251, 191, 36, 0);
+  }
+}
+
+.reviews-gleam-link {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 52%, #fde68a 100%);
+  border: 1px solid rgba(245, 158, 11, 0.52);
+  color: #92400e;
+  animation: reviewsGleamPulse 3s ease-in-out infinite;
+}
+
+.dark .reviews-gleam-link {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(251, 191, 36, 0.26) 52%, rgba(217, 119, 6, 0.2) 100%);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
+}
+
+.reviews-gleam-link::after,
+.reviews-gleam-card::after {
+  content: '';
+  position: absolute;
+  inset-block: -45%;
+  left: 0;
+  width: 46%;
+  background: linear-gradient(110deg, transparent 15%, rgba(255, 255, 255, 0.85) 50%, transparent 85%);
+  animation: reviewsGleamSweep 3.4s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.dark .reviews-gleam-card::after {
+  background: linear-gradient(110deg, transparent 15%, rgba(253, 230, 138, 0.24) 50%, transparent 85%);
+}
+
+.reviews-gleam-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reviews-gleam-link,
+  .reviews-gleam-link::after,
+  .reviews-gleam-card::after {
+    animation: none !important;
+  }
+}

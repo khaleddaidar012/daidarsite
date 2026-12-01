@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Sparkles,
+  Star,
   Store,
   Sun,
   X,
@@ -168,11 +169,11 @@ export function Navbar({ locale }: NavbarProps) {
         </Link>
 
         {/* Desktop Links + Animated Dropdowns */}
-        <div className="hidden xl:flex items-center gap-1.5">
+        <div className="hidden xl:flex items-center gap-1">
           <Link
             href={`/${locale}`}
             className={clsx(
-              'px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all whitespace-nowrap',
+              'px-3.5 py-2.5 rounded-xl text-[14px] font-bold transition-all whitespace-nowrap',
               isActive(`/${locale}`)
                 ? 'bg-[#e6f5fe] dark:bg-[#103C68] text-[#0099DC] dark:text-[#38D5FF] border border-[#bfe6fc] dark:border-[#1e548a]'
                 : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
@@ -183,7 +184,7 @@ export function Navbar({ locale }: NavbarProps) {
 
           <Link
             href={`/${locale}#about`}
-            className="px-4 py-2.5 rounded-xl text-[14px] font-bold text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948] transition-all whitespace-nowrap"
+            className="px-3.5 py-2.5 rounded-xl text-[14px] font-bold text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948] transition-all whitespace-nowrap"
           >
             {t.about.sectionLabel}
           </Link>
@@ -199,7 +200,7 @@ export function Navbar({ locale }: NavbarProps) {
               aria-expanded={openDropdown === 'services'}
               onClick={() => setOpenDropdown((cur) => (cur === 'services' ? null : 'services'))}
               className={clsx(
-                'inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all cursor-pointer whitespace-nowrap',
+                'inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-[14px] font-bold transition-all cursor-pointer whitespace-nowrap',
                 openDropdown === 'services'
                   ? 'bg-[#F4F8FC] dark:bg-[#102948] text-[#0099DC] dark:text-[#38D5FF]'
                   : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
@@ -259,7 +260,7 @@ export function Navbar({ locale }: NavbarProps) {
               aria-expanded={openDropdown === 'products'}
               onClick={() => setOpenDropdown((cur) => (cur === 'products' ? null : 'products'))}
               className={clsx(
-                'inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all cursor-pointer whitespace-nowrap',
+                'inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-[14px] font-bold transition-all cursor-pointer whitespace-nowrap',
                 openDropdown === 'products' || isActive(`/${locale}/hub`)
                   ? 'bg-[#F4F8FC] dark:bg-[#102948] text-[#0099DC] dark:text-[#38D5FF]'
                   : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
@@ -316,7 +317,7 @@ export function Navbar({ locale }: NavbarProps) {
           <Link
             href={`/${locale}/portfolio`}
             className={clsx(
-              'px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all whitespace-nowrap',
+              'px-3.5 py-2.5 rounded-xl text-[14px] font-bold transition-all whitespace-nowrap',
               isActive(`/${locale}/portfolio`)
                 ? 'bg-[#e6f5fe] dark:bg-[#103C68] text-[#0099DC] dark:text-[#38D5FF] border border-[#bfe6fc] dark:border-[#1e548a]'
                 : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
@@ -328,13 +329,21 @@ export function Navbar({ locale }: NavbarProps) {
           <Link
             href={`/${locale}/articles`}
             className={clsx(
-              'px-4 py-2.5 rounded-xl text-[14px] font-bold transition-all whitespace-nowrap',
+              'px-3.5 py-2.5 rounded-xl text-[14px] font-bold transition-all whitespace-nowrap',
               isActive(`/${locale}/articles`)
                 ? 'bg-[#e6f5fe] dark:bg-[#103C68] text-[#0099DC] dark:text-[#38D5FF] border border-[#bfe6fc] dark:border-[#1e548a]'
                 : 'text-[#203a58] dark:text-[#c7ddf5] hover:text-[#0099DC] dark:hover:text-[#38D5FF] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
             )}
           >
             {t.nav.articles}
+          </Link>
+
+          <Link
+            href={`/${locale}#testimonials`}
+            className="reviews-gleam-link inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13.5px] font-black transition-transform duration-200 hover:-translate-y-0.5 active:scale-95 whitespace-nowrap"
+          >
+            <Star size={14} className="fill-amber-500 text-amber-500 dark:fill-amber-300 dark:text-amber-300 shrink-0" />
+            <span>{isAr ? 'آراء العملاء' : 'Reviews'}</span>
           </Link>
         </div>
 
@@ -434,6 +443,7 @@ export function Navbar({ locale }: NavbarProps) {
                   { href: `/${locale}#hub-ecosystem`, label: isAr ? 'منتجاتنا ومنظومة دعيدر هب' : 'Products & Daidar Hub' },
                   { href: `/${locale}/portfolio`, label: t.nav.portfolio },
                   { href: `/${locale}/articles`, label: t.nav.articles },
+                  { href: `/${locale}#testimonials`, label: isAr ? 'آراء العملاء' : 'Client Reviews', gleam: true },
                   { href: `/${locale}#solution-finder`, label: isAr ? 'ما الحل المناسب لمشروعك؟' : 'Solution Finder' },
                 ].map((link) => (
                   <Link
@@ -441,13 +451,18 @@ export function Navbar({ locale }: NavbarProps) {
                     href={link.href}
                     onClick={() => setIsMenuOpen(false)}
                     className={clsx(
-                      'px-4 py-3 rounded-xl text-[15px] font-bold transition-all',
-                      isActive(link.href)
-                        ? 'text-[#0099DC] dark:text-[#38D5FF] bg-[#e6f5fe] dark:bg-[#103C68]'
-                        : 'text-[#071B33] dark:text-[#eef5fe] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
+                      'px-4 py-3 rounded-xl text-[15px] font-bold transition-all flex items-center gap-2',
+                      'gleam' in link && link.gleam
+                        ? 'reviews-gleam-link font-black'
+                        : isActive(link.href)
+                          ? 'text-[#0099DC] dark:text-[#38D5FF] bg-[#e6f5fe] dark:bg-[#103C68]'
+                          : 'text-[#071B33] dark:text-[#eef5fe] hover:bg-[#F4F8FC] dark:hover:bg-[#102948]'
                     )}
                   >
-                    {link.label}
+                    {'gleam' in link && link.gleam && (
+                      <Star size={16} className="fill-amber-500 text-amber-500 dark:fill-amber-300 dark:text-amber-300 shrink-0" />
+                    )}
+                    <span>{link.label}</span>
                   </Link>
                 ))}
               </div>

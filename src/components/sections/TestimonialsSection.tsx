@@ -64,7 +64,7 @@ function ReviewCard({
     >
       <SpotlightCard
         spotlightColor="rgba(245, 158, 11, 0.14)"
-        className="group h-full rounded-[26px] bg-white dark:bg-[#0c1d35] border border-[#dce8f5] dark:border-[#1b3457] p-6 sm:p-7 shadow-[0_12px_32px_rgba(7,27,51,0.06)] hover:border-[#7cd4fa] dark:hover:border-[#38D5FF]/55 hover:shadow-[0_20px_46px_rgba(0,153,220,0.14)] transition-all duration-300"
+        className="reviews-gleam-card group h-full rounded-[26px] bg-white dark:bg-[#0c1d35] border border-amber-300/60 dark:border-amber-400/30 p-6 sm:p-7 shadow-[0_12px_32px_rgba(7,27,51,0.06)] hover:border-amber-400 dark:hover:border-amber-300/70 hover:shadow-[0_20px_46px_rgba(245,158,11,0.16)] transition-all duration-300"
       >
         <div className="flex flex-col justify-between h-full relative">
           {/* Decorative Watermark Quote */}
@@ -222,7 +222,7 @@ export function TestimonialsSection({ locale }: TestimonialsSectionProps) {
         {/* Header Row */}
         <ScrollReveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12 lg:mb-14">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#e6f5fd] dark:bg-[#0d2442] border border-[#bde4fb] dark:border-[#1c3d68] px-4 py-1.5 text-xs font-extrabold text-[#0099DC] dark:text-[#38D5FF] mb-4">
+            <span className="reviews-gleam-link inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-black mb-4">
               <MessageSquareQuote size={14} />
               {isAr ? 'آراء عملائنا' : 'Client Testimonials'}
             </span>
@@ -245,7 +245,7 @@ export function TestimonialsSection({ locale }: TestimonialsSectionProps) {
 
           {/* Live Average Rating Pill */}
           {stats.count > 0 && (
-            <div className="inline-flex items-center gap-3.5 rounded-2xl bg-white dark:bg-[#0c1d35] border border-[#dce8f5] dark:border-[#1c3960] px-5 py-3.5 shadow-sm shrink-0">
+            <div className="reviews-gleam-card inline-flex items-center gap-3.5 rounded-2xl bg-white dark:bg-[#0c1d35] border border-amber-300/65 dark:border-amber-400/35 px-5 py-3.5 shadow-sm shrink-0">
               <div className="flex items-center gap-1">
                 {[1, 2, 3, 4, 5].map((star) => (
                   <Star
