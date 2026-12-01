@@ -8,14 +8,14 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
+  Building2,
   CheckCircle2,
   Clock,
-  CreditCard,
-  KeyRound,
   Layers,
-  Radar,
+  Monitor,
   ShoppingBag,
   Sparkles,
+  Users,
 } from 'lucide-react'
 import clsx from 'clsx'
 import type { Locale } from '@/types'
@@ -59,12 +59,12 @@ const MODULES: EcosystemModule[] = [
     bulletsAr: [
       'متجر سريع متوافق مع الهاتف والكمبيوتر',
       'لوحة تحكم لإدارة المنتجات والطلبات والتصنيفات',
-      'ربط مباشر بواتساب ودعم الدومين الخاص',
+      'ربط مباشر بواتساب ودعم التثبيت وكود QR للطباعة',
     ],
     bulletsEn: [
       'Fast mobile-first storefront with 5 themes',
       'Simple dashboard for products, categories, and orders',
-      'Direct WhatsApp ordering and custom domain support',
+      'Direct WhatsApp ordering, installable app mode, and printable QR',
     ],
     ctaAr: 'استكشف منصة متجري',
     ctaEn: 'Explore Matjari',
@@ -72,134 +72,134 @@ const MODULES: EcosystemModule[] = [
     posDesktop: 'lg:top-2 lg:start-2',
   },
   {
-    id: 'systems',
-    status: 'live',
+    id: 'erp',
+    status: 'soon',
     icon: Layers,
-    titleAr: 'إدارة الأنظمة',
-    titleEn: 'System Management',
-    shortAr: 'تشغيل ومراقبة مركزية',
-    shortEn: 'Central Operations',
+    titleAr: 'نظام ERP',
+    titleEn: 'ERP System',
+    shortAr: 'تخطيط موارد المؤسسات',
+    shortEn: 'Enterprise Resource Planning',
     descAr:
-      'الوصول إلى أنظمتك ومنتجاتك المرتبطة بدعيدر هب من لوحة واحدة منظمة، مع خيار خدمة إدارة السيستم لمتابعة التشغيل اليومي.',
+      'نظام متكامل لتخطيط موارد الشركات والأنشطة التجارية (ERP)، يربط المبيعات والمشتريات والمخزون والحسابات المالية والفروع في نظام واحد منظم.',
     descEn:
-      'Access and coordinate all your active Daidar systems from one hub, with optional hands-on operational management.',
+      'An integrated Enterprise Resource Planning (ERP) suite connecting sales, purchasing, inventory, accounting, and branches in one structured system.',
     bulletsAr: [
-      'عرض موحد لكل خدماتك وأنظمتك النشطة',
-      'دعم فني منظم وتحديثات مستمرة',
-      'إمكانية التوسع وإضافة وحدات جديدة بسهولة',
+      'إدارة المخزون والمشتريات وحركة البضاعة بدقة',
+      'حسابات مالية وتقارير مصروفات وأرباح واضحة',
+      'ربط مركزي بين أقسام الشركة لتقليل الأخطاء اليدوية',
     ],
     bulletsEn: [
-      'Unified view of all your active digital tools',
-      'Structured technical support and smooth updates',
-      'Modular growth without starting over',
+      'Accurate inventory, purchasing, and stock movement tracking',
+      'Structured financial accounts, expenses, and profit reports',
+      'Central coordination across departments with fewer manual errors',
     ],
-    ctaAr: 'افتح دعيدر هب',
-    ctaEn: 'Open Daidar Hub',
-    href: '/hub',
+    ctaAr: 'اطلب نظام ERP مخصص',
+    ctaEn: 'Request Custom ERP',
+    href: '/request?service=erp',
     posDesktop: 'lg:top-2 lg:end-2',
   },
   {
-    id: 'track',
-    status: 'live',
-    icon: Radar,
-    titleAr: 'تتبع المشاريع',
-    titleEn: 'Project Tracking',
-    shortAr: 'شفافية خطوة بخطوة',
-    shortEn: 'Milestone Tracking',
+    id: 'crm',
+    status: 'soon',
+    icon: Users,
+    titleAr: 'نظام CRM',
+    titleEn: 'CRM System',
+    shortAr: 'إدارة علاقات العملاء',
+    shortEn: 'Customer Relationship Mgmt',
     descAr:
-      'تابع تنفيذ مشروعك البرمجي لحظة بلحظة عبر كود متابعة خاص يعرض المراحل المنجزة، التحديثات الحالية، والخطوة القادمة.',
+      'نظام لإدارة علاقات العملاء (CRM) يساعدك على متابعة العملاء المحتملين من أول تواصل حتى التعاقد، مع حفظ سجل المحادثات ومواعيد المتابعة.',
     descEn:
-      'Follow your custom software project live using your tracking code—see completed milestones and current engineering progress.',
+      'A Customer Relationship Management (CRM) system to track leads from first contact to closing, keeping communication logs and follow-ups organized.',
     bulletsAr: [
-      'عرض واضح لنسبة الإنجاز والمراحل المعتمدة',
-      'سجل تحديثات منظم بدون تشتت في الرسائل',
-      'وصول سريع من أي جهاز في أي وقت',
+      'قاعدة بيانات منظمة للعملاء المحتملين والحاليين',
+      'سجل كامل لمرات التواصل والملاحظات وحالة كل عميل',
+      'صلاحيات واضحة لتنظيم عمل فريق المبيعات والمتابعة',
     ],
     bulletsEn: [
-      'Clear milestone progress and status visibility',
-      'Organized update timeline with zero guesswork',
-      'Accessible anytime from mobile or desktop',
+      'Organized database for leads and existing customers',
+      'Complete contact history, notes, and deal status tracking',
+      'Role-based permissions to coordinate your sales team',
     ],
-    ctaAr: 'تتبع مشروعك الآن',
-    ctaEn: 'Track a Project',
-    href: '/track',
+    ctaAr: 'اطلب نظام CRM مخصص',
+    ctaEn: 'Request Custom CRM',
+    href: '/request?service=crm',
     posDesktop: 'lg:top-1/2 lg:-translate-y-1/2 lg:start-0',
   },
   {
-    id: 'subscriptions',
-    status: 'live',
-    icon: CreditCard,
-    titleAr: 'إدارة الاشتراكات',
-    titleEn: 'Subscriptions',
-    shortAr: 'باقات وتجديد واضح',
-    shortEn: 'Clear Billing & Plans',
+    id: 'internal',
+    status: 'soon',
+    icon: Building2,
+    titleAr: 'الأنظمة الداخلية',
+    titleEn: 'Internal Systems',
+    shortAr: 'إدارة الفريق والعمليات',
+    shortEn: 'Internal Operations Suite',
     descAr:
-      'إدارة اشتراكاتك وتواريخ الصلاحية وتجديد الباقات بوضوح تام عبر InstaPay و Vodafone Cash والتحويل البنكي دون تعقيد.',
+      'أنظمة داخلية (Internal Systems) مخصصة لإدارة تشغيل الشركة من الداخل: الموظفين، الحضور والانصراف، الرواتب، المهام اليومية، وسير العمل بين الأقسام.',
     descEn:
-      'Manage active plans, renewal dates, and upgrades transparently with InstaPay, Vodafone Cash, and bank transfer support.',
+      'Internal company systems built to organize daily operations: staff accounts, attendance and shifts, payroll, tasks, and cross-team workflows.',
     bulletsAr: [
-      'متابعة تاريخ انتهاء الاشتراك وتنبيهات التجديد',
-      'شفافية كاملة في الباقات بدون مصاريف مخفية',
-      'تفعيل سريع ومراجعة مباشرة من فريقنا',
+      'إدارة الموظفين والصلاحيات والورديات والحضور والانصراف',
+      'تنظيم المهام اليومية وتقارير الإنجاز وسير العمل الداخلي',
+      'لوحات متابعة مركزية للإدارة بوضوح وأمان',
     ],
     bulletsEn: [
-      'Clear renewal dates and plan visibility',
-      'Transparent pricing with zero hidden fees',
-      'Fast verification and activation by our team',
+      'Staff management, permissions, shifts, and attendance tracking',
+      'Daily task coordination, progress reports, and internal workflows',
+      'Centralized management visibility with secure access controls',
     ],
-    ctaAr: 'عرض منظومة هب',
-    ctaEn: 'View Hub Plans',
-    href: '/hub',
+    ctaAr: 'اطلب نظامًا داخليًا مخصصًا',
+    ctaEn: 'Request Internal System',
+    href: '/request?service=internal',
     posDesktop: 'lg:top-1/2 lg:-translate-y-1/2 lg:end-0',
   },
   {
-    id: 'sso',
-    status: 'live',
-    icon: KeyRound,
-    titleAr: 'الحساب الموحد',
-    titleEn: 'Unified Account',
-    shortAr: 'دخول واحد آمن',
-    shortEn: 'Single Secure Login',
+    id: 'flow',
+    status: 'soon',
+    icon: Monitor,
+    titleAr: 'دعيدر فلو (POS)',
+    titleEn: 'Daidar Flow (POS)',
+    shortAr: 'نقطة البيع والكاشير',
+    shortEn: 'Desktop POS & Inventory',
     descAr:
-      'حساب واحد يمنحك الدخول الآمن إلى متجرك، لوحة دعيدر هب، وخدماتك المرتبطة مع دعم تسجيل الدخول عبر Google.',
+      'نظام سطح مكتب عملي لإدارة الكاشير ونقاط البيع والمخزون والباركود للأنشطة التجارية والمحلات بواجهة سريعة وسهلة الاستخدام.',
     descEn:
-      'One secure identity across your storefront, Daidar Hub workspace, and connected tools, including Google Sign-In.',
+      'A fast desktop point-of-sale and inventory system tailored for retail shops, barcode billing, and daily counter operations.',
     bulletsAr: [
-      'دخول سريع بحساب Google أو البريد الإلكتروني',
-      'حماية الجلسات وتشفير HTTPS كامل',
-      'تجربة سلسة بين جميع منتجات دعيدر',
+      'شاشة بيع وكاشير سريعة وفواتير منظمة للعمل اليومي',
+      'متابعة فورية للكميات والباركود وأسعار المنتجات',
+      'مصمم للعمل بثبات على أجهزة الكمبيوتر داخل المحل',
     ],
     bulletsEn: [
-      'Fast sign-in via Google or email',
-      'Protected sessions over full HTTPS encryption',
-      'Seamless navigation across Daidar products',
+      'Fast counter checkout and structured daily invoicing',
+      'Real-time product, barcode, and stock visibility',
+      'Built for reliable desktop operation in physical stores',
     ],
-    ctaAr: 'الدخول إلى حسابك',
-    ctaEn: 'Sign In to Hub',
-    href: '/hub',
+    ctaAr: 'استفسر عن دعيدر فلو',
+    ctaEn: 'Inquire About Daidar Flow',
+    href: '/request?service=pos',
     posDesktop: 'lg:bottom-2 lg:start-2',
   },
   {
-    id: 'future',
+    id: 'integrations',
     status: 'soon',
     icon: Activity,
-    titleAr: 'المنتجات المستقبلية',
-    titleEn: 'Upcoming Modules',
-    shortAr: 'Daidar Flow وتكاملات',
-    shortEn: 'Daidar Flow & More',
+    titleAr: 'التكاملات والتقارير',
+    titleEn: 'Integrations & Analytics',
+    shortAr: 'ربط الأنظمة ولوحات المتابعة',
+    shortEn: 'Connected Business Insights',
     descAr:
-      'نعمل حاليًا على توسيع منظومة دعيدر هب بإضافات جديدة لنقاط البيع (POS) والمخزون والتكاملات السحابية لخدمة نمو أعمالك.',
+      'طبقة تكامل موحدة تربط متجرك الإلكتروني بأنظمة ERP وCRM والأنظمة الداخلية، لتتابع بيانات نشاطك وتقاريرك من مكان واحد.',
     descEn:
-      'We are actively expanding Daidar Hub with upcoming POS, inventory, and cloud automation modules built for growing teams.',
+      'A unified integration layer connecting your online store with ERP, CRM, and internal systems so your business data stays in sync.',
     bulletsAr: [
-      'إضافات نقاط البيع وإدارة المخزون (قيد التطوير)',
-      'تكامل أعمق بين المتجر ونظام المحاسبة',
-      'يمكنك طلب بناء نسختك المخصصة الآن عبر فريقنا',
+      'مزامنة الطلبات والعملاء بين المتجر والأنظمة الإدارية',
+      'تقارير موحدة لمتابعة الأداء واتخاذ قرارات أوضح',
+      'إمكانية التوسع وإضافة وحدات جديدة مع نمو عملك',
     ],
     bulletsEn: [
-      'POS and inventory expansion modules (in development)',
-      'Deeper sync between storefronts and accounting',
-      'Need it sooner? Request a custom build today',
+      'Sync orders and customer records across store and back-office tools',
+      'Unified performance reports for clearer decisions',
+      'Modular expansion as your business grows',
     ],
     ctaAr: 'اطلب حلاً مخصصًا الآن',
     ctaEn: 'Request Custom Solution',
@@ -403,8 +403,8 @@ export function HubBannerSection({ locale }: HubBannerSectionProps) {
                             ? 'متاح الآن'
                             : 'Live'
                           : isAr
-                          ? 'قيد التطوير'
-                          : 'In Dev'}
+                            ? 'قيد التطوير'
+                            : 'In Dev'}
                       </span>
                     </div>
                     <div className="text-xs font-black text-white leading-snug">
@@ -457,8 +457,8 @@ export function HubBannerSection({ locale }: HubBannerSectionProps) {
                             ? 'متاح'
                             : 'Live'
                           : isAr
-                          ? 'قريبًا'
-                          : 'Soon'}
+                            ? 'قريبًا'
+                            : 'Soon'}
                       </span>
                     </div>
                     <div className="text-xs font-black text-white">
@@ -514,8 +514,8 @@ export function HubBannerSection({ locale }: HubBannerSectionProps) {
                           ? 'متاح الآن'
                           : 'Available Now'
                         : isAr
-                        ? 'قيد التطوير / قريبًا'
-                        : 'In Development'}
+                          ? 'قيد التطوير / قريبًا'
+                          : 'In Development'}
                     </span>
                   </div>
 
