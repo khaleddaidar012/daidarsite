@@ -4,6 +4,7 @@ import { HeroSection } from '@/components/sections/HeroSection'
 import { ServicesSection } from '@/components/sections/ServicesSection'
 import { HubBannerSection } from '@/components/sections/HubBannerSection'
 import { PortfolioPreview } from '@/components/sections/PortfolioPreview'
+import { TestimonialsSection } from '@/components/sections/TestimonialsSection'
 import { WhyDaidarSection } from '@/components/sections/WhyDaidarSection'
 import { ProcessSection } from '@/components/sections/ProcessSection'
 import { SolutionFinderSection } from '@/components/sections/SolutionFinderSection'
@@ -41,6 +42,7 @@ export default async function HomePage({ params }: Props) {
       <ServicesSection locale={locale} />
       <HubBannerSection locale={locale} />
       <PortfolioPreview locale={locale} />
+      <TestimonialsSection locale={locale} />
       <WhyDaidarSection locale={locale} />
       <ProcessSection locale={locale} />
       <SolutionFinderSection locale={locale} />
