@@ -23,7 +23,7 @@ type ContactLog={
  created_by_name:string
  contacted_at:number
 }
-type Staff={id:string;name:string;active:number;can_view:number;can_edit:number}
+type Staff={id:string;name:string;active:number;can_view:number;can_edit:number;can_add:number;can_delete:number}
 
 const statuses:Record<string,string>={interested:'مهتم',no_response:'لم يرد',subscribed:'اشترك'}
 const services:Record<string,string>={subscription_store:'متجر إلكتروني باشتراك'}
@@ -68,6 +68,7 @@ export default function CrmManager({scope='admin'}:{scope?:'admin'|'employee'}){
  const [form,setForm]=useState(blank)
  const [editing,setEditing]=useState(false)
  const [creating,setCreating]=useState(true)
+ const [canAdd,setCanAdd]=useState(scope==='admin'),[canDelete,setCanDelete]=useState(scope==='admin')
  const [canEdit,setCanEdit]=useState(scope==='admin')
  const [search,setSearch]=useState('')
  const [query,setQuery]=useState('')
@@ -100,7 +101,7 @@ export default function CrmManager({scope='admin'}:{scope?:'admin'|'employee'}){
   const r=await fetch(`/api/${scope}/crm${queryString}`,{method,cache:'no-store',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
   const d=await r.json().catch(()=>({}))
   if(!r.ok){
-   if(r.status===403){setCanEdit(false);setRows([]);setEditing(false)}
+   if(r.status===403){setCanEdit(false);setCanAdd(false);setCanDelete(false);setRows([]);setEditing(false)}
    throw new Error(d.error||'تعذر تنفيذ العملية')
   }
   return d
@@ -113,7 +114,7 @@ export default function CrmManager({scope='admin'}:{scope?:'admin'|'employee'}){
   const id=++sequence.current
   setLoading(true);setError('');setRows([])
   api('GET',undefined,'?'+new URLSearchParams({q:query,status,service,page:String(page)}))
-   .then(d=>{if(active&&sequence.current===id){setRows(d.leads);setTotal(d.total);setCanEdit(d.can_edit)}})
+   .then(d=>{if(active&&sequence.current===id){setRows(d.leads);setTotal(d.total);setCanEdit(d.can_edit);setCanAdd(d.can_add);setCanDelete(d.can_delete)}})
    .catch(e=>{if(active)setError(e.message)})
    .finally(()=>{if(active)setLoading(false)})
   return()=>{active=false}
@@ -239,7 +240,7 @@ export default function CrmManager({scope='admin'}:{scope?:'admin'|'employee'}){
    </div>
    <div className="flex flex-wrap gap-2">
     {scope==='admin'&&<button type="button" disabled={busy} onClick={()=>showStaff?setShowStaff(false):void permissions()} className="inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold disabled:opacity-50"><ShieldCheck size={17}/>صلاحيات الفريق</button>}
-    {canEdit&&<button type="button" disabled={busy} onClick={()=>{setForm({...blank,id:crypto.randomUUID()});setCreating(true);setEditing(true);setError('');setNotice('')}} className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"><Plus size={18}/>إضافة عميل</button>}
+    {canAdd&&<button type="button" disabled={busy} onClick={()=>{setForm({...blank,id:crypto.randomUUID()});setCreating(true);setEditing(true);setError('');setNotice('')}} className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"><Plus size={18}/>إضافة عميل</button>}
    </div>
   </header>
 
@@ -251,16 +252,16 @@ export default function CrmManager({scope='admin'}:{scope?:'admin'|'employee'}){
    <p className="text-xs text-slate-500">التعديل يشمل إضافة العملاء وتغيير بياناتهم وتسجيل مرات التواصل، ويستلزم العرض. تُحفظ كل صلاحية فور تغييرها.</p>
    {staff.map(person=><div key={person.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3">
     <span className="text-sm font-bold">{person.name}{!person.active&&<small className="ms-2 text-slate-500">حساب موقوف</small>}</span>
-    <div className="flex gap-5">
-     {(['can_view','can_edit'] as const).map(key=><label key={key} className="flex items-center gap-2 text-sm">
+    <div className="flex flex-wrap gap-4">
+     {(['can_view','can_add','can_edit','can_delete'] as const).map(key=><label key={key} className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={person[key]===1} disabled={busy||!person.active} onChange={async e=>{
        const checked=e.target.checked
        const next={...person,[key]:checked?1:0}
-       if(key==='can_edit'&&checked)next.can_view=1
-       if(key==='can_view'&&!checked)next.can_edit=0
+       if(key!=='can_view'&&checked)next.can_view=1
+       if(key==='can_view'&&!checked){next.can_edit=0;next.can_add=0;next.can_delete=0}
        setBusy(true);setError('')
        try{
-        await api('POST',{action:'permissions',employee_id:person.id,can_view:next.can_view,can_edit:next.can_edit})
+        await api('POST',{action:'permissions',employee_id:person.id,can_view:next.can_view,can_edit:next.can_edit,can_add:next.can_add,can_delete:next.can_delete})
         setStaff(list=>list.map(p=>p.id===person.id?next:p))
         setNotice('تم حفظ صلاحيات '+person.name)
        }catch(err){
@@ -268,14 +269,14 @@ export default function CrmManager({scope='admin'}:{scope?:'admin'|'employee'}){
        }finally{
         setBusy(false)
        }
-      }}/>{key==='can_view'?'عرض':'إضافة وتعديل'}
+      }}/>{{can_view:'مشاهدة',can_add:'إضافة',can_edit:'تعديل',can_delete:'حذف'}[key]}
      </label>)}
     </div>
    </div>)}
    {!staff.length&&<p className="text-sm">لا يوجد موظفون مسجلون.</p>}
   </section>}
 
-  {editing&&canEdit&&<form onSubmit={save} className="grid gap-4 rounded-2xl border border-violet-200 bg-violet-50/30 p-4 sm:grid-cols-2">
+  {editing&&(creating?canAdd:canEdit)&&<form onSubmit={save} className="grid gap-4 rounded-2xl border border-violet-200 bg-violet-50/30 p-4 sm:grid-cols-2">
    <h3 className="font-bold sm:col-span-2">{creating?'إضافة عميل جديد':'تعديل بيانات العميل'}</h3>
    {(['name','location','phone'] as const).map(key=><label key={key} className="text-sm font-bold">{{name:'اسم العميل',location:'مكان التواجد',phone:'رقم التليفون'}[key]}<input required disabled={busy} type={key==='phone'?'tel':'text'} dir={key==='phone'?'ltr':undefined} maxLength={key==='name'?160:key==='location'?200:40} className={field} value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})}/></label>)}
    <label className="text-sm font-bold">حالة التعاقد<select disabled={busy} className={field} value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>{Object.entries(statuses).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
@@ -331,6 +332,7 @@ export default function CrmManager({scope='admin'}:{scope?:'admin'|'employee'}){
        <span>{canEdit?'تم التواصل':'سجل التواصل'}</span>
        <span className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${canEdit?'bg-white/20 text-white':'bg-emerald-200/70 text-emerald-900'}`}>{count.toLocaleString('ar-EG')}</span>
       </button>
+      {canDelete&&<button type="button" disabled={busy} className="rounded-lg bg-red-50 px-4 py-2 text-sm font-bold text-red-700" onClick={async()=>{if(!confirm('حذف العميل «'+lead.name+'» من القائمة؟ سيُحتفظ بسجله للمراجعة.'))return;setBusy(true);setError('');try{await api('POST',{action:'delete',id:lead.id,revision:lead.revision});setRevision(n=>n+1);if(form.id===lead.id)setEditing(false);setNotice('تم حذف العميل من القائمة')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}}>حذف العميل</button>}
       {canEdit&&<button type="button" disabled={busy} className="rounded-lg bg-violet-50 px-4 py-2 text-sm font-bold text-violet-700 transition hover:bg-violet-100 disabled:opacity-50" onClick={()=>{
        setForm({id:lead.id,name:lead.name,location:lead.location,phone:lead.phone,status:lead.status,service:lead.service,note:lead.note,revision:lead.revision})
        setCreating(false);setEditing(true);setError('');setNotice('')

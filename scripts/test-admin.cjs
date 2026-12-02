@@ -345,6 +345,24 @@ async function test() {
   assert.equal((await employeeCall('crm?action=contacts&lead_id='+lead.id,'GET',undefined,employeeCookie)).status,403)
   assert.equal((await employeeCall('crm','POST',{action:'log_contact',id:crypto.randomUUID(),lead_id:lead.id,channel:'whatsapp',note:'مرفوض'},employeeCookie)).status,403)
   assert.equal((await employeeCall('crm','POST',{...change,revision:2},employeeCookie)).status,403)
+  const crmAccount={...employeeForm,id:storeEmployeeId,password:'',crm_view:1,crm_add:1,crm_edit:0,crm_delete:0};
+  assert.equal((await call('employees','POST',crmAccount,cookie)).status,200);
+  const crmAdded={...lead,id:crypto.randomUUID(),name:'إضافة فقط'};
+  assert.equal((await employeeCall('crm','POST',crmAdded,employeeCookie)).status,200);
+  const granularList=(await (await employeeCall('crm','GET',undefined,employeeCookie)).json());assert.equal(granularList.can_add,true);assert.equal(granularList.can_edit,false);assert.equal(granularList.can_delete,false);
+  assert.equal((await employeeCall('crm','POST',{...crmAdded,action:'update',revision:1},employeeCookie)).status,403);
+  assert.equal((await employeeCall('crm','POST',{action:'delete',id:crmAdded.id,revision:1},employeeCookie)).status,403);
+  assert.equal((await call('employees','POST',{...crmAccount,crm_add:0,crm_delete:1},cookie)).status,200);
+  assert.equal((await employeeCall('crm','POST',{...lead,id:crypto.randomUUID()},employeeCookie)).status,403);
+  assert.equal((await employeeCall('crm','POST',{action:'delete',id:crmAdded.id,revision:1},employeeCookie)).status,200);
+  assert.ok(sqlite.prepare('SELECT deleted_at FROM crm_leads WHERE id=?').get(crmAdded.id).deleted_at);
+  assert.equal((await (await employeeCall('crm','GET',undefined,employeeCookie)).json()).leads.some(x=>x.id===crmAdded.id),false);
+  assert.equal((await employeeCall('crm?action=contacts&lead_id='+crmAdded.id,'GET',undefined,employeeCookie)).status,404);
+  const staffCrm=(await (await call('employees','GET',undefined,cookie)).json()).employees.find(x=>x.id===storeEmployeeId);assert.equal(staffCrm.crm_delete,1);assert.equal(staffCrm.crm_add,0);assert.equal(staffCrm.crm_view,1);
+  assert.equal((await call('employees','POST',{...crmAccount,crm_view:0},cookie)).status,422);
+  assert.equal((await call('employees','POST',{...crmAccount,crm_view:0,crm_add:0,crm_edit:0,crm_delete:0},cookie)).status,200);
+  assert.equal((await employeeCall('crm','GET',undefined,employeeCookie)).status,403);
+
 
   assert.equal((await call('employees', 'POST', { ...employeeForm, id: storeEmployeeId, password: '', create_store: 1, manage_store_subscriptions: 1, view_ecosystem_stats: 1 }, cookie)).status, 200)
   sqlite.exec(`CREATE TABLE IF NOT EXISTS stores(id TEXT PRIMARY KEY,name TEXT NOT NULL,is_active INTEGER NOT NULL DEFAULT 0,updated_at TEXT);
