@@ -25,7 +25,7 @@ import EcosystemPanel from '../../../shared/EcosystemPanel';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildDaidarSupportWhatsAppUrl, normalizeWhatsAppPhone } from '../../../shared/whatsapp';
 import { storefrontUrl, preferredStorefrontUrl } from '../services/storefront-url';
-import { displayStorePlan, freeStorePlanName, isPaidStoreSubscription } from '../../lib/store-status';
+import { displayStorePlan, freeStorePlanName, isPaidStoreSubscription, effectiveStoreStatus } from '../../lib/store-status';
 import {
   Package,
   ShoppingBag,
@@ -260,27 +260,13 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
         })
         .catch(() => { });
     };
-    const timer = window.setInterval(poll, 30000);
-    return () => window.clearInterval(timer);
+    const refreshSubscription=()=>{if(document.visibilityState==='hidden')return;void api.session().then(session=>{if(session?.store?.id===store.id){setStore(session.store);setSubscription(session.subscription)}}).catch(()=>{})};
+    const timer = window.setInterval(()=>{poll();refreshSubscription()}, 30000);
+    window.addEventListener('focus',refreshSubscription);
+    return () => {window.clearInterval(timer);window.removeEventListener('focus',refreshSubscription)};
   }, [store?.id, syncOrderNotifications]);
 
-  const start = subscription?.start_date ? Date.parse(subscription.start_date + 'T00:00:00Z') : Number.NaN;
-  const end = subscription?.end_date ? Date.parse(subscription.end_date + 'T23:59:59.999Z') : Number.NaN;
-  const effectiveStatus =
-    store?.effective_status ||
-    (store?.is_active !== 1
-      ? 'awaiting_activation'
-      : !subscription
-        ? 'unsubscribed'
-        : !['active', 'trial'].includes(subscription.status)
-          ? subscription.status
-          : !Number.isFinite(start) || !Number.isFinite(end)
-            ? 'awaiting_activation'
-            : start > Date.now()
-              ? 'scheduled'
-              : end < Date.now()
-                ? 'expired'
-                : subscription.status);
+  const effectiveStatus=store?effectiveStoreStatus(user.is_active??1,store.is_active,subscription):'awaiting_activation';
 
   const active = !!store && ['active', 'trial'].includes(effectiveStatus);
   const paidSubscription = subscription
@@ -288,13 +274,8 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       ? subscription.is_paid
       : isPaidStoreSubscription(subscription)
     : false;
-  const hasActivePaid =
-    !!store &&
-    (typeof store.is_paid_subscription === 'boolean'
-      ? store.is_paid_subscription
-      : paidSubscription && effectiveStatus === 'active');
-  const needsUpgrade =
-    !!store && (typeof store.needs_upgrade === 'boolean' ? store.needs_upgrade : !hasActivePaid);
+  const hasActivePaid=!!store&&paidSubscription&&effectiveStatus==='active';
+  const needsUpgrade=!!store&&!hasActivePaid;
   const currentPlanLabel = hasActivePaid ? displayStorePlan(subscription, ar) : freeStorePlanName(ar);
   const ecosystemStatus = hasActivePaid
     ? 'active'
@@ -320,7 +301,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   const [preferredUrl, setPreferredUrl] = useState('');
   useEffect(() => {
     setPreferredUrl('');
-    if (store) void preferredStorefrontUrl(store.id).then(setPreferredUrl);
+    if (store) void preferredStorefrontUrl(store.id).then(setPreferredUrl).catch(()=>setPreferredUrl(''));
   }, [store?.id]);
   const hasDomain = !!preferredUrl && new URL(preferredUrl).hostname !== window.location.hostname;
   const storeUrl = preferredUrl || (store ? storefrontUrl(store.id) : '');
@@ -385,7 +366,9 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(storeUrl);
+      if(!store)return;
+      const url=await preferredStorefrontUrl(store.id);setPreferredUrl(url);
+      await navigator.clipboard.writeText(url);
       setCopied(true);
       showToast(text('تم نسخ رابط المتجر', 'Store link copied'));
       window.setTimeout(() => setCopied(false), 2000);
@@ -395,13 +378,14 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   }
 
   async function shareStore() {
-    if (!storeUrl) return;
+    if(!store)return;
+    let shareUrl:string;try{shareUrl=await preferredStorefrontUrl(store.id);setPreferredUrl(shareUrl)}catch{setError(text('تعذر تحميل رابط المتجر. حاول مجددًا.','Unable to load the store link. Please retry.'));return}
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: store?.name || text('متجري', 'My Store'),
           text: text(`تسوّق الآن من متجر ${store?.name || ''}`, `Shop now at ${store?.name || 'our store'}`),
-          url: storeUrl,
+          url: shareUrl,
         });
         return;
       } catch {

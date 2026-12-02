@@ -41,7 +41,7 @@ export default function EmployeesManager({ onUnauthorized }: { onUnauthorized: (
   }, [month])
   async function save(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError(''); setNotice('')
-    try { await callApi('admin', 'employees', 'POST', { ...form, hourly_rate_piasters: Math.round(Number(form.hourly_rate || 0) * 100), monthly_salary_piasters: Math.round(Number(form.monthly_salary || 0) * 100), weekly_days_off: form.weekly_days_off, max_daily_hours: Number(form.max_daily_hours), max_monthly_hours: Number(form.max_monthly_hours) }); setForm(blank); setRevision(n => n + 1); setNotice('تم حفظ الحساب وسعر الساعة وحدود الساعات وأيام الراحة.') } catch (e) { fail(e as Error) } finally { setBusy(false) }
+    try { const {weekly_work_windows,work_schedule_locked,work_schedule_effective_day,...account}=form as typeof form & {weekly_work_windows?:unknown;work_schedule_locked?:unknown;work_schedule_effective_day?:unknown}; await callApi('admin', 'employees', 'POST', { ...account, hourly_rate_piasters: Math.round(Number(form.hourly_rate || 0) * 100), monthly_salary_piasters: Math.round(Number(form.monthly_salary || 0) * 100), weekly_days_off: form.weekly_days_off, max_daily_hours: Number(form.max_daily_hours), max_monthly_hours: Number(form.max_monthly_hours) }); setForm(blank); setRevision(n => n + 1); setNotice('تم حفظ الحساب وسعر الساعة وحدود الساعات وأيام الراحة.') } catch (e) { fail(e as Error) } finally { setBusy(false) }
   }
   async function deleteEmployee(employee: Employee) {
     const confirmed = window.confirm(`هل تريد حذف حساب ${employee.name}؟ سيتم إيقاف دخوله للموقع فورًا، مع الاحتفاظ بسجلات الحضور والغياب والمرتبات.`)

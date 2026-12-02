@@ -1,3 +1,4 @@
+import {storefrontUrl} from '../../../matjari/src/services/storefront-url'
 import type {
   AuditRow,
   CustomerOverviewPayload,
@@ -110,6 +111,7 @@ export const adminApi = {
       { method: 'PUT', body: '{}' }
     )
   },
+  cancelStoreSubscription(storeId:string){return requestJson<{success:boolean}>(`/api/ecosystem/admin/store/admin/merchants/${encodeURIComponent(storeId)}/cancel-subscription`,{method:'POST',body:'{}'})},
   renewStoreSubscription(storeId: string, months: number) {
     return requestJson<{ success: boolean; subscription: StoreMerchantDetail['subscription'] }>(
       `/api/ecosystem/admin/store/admin/merchants/${encodeURIComponent(storeId)}/renew-subscription`,
@@ -347,6 +349,5 @@ export const adminApi = {
 }
 
 export function buildStorefrontUrl(storeId: string): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : ''
-  return `${origin}/ar/hub/stores/?store=${encodeURIComponent(storeId)}`
+  return storefrontUrl(storeId)
 }

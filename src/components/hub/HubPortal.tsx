@@ -183,7 +183,7 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
         <div className="flex items-center gap-3 font-extrabold text-[#102d4e] dark:text-white"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-sky-500 text-white"><Blocks /></span><span className="text-xl">{t.hub}<small className="block text-[10px] tracking-[0.2em] font-medium text-slate-500">DAIDAR HUB</small></span></div>
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href={`/${locale}/hub/stores/?view=merchant_login`}
+            href={`/store-login?lang=${locale}`}
             className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2 text-sm font-bold text-white shadow-sm hover:from-emerald-700 hover:to-teal-700 transition"
             title={ar ? 'منصة متجري للمتاجر الإلكترونية' : 'Matjari E-commerce Platform'}
           >

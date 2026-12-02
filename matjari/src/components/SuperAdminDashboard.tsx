@@ -143,20 +143,15 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   const showEmployeeRenewalProof=async(id:string)=>{try{const blob=await api.getEmployeeStoreRenewalProof(id);setProofPreview({id,url:URL.createObjectURL(blob)})}catch(err:any){setEmployeeRenewalError(err.message||'تعذر تحميل إيصال التجديد')}};
   const reviewEmployeeRenewal=async(id:string,status:'approved'|'rejected')=>{try{setReviewingRequestId(id);setEmployeeRenewalError('');await api.reviewEmployeeStoreRenewalRequest(id,status);await Promise.all([loadEmployeeRenewalRequests(),status==='approved'?Promise.all([loadMerchants(),loadPaymentRequests()]):Promise.resolve()])}catch(err:any){setEmployeeRenewalError(err.message||'تعذرت مراجعة طلب التجديد')}finally{setReviewingRequestId(null)}};
 
-  const handleCopyStoreLink = async (storeId: string) => {
-    const url = await preferredStorefrontUrl(storeId);
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = url;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-    }
-    setCopiedStoreId(storeId);
-    setTimeout(() => setCopiedStoreId(null), 2500);
+  const handleCopyStoreLink=async(storeId:string)=>{
+    try{
+      const url=await preferredStorefrontUrl(storeId);
+      try{await navigator.clipboard.writeText(url)}catch{
+        const ta=document.createElement('textarea');ta.value=url;document.body.appendChild(ta);ta.select();
+        try{if(!document.execCommand('copy'))throw new Error('تعذر النسخ')}finally{ta.remove()}
+      }
+      setCopiedStoreId(storeId);setTimeout(()=>setCopiedStoreId(null),2500);
+    }catch(error){setMessage({type:'error',text:error instanceof Error?error.message:'تعذر نسخ رابط المتجر'})}
   };
 
   const handleCreateMerchant = async (e: React.FormEvent) => {

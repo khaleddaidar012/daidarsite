@@ -25,7 +25,8 @@ import type {
   StoreMerchantDetail,
   StorePaymentRequestRow,
 } from '../types'
-import { adminApi, buildStorefrontUrl } from '../api'
+import {openStorePreview,preferredStorefrontUrl} from '../../../../matjari/src/services/storefront-url'
+import { adminApi } from '../api'
 import { daysUntil, formatDate, formatMoneyEGP } from '../i18n'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import {
@@ -94,6 +95,8 @@ export function StoresView({
   const [renewBusy, setRenewBusy] = useState(false)
 
   // Toggle Status Confirm
+  const [cancelTarget,setCancelTarget]=useState<StoreMerchantDetail|null>(null)
+  const [cancelBusy,setCancelBusy]=useState(false)
   const [toggleTarget, setToggleTarget] = useState<StoreMerchantDetail | null>(null)
   const [toggleBusy, setToggleBusy] = useState(false)
 
@@ -303,20 +306,16 @@ export function StoresView({
     }
   }
 
-  const copyStoreLink = async (storeId: string, name: string) => {
-    const url = buildStorefrontUrl(storeId)
-    try {
-      await navigator.clipboard.writeText(url)
-    } catch {}
-    notify('info', ar ? `تم نسخ رابط متجر «${name}»` : `Copied link for "${name}"`)
-  }
+  const copyStoreLink=async(storeId:string,name:string)=>{try{await navigator.clipboard.writeText(await preferredStorefrontUrl(storeId));notify('success',ar?`تم نسخ رابط متجر «${name}»`:`Copied link for ${name}`)}catch(error){notify('error',ar?'تعذر نسخ رابط المتجر':'Unable to copy store link',error instanceof Error?error.message:undefined)}}
+  const previewStore=async(storeId:string)=>{try{await openStorePreview(storeId)}catch(error){notify('error',ar?'تعذر استعراض المتجر':'Unable to open store',error instanceof Error?error.message:undefined)}}
+  const cancelSubscription=async()=>{if(!cancelTarget||cancelBusy)return;setCancelBusy(true);try{await adminApi.cancelStoreSubscription(cancelTarget.store.id);setCancelTarget(null);await loadAll();onDataChanged();notify('success',ar?'تم إلغاء الاشتراك مع الاحتفاظ ببيانات المتجر':'Subscription cancelled; store data retained')}catch(error){notify('error',ar?'تعذر إلغاء الاشتراك':'Cancellation failed',error instanceof Error?error.message:undefined)}finally{setCancelBusy(false)}}
 
   const stats = useMemo(() => {
-    const active = merchants.filter((m) => m.store.is_active === 1)
+    const active = merchants.filter((m) => m.store.effective_status?['active','trial'].includes(m.store.effective_status):m.store.is_active===1)
     const inactive = merchants.filter((m) => m.store.is_active !== 1)
     const expired = merchants.filter((m) => {
       const d = daysUntil(m.subscription?.end_date)
-      return (d !== null && d < 0) || m.subscription?.status === 'expired'
+      return (d !== null && d <= 0) || m.subscription?.status === 'expired'
     })
     const pendingPayments = paymentRequests.filter((r) => r.status === 'pending')
     const pendingRenewals = employeeRenewals.filter((r) => r.status === 'pending')
@@ -383,7 +382,7 @@ export function StoresView({
       id: 'status',
       header: ar ? 'حالة المتجر' : 'Status',
       sortValue: (m) => m.store.is_active,
-      render: (m) => <StatusBadge status={m.store.is_active === 1 ? 'active' : 'suspended'} locale={locale} />,
+      render: (m) => <StatusBadge status={m.store.effective_status||(m.store.is_active === 1 ? 'active' : 'suspended')} locale={locale} />,
     },
     {
       id: 'subscription',
@@ -429,7 +428,7 @@ export function StoresView({
               id: 'preview',
               label: ar ? 'استعراض المتجر' : 'Open Storefront',
               icon: <ExternalLink className="h-4 w-4 text-[#008CCF]" />,
-              onClick: () => window.open(buildStorefrontUrl(m.store.id), '_blank', 'noopener,noreferrer'),
+              onClick: () => void previewStore(m.store.id),
             },
             {
               id: 'copy',
@@ -446,6 +445,10 @@ export function StoresView({
                 setRenewMode('add')
                 setRenewMonths(12)
               },
+            },
+            {
+              id: 'cancel-subscription',
+              label: ar?'إلغاء الاشتراك':'Cancel Subscription',icon:<XCircle className="h-4 w-4"/>,danger:true,onClick:()=>setCancelTarget(m),
             },
             {
               id: 'domain',
@@ -909,7 +912,7 @@ export function StoresView({
             <>
               <button
                 type="button"
-                onClick={() => window.open(buildStorefrontUrl(detailTarget.store.id), '_blank', 'noopener,noreferrer')}
+                onClick={() => void previewStore(detailTarget.store.id)}
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
               >
                 <ExternalLink className="h-4 w-4" />
@@ -942,7 +945,7 @@ export function StoresView({
               <div>
                 <p className="text-xs font-bold text-slate-500">{ar ? 'الحالة' : 'Status'}</p>
                 <div className="mt-1">
-                  <StatusBadge status={detailTarget.store.is_active === 1 ? 'active' : 'suspended'} locale={locale} />
+                  <StatusBadge status={detailTarget.store.effective_status||(detailTarget.store.is_active === 1 ? 'active' : 'suspended')} locale={locale} />
                 </div>
               </div>
               <div>
@@ -1061,6 +1064,7 @@ export function StoresView({
         )}
       </DetailDrawer>
 
+      <ConfirmDialog open={!!cancelTarget} onClose={()=>setCancelTarget(null)} onConfirm={cancelSubscription} busy={cancelBusy} danger title={ar?'إلغاء اشتراك المتجر':'Cancel store subscription'} message={ar?`إلغاء اشتراك «${cancelTarget?.store.name}» وإعادة شريط الترقية؟ سيحتفظ المتجر والحساب والطلبات والمدفوعات ببياناتها. لا يشمل ذلك استرداد أموال.`:'Cancel the subscription and restore the upgrade banner? Account, store, orders and payment history are retained. No refund is issued.'} confirmLabel={ar?'تأكيد إلغاء الاشتراك':'Confirm cancellation'} cancelLabel={ar?'رجوع':'Back'}/>
       {/* Confirm Activate/Suspend */}
       <ConfirmDialog
         open={!!toggleTarget}

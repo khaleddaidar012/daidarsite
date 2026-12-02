@@ -168,6 +168,7 @@ async function test(){
  const mountedCallbackUrl=new URL(mountedAuthorize.headers.get('location'));
  const mountedCallback=await mountedStoreRoute.onRequest({request:request('hub',mountedCallbackUrl.pathname+mountedCallbackUrl.search,'GET',undefined,cookie(mountedLogin)+'; '+hubCookie),env:mountedStoreEnv});
  assert.equal(mountedCallback.status,303);assert.equal(mountedCallback.headers.get('location'),'https://hub.example/ar/hub/stores/?view=store_owner');
+ const directLogin=new URL(navigation.storeOwnerLoginUrl('ar'),'https://hub.example');assert.equal(directLogin.pathname,'/ar/hub/login');assert.equal(navigation.safeHubReturn(directLogin.searchParams.get('return_to')),'/ar/hub/stores?view=store_owner');assert.ok(navigation.storeOwnerLoginUrl('en').startsWith('/en/hub/login?'));assert.ok(navigation.storeOwnerLoginUrl('https://evil.example').startsWith('/ar/hub/login?'));
  assert.equal(navigation.safeHubReturn('/ar/hub/subscriptions'),'/ar/hub/subscriptions');
  assert.equal(navigation.safeHubReturn('/ar/hub/stores/?view=store_owner&tab=subscription'),'/ar/hub/stores/?view=store_owner&tab=subscription');
  assert.equal(navigation.safeHubReturn('/en/hub/stores/?view=store_owner&tab=subscription'),'/en/hub/stores/?view=store_owner&tab=subscription');

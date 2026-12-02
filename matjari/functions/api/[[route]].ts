@@ -667,6 +667,16 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       }
     }
 
+    const cancelSubscriptionMatch=path.match(/^admin\/merchants\/([a-zA-Z0-9-]+)\/cancel-subscription$/);
+    if(cancelSubscriptionMatch&&method==='POST'){
+      const storeId=cancelSubscriptionMatch[1];
+      if(!await db.prepare('SELECT id FROM stores WHERE id=?').bind(storeId).first())return fail('المتجر غير موجود',404);
+      const sub=await db.prepare('SELECT id FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as any;
+      if(sub)await db.prepare("UPDATE subscriptions SET status='cancelled',updated_at=datetime('now') WHERE id=? AND status!='cancelled'").bind(sub.id).run();
+      await syncStoreResource(env,storeId);
+      return new Response(JSON.stringify({success:true}),{headers});
+    }
+
     // 4. Super Admin: Renew / Adjust Subscription (Add or Subtract Months)
     if (path.startsWith('admin/merchants/') && path.endsWith('/renew-subscription')) {
       if (method === 'POST') {

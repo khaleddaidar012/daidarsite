@@ -34,6 +34,10 @@ async function test() {
     global.fetch = async () => Response.json({ slug: 'm-random123', domain: null });
     try { const copied = await urls.preferredStorefrontUrl('store-test'); await urls.openStorePreview('store-test'); assert.equal(openedTarget, copied); assert.equal(new URL(openedTarget).pathname, '/s/m-random123'); assert.equal(new URL(openedTarget).search, ''); global.fetch = async () => Response.json({ slug: 'm-random123', domain: 'shop.example.com' }); await urls.openStorePreview('store-test'); assert.equal(openedTarget, 'https://shop.example.com/') } finally { global.fetch = priorFetch; global.window = priorWindow }
 
+    assert.equal(effectiveStoreStatus(1,1,{status:'active',start_date:'2026-11-01',end_date:'2026-11-07'},Date.parse('2026-11-07T00:00:00Z')),'expired');
+    assert.equal(needsStoreUpgrade(1,1,{status:'active',price:200,start_date:'2026-11-01',end_date:'2026-11-07'},Date.parse('2026-11-07T12:00:00Z')),true);
+    let previewClosed=false;global.window={location:{origin:'https://test.example'},open:()=>({opener:null,location:{replace:()=>{}},close:()=>{previewClosed=true}})};global.fetch=async()=>new Response('{}',{status:503});
+    try{await assert.rejects(()=>urls.openStorePreview('store-test'));assert.equal(previewClosed,true);await assert.rejects(()=>urls.preferredStorefrontUrl('store-test'))}finally{global.window=priorWindow;global.fetch=priorFetch}
     assert.equal(sqlite.prepare('SELECT count(*) AS n FROM users').get().n, 0);
     const now = Date.parse('2026-11-07T12:00:00Z');
     assert.equal(effectiveStoreStatus(1, 1, { status: 'active', start_date: '2026-11-01', end_date: '2026-11-30' }, now), 'active');
@@ -111,6 +115,15 @@ async function test() {
     assert.equal((await call('admin/employee-renewal-requests/initial-subscription/review', 'POST', { status: 'approved' }, ac)).status, 200);
     const initialSub = sqlite.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(created.merchant.store.id); assert.equal(initialSub.status, 'active'); assert.equal(initialSub.price, 600); assert.equal(initialSub.plan_name, 'الباقة الأساسية'); assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(created.merchant.store.id).is_active, 1);
     const approvedEnd = initialSub.end_date; assert.equal((await call('admin/employee-renewal-requests/initial-subscription/review', 'POST', { status: 'approved' }, ac)).status, 409); assert.equal(sqlite.prepare('SELECT end_date FROM subscriptions WHERE store_id=?').get(created.merchant.store.id).end_date, approvedEnd);
+    const cancelPath='admin/merchants/'+created.merchant.store.id+'/cancel-subscription';
+    assert.equal((await call(cancelPath,'POST',{},c1)).status,403);
+    assert.equal((await call(cancelPath,'POST',{},ac,'https://evil.example')).status,403);
+    assert.equal((await call(cancelPath,'POST',{},ac)).status,200);assert.equal((await call(cancelPath,'POST',{},ac)).status,200);
+    assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(created.merchant.store.id).is_active,1);
+    const cancelled=await data(await call('auth/session','GET',undefined,inactiveCookie));assert.equal(cancelled.store.needs_upgrade,true);assert.equal(cancelled.store.is_paid_subscription,false);assert.equal(cancelled.subscription.status,'cancelled');
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE store_id=?').get(created.merchant.store.id).n,1);
+    assert.equal((await call('store?id='+created.merchant.store.id)).status,404);
+
 
     assert.equal((await call('admin/subscription-requests', 'GET', undefined, c1)).status, 403);
     const paymentQueue = await data(await call('admin/subscription-requests', 'GET', undefined, ac)); assert.equal(paymentQueue.requests.length, 2); assert.equal(paymentQueue.requests.find(x => x.id === paymentBody.request.id).store_name, 'متجر merchant1');

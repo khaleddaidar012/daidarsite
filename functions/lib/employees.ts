@@ -269,6 +269,7 @@ export async function adminEmployees(request: Request, env: Env, path: string) {
     if (body.weekly_days_off !== undefined && (!Array.isArray(body.weekly_days_off) || body.weekly_days_off.length > 6 || body.weekly_days_off.some((day: unknown) => !Number.isInteger(day) || (day as number) < 0 || (day as number) > 6) || new Set(body.weekly_days_off).size !== body.weekly_days_off.length)) return json({ error: 'اختار أيام راحة أسبوعية صحيحة (بحد أقصى ٦ أيام)' }, 422)
     if (body.weekly_work_windows !== undefined && !validWorkWindows(body.weekly_work_windows)) return json({ error: 'راجع أوقات الورديات؛ يجب أن تكون مرتبة وغير متداخلة داخل اليوم.' }, 422)
     if (body.work_schedule_locked !== undefined && ![0, 1, true, false].includes(body.work_schedule_locked)) return json({ error: 'حالة تثبيت ساعات العمل غير صحيحة.' }, 422)
+    if(body.work_schedule_effective_day===''&&!body.weekly_work_windows&&body.work_schedule_locked===undefined)delete body.work_schedule_effective_day
     if (body.work_schedule_effective_day !== undefined && !validCalendarDay(body.work_schedule_effective_day)) return json({ error: 'تاريخ بداية الجدول غير صحيح.' }, 422)
     const email = body.email.trim().toLowerCase()
     const duplicate = await env.DB!.prepare('SELECT id FROM employees WHERE email = ? AND id != ?').bind(email, existing?.id || '').first()

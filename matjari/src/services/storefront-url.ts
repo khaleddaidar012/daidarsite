@@ -15,14 +15,14 @@ export function storefrontUrl(storeId: string, baseUrl?: string, preview = false
 
 export async function preferredStorefrontUrl(storeId:string){
  const res=await fetch('/api/store/short-link?store_id='+encodeURIComponent(storeId),{cache:'no-store'});
- if(!res.ok)return storefrontUrl(storeId);
+ if(!res.ok)throw new Error('تعذر تحميل رابط المتجر. حاول مرة أخرى.');
  const data=await res.json();
+ if(!data.domain&&(typeof data.slug!=='string'||!data.slug))throw new Error('رابط المتجر غير متاح');
  return data.domain?'https://'+data.domain+'/':new URL('/s/'+data.slug,window.location.origin).toString();
 }
 
 export async function openStorePreview(storeId:string,baseUrl?:string){
  const tab=window.open('about:blank','_blank');if(tab)tab.opener=null;
- let target=storefrontUrl(storeId);
- try{target=await preferredStorefrontUrl(storeId)}catch{}
- if(tab)tab.location.replace(target);
+ if(!tab)throw new Error('اسمح بفتح نافذة المتجر ثم حاول مرة أخرى.');
+ try{tab.location.replace(await preferredStorefrontUrl(storeId))}catch(error){tab.close();throw error}
 }

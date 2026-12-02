@@ -21,13 +21,14 @@ export async function customerOverview(env:EcoEnv,user:Identity){
       if(!row)continue;
       const sub=await env.ECOSYSTEM_STORE_DB.prepare('SELECT id,plan_name,status,start_date,end_date,price,notes FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(row.id).first();
       const paid=isPaidStoreSubscription(sub);
-      const rawStart=sub?.start_date?Date.parse(sub.start_date+'T00:00:00Z'):null,rawEnd=sub?.end_date?Date.parse(sub.end_date+'T23:59:59.999Z'):null;
+      const rawStart=sub?.start_date?Date.parse(sub.start_date+'T00:00:00Z'):null,rawEnd=sub?.end_date?Date.parse(sub.end_date+'T00:00:00Z'):null;
       const start=paid?rawStart:null,end=paid?rawEnd:null;
       const effectiveStatus=effectiveStoreStatus(row.user_active,row.is_active,sub);
       const state=serviceState(effectiveStatus,rawStart,rawEnd);
       const displayState=!paid&&(state==='active'||state==='trial')?'free':state;
       const preview=new URL(storePath,storeOrigin);preview.hostname='daidarsite2.pages.dev';preview.search=new URLSearchParams({view:'storefront',store_id:row.id}).toString();
-      let previewUrl=preview.toString();
+      const shortLink=await env.ECOSYSTEM_STORE_DB.prepare('SELECT slug FROM store_short_links WHERE store_id=? AND is_primary=1').bind(row.id).first();
+      let previewUrl=shortLink?new URL('/s/'+shortLink.slug,storeOrigin).toString():preview.toString();
       const connected=await env.ECOSYSTEM_STORE_DB.prepare("SELECT domain FROM store_domain_links WHERE store_id=? AND status='active' UNION ALL SELECT domain FROM domain_requests WHERE store_id=? AND status='active' LIMIT 1").bind(row.id,row.id).first();
       if(connected)previewUrl='https://'+connected.domain+'/';
       services.push({id:row.id,system:'store',title:row.name,plan:displayStorePlan(sub),status:displayState,start,end,is_paid:paid,needs_upgrade:needsStoreUpgrade(row.user_active,row.is_active,sub),can_access:['active','trial'].includes(state),preview_url:previewUrl});

@@ -768,6 +768,20 @@ async function test() {
     assert.equal(latestReport.records.filter(r=>r.day==='2026-10-02').length,2)
 
   } finally { Date.now = oldNow }
+  const resetInput={...employeeForm,name:'Password reset regression',email:'reset-regression@example.com',password:'Original password 123'};
+  assert.equal((await call('employees','POST',resetInput,cookie)).status,200);
+  const resetEmployee=sqlite.prepare('SELECT * FROM employees WHERE email=?').get(resetInput.email);
+  const scheduleResetLogin=await employeeCall('login','POST',{email:resetInput.email,password:resetInput.password});assert.equal(scheduleResetLogin.status,200);const scheduleResetCookie=scheduleResetLogin.headers.get('set-cookie').split(';')[0];
+  assert.equal((await call('employees','POST',{...resetInput,id:resetEmployee.id,password:'Changed password 456',work_schedule_effective_day:''},cookie)).status,200);
+  assert.equal(sqlite.prepare('SELECT work_schedule_effective_day FROM employees WHERE id=?').get(resetEmployee.id).work_schedule_effective_day,'');
+  assert.equal((await employeeCall('session','GET',undefined,scheduleResetCookie)).status,401);
+  assert.equal((await employeeCall('login','POST',{email:resetInput.email,password:resetInput.password})).status,401);
+  assert.equal((await employeeCall('login','POST',{email:resetInput.email,password:'Changed password 456'})).status,200);
+  assert.equal((await call('employees','POST',{...resetInput,id:resetEmployee.id,password:'short'},cookie)).status,422);
+  assert.equal((await call('employees','POST',{...resetInput,id:resetEmployee.id,password:'',work_schedule_locked:true,work_schedule_effective_day:''},cookie)).status,422);
+  assert.equal((await call('employees','POST',{...resetInput,id:resetEmployee.id,password:'',work_schedule_locked:true,work_schedule_effective_day:'2026-11-01'},cookie)).status,200);
+  assert.equal((await call('employees','POST',{...resetInput,id:resetEmployee.id,password:'Another password 789'},cookie)).status,200);
+  assert.equal(sqlite.prepare('SELECT work_schedule_effective_day FROM employees WHERE id=?').get(resetEmployee.id).work_schedule_effective_day,'2026-11-01');
   await call('logout', 'POST', undefined, cookie)
   assert.equal((await call('session', 'GET', undefined, cookie)).status, 401)
   const rateTestNow = Date.now()

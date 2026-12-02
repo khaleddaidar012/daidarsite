@@ -331,7 +331,7 @@ export const App: React.FC = () => {
 
   // Preview Store in Public Storefront (Opens in new tab)
   const handlePreviewStore = async (storeId: string) => {
-    await openStorePreview(storeId);
+    try{await openStorePreview(storeId)}catch(error){window.alert(error instanceof Error?error.message:'تعذر استعراض المتجر')};
   };
 
   // Open storefront inline (from landing page card clicks)

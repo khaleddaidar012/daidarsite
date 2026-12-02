@@ -16,3 +16,5 @@ export function safeHubReturn(value: unknown, locale='ar') {
   ]);
   return allowed.has(value)?value:null;
 }
+
+export function storeOwnerLoginUrl(locale='ar'){const lang=locale==='en'?'en':'ar';return '/'+lang+'/hub/login?'+new URLSearchParams({return_to:'/'+lang+'/hub/stores?view=store_owner'}).toString()}
