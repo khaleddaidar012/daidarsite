@@ -87,3 +87,7 @@ Known Issues: fulfillment and unconfirmed-reservation expiry policy awaiting own
 Commit: recorded in task repository after commit creation.
 
 Next Task: INV-002 — additive database foundation and local migration tests; do not finalize policy defaults until approved.
+
+## Policy decision resolved — 2026-12-05
+
+Owner explicitly selected physical deduction at shipped and indefinite reservations until cancellation/fulfillment. This supersedes pending-policy notes above.

@@ -1,15 +1,15 @@
-# INV-002 — Database foundation (pending policy decisions)
+# INV-002 — Database foundation (approved policy)
 
 Implementation: `matjari/migrations/0011_inventory_foundation.sql`.
 Local validation: `node scripts/test-inventory-schema.cjs`.
 
-This is an additive database foundation, not an enabled inventory feature. No application endpoint or UI consumes these tables yet. No production or remote preview database was changed. Task INV-002 remains blocked on owner confirmation of fulfillment/expiry policy; INV-003 has not started.
+This is an additive database foundation, not an enabled inventory feature. No application endpoint or UI consumes these tables yet. No production or remote preview database was changed. The owner approved fulfillment at shipped and reservations until cancellation, with no automatic expiry. INV-002 foundation is complete; the dependent services remain separate tasks.
 
 ## Storage model
 
 | Table | Purpose |
 |---|---|
-| inventory_settings | Per-store flags, explicit fulfillment/expiry policy, weighted-average method, revision. Both flags default off. Policy defaults are deliberately unset. |
+| inventory_settings | Per-store flags, explicit fulfillment/expiry policy, weighted-average method, revision. Both flags default off. Defaults: shipped, manual reservation release, no expiry. |
 | inventory_warehouses | Store-owned warehouses, at most one active default; provision on explicit setup, not by migration for every legacy store. |
 | inventory_product_settings | Optional extension of the existing product; unit/step, tracking, visibility, overselling, initial-stock marker, archive and revision. |
 | inventory_variants | Default variant for a simple product; optional variant sale price; SKU/barcode unique within store and preserved as text. No second catalog product. |
@@ -47,16 +47,15 @@ Likewise, reservation, receipt and count tables do not automatically execute lif
 
 ## Checks executed (2026-12-05)
 
-`node scripts/test-inventory-schema.cjs`: passed. 37 invalid writes rejected; empty/legacy migration, exact old row preservation, default-off/unset policy, unique tenant SKU/barcode/defaults, fractional quantity representation, cross-tenant foreign keys, immutable history, protected product/order/store deletion, purchase/count drafts without stock changes, failed transaction rollback, native local snapshot restore/re-migration, integrity and foreign-key checks.
+`node scripts/test-inventory-schema.cjs`: passed. 37 invalid writes rejected; empty/legacy migration, exact old row preservation, default-off flags and approved shipped/manual policy, unique tenant SKU/barcode/defaults, fractional quantity representation, cross-tenant foreign keys, immutable history, protected product/order/store deletion, purchase/count drafts without stock changes, failed transaction rollback, native local snapshot restore/re-migration, integrity and foreign-key checks.
 
 `node scripts/test-matjari.cjs` and `node scripts/test-ecosystem.cjs`: passed on 00fb007 for INV-001; no application code was changed by this schema task. No remote D1, UI responsiveness, real concurrent checkout, feature entitlement, API mutation or deployment verification is claimed. Full build belongs to changed application code and INV-030; it was not run for these SQL/documentation-only changes.
 
-## Owner decisions required
+## Owner decisions approved — 2026-12-05
 
-- Physical fulfillment: deduct on `shipped` (recommended, goods leave the warehouse) or `delivered`?
-- Unconfirmed new orders: expire after a configurable 24 hours, or retain reservations until manual cancellation? Confirmed orders should not automatically expire.
-
-The database can represent either choice, but the task is not final until business semantics and defaults are recorded. No paid subscription permissions or prices changed.
+- Deduct physical stock once when the order becomes shipped; delivered does not deduct again.
+- Keep reservations until cancellation or fulfillment. No automatic expiry, including unconfirmed new orders.
+- The published 0011 draft was only exercised in temporary local SQLite; its defaults were finalized before any remote migration. Feature flags remain off.
 
 ## Task report
 
@@ -64,9 +63,9 @@ Task ID: INV-002
 
 Task Name: تصميم قاعدة بيانات المخزون
 
-Status: Blocked — fulfillment and reservation-expiry policy awaiting owner response.
+Status: Completed — database foundation scope.
 
-Implementation Summary: added private tenant-scoped inventory foundation, constraints/indexes, immutable audit records and local migration/recovery tests; settings remain disabled and policy unset.
+Implementation Summary: added private tenant-scoped inventory foundation, constraints/indexes, immutable audit records and local migration/recovery tests; feature flags remain disabled; policy defaults are shipped/manual with no expiry.
 
 Modified Files: matjari/migrations/0011_inventory_foundation.sql; scripts/test-inventory-schema.cjs; docs/INVENTORY_SCHEMA.md.
 
@@ -76,10 +75,10 @@ Tests Executed: node scripts/test-inventory-schema.cjs.
 
 Test Results: passed (37 rejected invalid writes plus positive assertions).
 
-Acceptance Criteria: foundation/local compatibility and recovery verified; business policy not approved; no claim of complete inventory services.
+Acceptance Criteria: foundation/local compatibility and recovery verified; business policy approved; no claim of complete inventory services.
 
-Known Issues: owner policy decision pending; remote binding/backup verification and dependent service implementations outstanding.
+Known Issues: remote binding/backup verification and dependent service implementations outstanding.
 
 Commit: recorded in actual task repository after commit creation.
 
-Next Task: finalize INV-002 after the two decisions, then INV-003.
+Next Task: INV-003 — security and tenant isolation.

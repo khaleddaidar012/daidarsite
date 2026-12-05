@@ -51,8 +51,9 @@ async function main() {
     db.exec(`INSERT INTO inventory_settings(store_id) VALUES('a');`);
     const settings = db.prepare('SELECT * FROM inventory_settings').get();
     assert.equal(settings.basic_enabled, 0); assert.equal(settings.advanced_enabled, 0);
-    assert.equal(settings.fulfillment_status, null); assert.equal(settings.reservation_policy, null);
-    rejects(db, `UPDATE inventory_settings SET basic_enabled=1`);
+    assert.equal(settings.fulfillment_status, 'shipped'); assert.equal(settings.reservation_policy, 'manual');
+    assert.equal(settings.reservation_expiry_minutes, null);
+    rejects(db, `UPDATE inventory_settings SET fulfillment_status=NULL`);
     rejects(db, `UPDATE inventory_settings SET advanced_enabled=1`);
     rejects(db, `UPDATE inventory_settings SET reservation_policy='timed'`);
     rejects(db, `UPDATE inventory_settings SET reservation_policy='manual',reservation_expiry_minutes=30`);
