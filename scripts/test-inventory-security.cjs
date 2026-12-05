@@ -1,0 +1,52 @@
+const assert = require('node:assert/strict');
+const { load, fixture, apiClient } = require('./inventory-test-helpers.cjs');
+async function test() {
+  const { sqlite, DB, actor } = fixture();
+  const sec = load('matjari/lib/inventory/security.ts');
+  try {
+    const owner = await apiClient(DB, actor('ua')), guest = await apiClient(DB), admin = await apiClient(DB, actor('admin'));
+    assert.equal((await guest('inventory/access')).status, 401);
+    assert.equal((await owner('inventory/access?store_id=b')).status, 403);
+    assert.equal((await owner('inventory/access?store_id=a&store_id=b')).status, 400);
+    assert.equal((await admin('inventory/access')).status, 400);
+    assert.equal((await admin('inventory/access?store_id=missing')).status, 404);
+    const access = await owner('inventory/access');
+    assert.equal(access.status, 200); assert.equal(access.headers.get('Cache-Control'), 'no-store');
+    assert.deepEqual(await access.json(), { success: true, store_id: 'a', basic: false, advanced: false });
+    assert.equal((await owner('inventory/movements', 'POST', {store_id:'b',role:'super_admin'}, {origin:'https://evil.example'})).status, 403);
+    assert.equal((await owner('inventory/movements', 'POST', {store_id:'b',on_hand_milli:999})).status, 404);
+    const url = new Request('https://test.example/api/inventory/access');
+    await assert.rejects(sec.inventoryContext(DB, url, {...actor('ua'),role:'employee'}), {status:403});
+    sqlite.exec("UPDATE users SET is_active=0 WHERE id='ua'");
+    assert.equal((await owner('inventory/access')).status, 401);
+    sqlite.exec("UPDATE users SET is_active=1 WHERE id='ua'; UPDATE subscriptions SET end_date=date('now') WHERE store_id='a'");
+    assert.equal((await owner('inventory/access')).status, 403);
+    sqlite.exec("UPDATE subscriptions SET end_date=date('now','+1 month') WHERE store_id='a'");
+    const ctx = await sec.inventoryContext(DB, url, actor('ua'));
+    const id = crypto.randomUUID();
+    const identity = await sec.inventoryOperationIdentity(ctx, id, 'test', {quantity:1, reason:'test'});
+    const reordered = await sec.inventoryOperationIdentity(ctx, id, 'test', {reason:'test',quantity:1});
+    assert.equal(identity.hash, reordered.hash);
+    await assert.rejects(sec.inventoryOperationIdentity(ctx, 'bad', 'test', {}), {status:400});
+    const statement = () => DB.prepare("UPDATE stores SET bio=bio||'x' WHERE id='a'");
+    const results = await Promise.all(Array.from({length:8}, () => sec.commitInventoryOperation(DB, ctx, identity, 'test', [statement()], {saved:true}, 'test-ref')));
+    assert.equal(results.length, 8); assert.equal(sqlite.prepare("SELECT bio FROM stores WHERE id='a'").get().bio, 'x');
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM inventory_operations').get().n, 1);
+    assert.equal(sqlite.prepare('SELECT actor_id FROM inventory_operations').get().actor_id, 'ua');
+    const changed = await sec.inventoryOperationIdentity(ctx, id, 'test', {quantity:2});
+    await assert.rejects(sec.commitInventoryOperation(DB, ctx, changed, 'test', [statement()], {}), {status:409});
+    const failure = await sec.inventoryOperationIdentity(ctx, crypto.randomUUID(), 'test', {});
+    DB.failBatchAt = 1;
+    await assert.rejects(sec.commitInventoryOperation(DB, ctx, failure, 'test', [statement()], {}), /Injected failure/);
+    DB.failBatchAt = -1;
+    assert.equal(await sec.previousInventoryOperation(DB, ctx, failure), null);
+    assert.equal(sqlite.prepare("SELECT bio FROM stores WHERE id='a'").get().bio, 'x');
+    const other = {storeId:'b',actor:actor('ub')};
+    const otherIdentity = await sec.inventoryOperationIdentity(other, id, 'test', {quantity:1});
+    await sec.commitInventoryOperation(DB, other, otherIdentity, 'test', [], {saved:true});
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM inventory_operations').get().n, 2);
+    assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+    console.log('Inventory security passed: real sessions, tenant/role/activity/subscription checks, CSRF, default-deny routes, server audit, canonical replay/conflict, 8 concurrent identical requests and failed-batch rollback. Local SQLite adapter; not remote D1 concurrency.');
+  } finally { sqlite.close(); }
+}
+test().catch(error => { console.error(error); process.exitCode=1; });
