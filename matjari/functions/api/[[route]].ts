@@ -6,9 +6,10 @@ import { domainRoutes, type DomainEnv } from '../../lib/domains';
 import {shortLinkRoutes} from '../../lib/short-links';
 import {storePlanName} from '../../lib/subscription-plans';
 import {inventoryRoutes} from '../../lib/inventory/routes';
+import type {InventoryEnv} from '../../lib/inventory/features';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
 // Cloudflare Pages Function with Cloudflare D1 Binding
-export interface Env extends EcoEnv, DomainEnv {
+export interface Env extends EcoEnv, DomainEnv, InventoryEnv {
   DB: EcoDB;
   READ_ONLY_PREVIEW?: string;
 }
@@ -273,7 +274,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const out=new Headers(headers);out.append('Set-Cookie',cookie('',0));
       return new Response(JSON.stringify({ success: true }), { headers:out });
     }
-    const inventoryResponse = await inventoryRoutes(path, request, db, actor);
+    const inventoryResponse = await inventoryRoutes(path, request, db, actor, env);
     if (inventoryResponse) return inventoryResponse;
     const adminPath = path.startsWith('admin/') || path === 'd1-status';
     const privatePath = adminPath || ['stats','reset-stats','simulate-visit','simulate-order'].includes(path) ||
