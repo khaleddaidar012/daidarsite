@@ -25,6 +25,7 @@ import EcosystemPanel from '../../../shared/EcosystemPanel';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildDaidarSupportWhatsAppUrl, normalizeWhatsAppPhone } from '../../../shared/whatsapp';
 import { storefrontUrl, preferredStorefrontUrl } from '../services/storefront-url';
+import { trackMatjariEvent } from '../services/analytics';
 import {
   displayStorePlan,
   freeStorePlanName,
@@ -237,11 +238,14 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     (next: Tab) => {
       tabRef.current = next;
       if (next === 'orders') markOrdersSeen(orders, store?.id);
+      if (next === 'subscription' && store?.id) {
+        trackMatjariEvent('subscription_started', { storeId: store.id, meta: { locale: ar ? 'ar' : 'en' } });
+      }
       setTab(next);
       setIsMoreOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [markOrdersSeen, orders, store?.id]
+    [markOrdersSeen, orders, store?.id, ar]
   );
 
   const goToUpgrade = useCallback(() => {
@@ -448,6 +452,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       const url=await preferredStorefrontUrl(store.id);setPreferredUrl(url);
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      trackMatjariEvent('share_used', { storeId: store.id, meta: { channel: 'copy_link' } });
       showToast(text('تم نسخ رابط المتجر', 'Store link copied'));
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -549,6 +554,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
         // ignore
       }
       setHasPreviewedStore(true);
+      trackMatjariEvent('store_previewed', { storeId });
       onPreviewStore(storeId);
     },
     [onPreviewStore]

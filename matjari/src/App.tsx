@@ -24,6 +24,7 @@ import {
 import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { DEMO_STORE_ID, getDemoProducts, getDemoStore, isDemoStoreId } from '../../shared/demo-store';
 import { captureUtmFromSearch } from '../../shared/utm';
+import { trackMatjariEvent } from './services/analytics';
 
 export type AppView = 'landing' | 'login' | 'merchant_login' | 'super_admin' | 'store_owner' | 'storefront' | 'explore_stores';
 const integratedWithHub = import.meta.env.VITE_MATJARI_HUB_INTEGRATED === '1';
@@ -122,6 +123,7 @@ export const App: React.FC = () => {
   };
 
   const openMerchantAccess = (mode: 'login' | 'signup' = 'login') => {
+    trackMatjariEvent('auth_started', { meta: { source_cta: mode, locale: isArabic ? 'ar' : 'en' } });
     if (integratedWithHub) {
       const lang = isArabic ? 'ar' : 'en';
       const returnTo = `/${lang}/hub/stores/?view=store_owner`;
@@ -566,6 +568,7 @@ export const App: React.FC = () => {
           store={storefrontStore}
           isOnline={pwa.isOnline}
           demoMode={Boolean(storefrontStore.is_demo)}
+          isStoreOwner={isVerifiedStoreOwner}
           onStartStore={() => openMerchantAccess('signup')}
         />
         <SmartPwaPromptModal

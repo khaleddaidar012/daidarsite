@@ -1,14 +1,21 @@
 'use client'
 
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { motion, useReducedMotion, useScroll, useSpring } from 'framer-motion'
 import clsx from 'clsx'
 
 export const EASE_PREMIUM = [0.22, 1, 0.36, 1] as const
 
+export function useSafeReducedMotion(): boolean {
+  const prefersReduced = useReducedMotion()
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  return mounted && Boolean(prefersReduced)
+}
+
 /** Subtle top scroll-progress bar matching Daidar Cyan Glow */
 export function ScrollProgressBar() {
-  const prefersReduced = useReducedMotion()
+  const prefersReduced = useSafeReducedMotion()
   const { scrollYProgress } = useScroll()
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 180,
@@ -39,7 +46,7 @@ export function ScrollReveal({
   delay?: number
   y?: number
 }) {
-  const prefersReduced = useReducedMotion()
+  const prefersReduced = useSafeReducedMotion()
 
   if (prefersReduced) {
     return <div className={className}>{children}</div>
@@ -69,7 +76,7 @@ export function SpotlightCard({
   spotlightColor?: string
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
-  const prefersReduced = useReducedMotion()
+  const prefersReduced = useSafeReducedMotion()
   const [pos, setPos] = useState({ x: 0, y: 0, active: false })
 
   function handleMouseMove(e: MouseEvent<HTMLDivElement>) {
@@ -118,7 +125,7 @@ export function GentleFloat({
   duration?: number
   delay?: number
 }) {
-  const prefersReduced = useReducedMotion()
+  const prefersReduced = useSafeReducedMotion()
   if (prefersReduced) return <div className={className}>{children}</div>
 
   return (

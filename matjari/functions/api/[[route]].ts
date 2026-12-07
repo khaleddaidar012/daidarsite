@@ -24,6 +24,15 @@ import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type Sto
 import { getDemoProducts, getDemoStore, isDemoStoreId } from '../../../shared/demo-store';
 import { validateStoreSlug } from '../../../shared/store-draft';
 import { normalizeWhatsAppPhone } from '../../../shared/whatsapp';
+import {
+  FUNNEL_STAGE_ORDER,
+  isClientAllowedEvent,
+  isServerAuthoritativeEvent,
+  sanitizeDedupeKey,
+  sanitizeEventMeta,
+  sanitizeEventUtm,
+  type ConversionEventName,
+} from '../../../shared/conversion-events';
 // Cloudflare Pages Function with Cloudflare D1 Binding
 export interface Env extends EcoEnv, DomainEnv {
   DB: EcoDB;
@@ -294,6 +303,10 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if(ownerRow.store_id!==id){
         return new Response(JSON.stringify({success:true,already_exists:true,store_id:ownerRow.store_id,theme_id:themeId}),{headers});
       }
+      await recordConversionEvent(db,{event_name:'store_created',dedupe_key:`store_created:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm,meta:{theme_id:themeId}});
+      if(normalizeWhatsAppPhone(b.whatsapp_number)){
+        await recordConversionEvent(db,{event_name:'order_contact_ready',dedupe_key:`order_contact_ready:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm});
+      }
       return new Response(JSON.stringify({success:true,store_id:id,slug:desiredSlug||undefined,theme_id:themeId}),{headers});
     }
     if(path==='auth/activate-free'&&method==='POST'){
@@ -372,6 +385,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         throw err;
       }
       await syncStoreResource(env,actor.store_id);
+      await recordConversionEvent(db,{event_name:'trial_published',dedupe_key:`trial_published:${actor.store_id}`,source:'server',actor_type:'merchant',store_id:actor.store_id,actor_id:actor.id,meta:{trial_source:'self_publish'}});
       const updatedStore=await db.prepare('SELECT * FROM stores WHERE id=?').bind(actor.store_id).first() as any;
       const updatedSub=await db.prepare('SELECT * FROM subscriptions WHERE id=?').bind(subId).first() as any;
       return new Response(JSON.stringify({
@@ -400,7 +414,60 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       await db.prepare(`INSERT INTO subscription_payment_requests(id,store_id,user_id,features_json,monthly_total,annual_total,due_now,proof_mime,proof_base64)
         VALUES(?,?,?,?,?,?,?,?,?)`).bind(id,actor.store_id,actor.id,JSON.stringify(uniqueFeatures),monthlyTotal,annualTotal,monthlyTotal+annualTotal,proof.mime,proof.base64).run();
       if(body.theme_id)await saveStoreThemeId(db,actor.store_id,body.theme_id);
+      await recordConversionEvent(db,{event_name:'payment_proof_submitted',dedupe_key:`payment_proof_submitted:${id}`,source:'server',actor_type:'merchant',store_id:actor.store_id,actor_id:actor.id,meta:{plan_tier:'paid'}});
       return new Response(JSON.stringify({success:true,request:{id,status:'pending',monthly_total:monthlyTotal,annual_total:annualTotal,due_now:monthlyTotal+annualTotal},theme_id:body.theme_id?body.theme_id:undefined}),{status:201,headers});
+    }
+    if (path === 'events' && method === 'POST') {
+      await rateLimit(db, request, 'events', 180, 3600000);
+      const body = await request.json().catch(() => null) as any;
+      const eventName = body?.event_name;
+      if (isServerAuthoritativeEvent(eventName)) {
+        return fail('لا يمكن تسجيل الأحداث الحرجة من الواجهة الأمامية مباشرة.', 403);
+      }
+      if (!isClientAllowedEvent(eventName)) {
+        return fail('نوع الحدث غير مدعوم', 400);
+      }
+      const dedupeKey = sanitizeDedupeKey(body?.dedupe_key) || `${eventName}:${crypto.randomUUID()}`;
+      const storeId = typeof body?.store_id === 'string' && body.store_id.trim() ? body.store_id.trim().slice(0, 80) : null;
+      const isInternal = actor?.role === 'super_admin' || body?.is_internal === true;
+      const isDemo = Boolean(body?.is_demo || isDemoStoreId(storeId));
+      const isTest = Boolean(body?.is_test);
+      const recorded = await recordConversionEvent(db, {
+        event_name: eventName,
+        dedupe_key: dedupeKey,
+        source: 'client',
+        actor_type: actor?.role || 'visitor',
+        is_internal: isInternal,
+        is_demo: isDemo,
+        is_test: isTest,
+        store_id: storeId,
+        actor_id: actor?.id || null,
+        utm: body?.utm,
+        meta: body?.meta,
+      });
+      return new Response(JSON.stringify({ success: true, recorded, deduplicated: !recorded }), { headers });
+    }
+    if (path === 'orders/track' && method === 'GET') {
+      await ensureM14M15Tables(db);
+      const orderId = (url.searchParams.get('id') || '').trim();
+      const storeId = (url.searchParams.get('store_id') || '').trim();
+      if (!orderId || !storeId) return fail('أدخل رقم الطلب ومعرّف المتجر', 400);
+      if (orderId.startsWith('test-')) {
+        const isOwnerOrAdmin = actor?.role === 'super_admin' || (actor?.role === 'merchant' && actor.store_id === storeId);
+        if (!isOwnerOrAdmin) return fail('الطلب غير موجود', 404);
+        const testRow = await db.prepare('SELECT id, store_id, status, total_price, items_json, created_at FROM test_orders WHERE id=? AND store_id=?').bind(orderId, storeId).first() as any;
+        if (!testRow) return fail('الطلب غير موجود', 404);
+        let itemCount = 0;
+        try { itemCount = (JSON.parse(testRow.items_json || '[]') as any[]).reduce((s, it) => s + Number(it?.quantity || 0), 0); } catch { itemCount = 0; }
+        return new Response(JSON.stringify({ success: true, order: { orderId: testRow.id, status: testRow.status, total_price: testRow.total_price, item_count: itemCount, created_at: testRow.created_at, is_test: true } }), { headers });
+      }
+      const deletedRecord = await getSoftDeleteRecord(db, storeId);
+      if (deletedRecord && actor?.role !== 'super_admin') return fail('المتجر غير متاح', 404);
+      const row = await db.prepare('SELECT id, store_id, status, total_price, items_json, created_at FROM orders WHERE id=? AND store_id=?').bind(orderId, storeId).first() as any;
+      if (!row) return fail('الطلب غير موجود', 404);
+      let itemCount = 0;
+      try { itemCount = (JSON.parse(row.items_json || '[]') as any[]).reduce((s, it) => s + Number(it?.quantity || 0), 0); } catch { itemCount = 0; }
+      return new Response(JSON.stringify({ success: true, order: { orderId: row.id, status: row.status === 'completed_via_whatsapp' ? 'new' : row.status, total_price: row.total_price, item_count: itemCount, created_at: row.created_at, is_test: false } }), { headers });
     }
     if (path === 'auth/session' && method === 'GET') {
       if (!actor) return fail('يرجى تسجيل الدخول', 401);
@@ -493,6 +560,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const reviewed=await db.prepare('SELECT status,review_token FROM employee_store_renewal_requests WHERE id=?').bind(renewal.id).first() as any;
         if(reviewed?.status!=='approved'||reviewed?.review_token!==paymentReviewToken)return fail('تمت مراجعة الطلب من مسؤول آخر. حدّث القائمة.',409);
         await syncStoreResource(env,renewal.store_id);
+        await recordConversionEvent(db,{event_name:'paid_activated',dedupe_key:`paid_activated:${sourcePayment.id}`,source:'server',actor_type:'super_admin',store_id:renewal.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',months:1}});
         return new Response(JSON.stringify({success:true,status:'approved'}),{headers});
       }
       const existingSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(renewal.store_id).first() as any;
@@ -509,6 +577,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const reviewed=await db.prepare('SELECT status,review_token FROM employee_store_renewal_requests WHERE id=?').bind(renewal.id).first() as any;
       if(reviewed?.status!=='approved'||reviewed?.review_token!==reviewToken)return fail('تمت مراجعة الطلب من مسؤول آخر. حدّث القائمة.',409);
       await syncStoreResource(env,renewal.store_id);
+      await recordConversionEvent(db,{event_name:'paid_activated',dedupe_key:`paid_activated:${renewal.id}`,source:'server',actor_type:'super_admin',store_id:renewal.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',months}});
       return new Response(JSON.stringify({success:true,status:'approved'}),{headers});
     }
     const proofMatch=path.match(/^admin\/subscription-requests\/([^/]+)\/proof$/);
@@ -549,6 +618,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(payRequest.store_id,payRequest.id,reviewToken),
       ]);
       await syncStoreResource(env,payRequest.store_id);
+      await recordConversionEvent(db,{event_name:'paid_activated',dedupe_key:`paid_activated:${payRequest.id}`,source:'server',actor_type:'super_admin',store_id:payRequest.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',months:1}});
       return new Response(JSON.stringify({success:true,status:'approved'}),{headers});
     }
     if (['simulate-visit','simulate-order','reset-stats'].includes(path)) return fail('هذه العملية غير متاحة', 404);
@@ -752,6 +822,10 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const createdStore = await db.prepare('SELECT * FROM stores WHERE id = ?').bind(storeId).first();
         const createdUser = await db.prepare('SELECT id, username, email, role, store_id, is_active FROM users WHERE id = ?').bind(userId).first();
         const createdSub = await db.prepare('SELECT * FROM subscriptions WHERE id = ?').bind(subId).first();
+        await recordConversionEvent(db, { event_name: 'store_created', dedupe_key: `store_created:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm, meta: { theme_id: resolvedTheme } });
+        if (normalizeWhatsAppPhone(whatsapp_number)) {
+          await recordConversionEvent(db, { event_name: 'order_contact_ready', dedupe_key: `order_contact_ready:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm });
+        }
 
         return new Response(JSON.stringify({
           success: true,
@@ -884,6 +958,10 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         }
 
         await syncStoreResource(env, storeId);
+        await recordConversionEvent(db, { event_name: 'store_created', dedupe_key: `store_created:${storeId}`, source: 'server', actor_type: 'super_admin', store_id: storeId, actor_id: actor!.id });
+        if (shouldActivateTrial) {
+          await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'super_admin', store_id: storeId, actor_id: actor!.id, meta: { trial_source: 'admin_create' } });
+        }
         const createdStore = await db.prepare('SELECT * FROM stores WHERE id = ?').bind(storeId).first();
         const createdUser = await db.prepare('SELECT id, username, role, is_active FROM users WHERE id = ?').bind(userId).first();
         const createdSub = await db.prepare('SELECT * FROM subscriptions WHERE id = ?').bind(subId).first();
@@ -942,6 +1020,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       );
       await db.batch(stmts);
       await syncStoreResource(env, storeId);
+      await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'super_admin', store_id: storeId, actor_id: actor!.id, meta: { trial_source: 'admin_grant' } });
       const updatedStore = await db.prepare('SELECT * FROM stores WHERE id=?').bind(storeId).first() as any;
       const updatedSub = await db.prepare('SELECT * FROM subscriptions WHERE id=?').bind(subId).first() as any;
       return new Response(JSON.stringify({
@@ -1176,6 +1255,83 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const months = await db.prepare("SELECT strftime('%Y-%m',created_at) AS month,COUNT(*) AS amount FROM orders GROUP BY month").all();
       return new Response(JSON.stringify({success:true,analytics:{totalOrders:orders.n,totalProducts:products.n,monthMap:Object.fromEntries((months.results||[]).map((r:any)=>[r.month,r.amount]))}}),{headers});
     }
+    if (path === 'admin/funnel' && method === 'GET') {
+      await ensureM14M15Tables(db);
+      const rawRange = (url.searchParams.get('range') || '30d').trim();
+      const range = ['7d', '30d', '90d', 'all'].includes(rawRange) ? rawRange : '30d';
+      const includeTest = url.searchParams.get('include_test') === '1';
+      const cutoffExpr =
+        range === '7d'
+          ? "datetime('now', '-7 days')"
+          : range === '30d'
+            ? "datetime('now', '-30 days')"
+            : range === '90d'
+              ? "datetime('now', '-90 days')"
+              : "'1970-01-01 00:00:00'";
+      const testClause = includeTest ? '' : ' AND is_test=0';
+      const stageRows = await db.prepare(`
+        SELECT event_name, COUNT(*) AS count
+        FROM conversion_events
+        WHERE created_at >= ${cutoffExpr} AND is_internal=0 AND is_demo=0${testClause}
+        GROUP BY event_name
+      `).all();
+      const excludedRow = await db.prepare(`
+        SELECT
+          COALESCE(SUM(CASE WHEN is_internal=1 THEN 1 ELSE 0 END), 0) AS internal_count,
+          COALESCE(SUM(CASE WHEN is_demo=1 THEN 1 ELSE 0 END), 0) AS demo_count,
+          COALESCE(SUM(CASE WHEN is_test=1 THEN 1 ELSE 0 END), 0) AS test_count
+        FROM conversion_events
+        WHERE created_at >= ${cutoffExpr}
+      `).first() as any;
+      const utmRows = await db.prepare(`
+        SELECT COALESCE(utm_source, 'direct') AS utm_source, COALESCE(utm_campaign, 'none') AS utm_campaign, COUNT(*) AS events,
+          SUM(CASE WHEN event_name='store_created' THEN 1 ELSE 0 END) AS stores_created,
+          SUM(CASE WHEN event_name='paid_activated' THEN 1 ELSE 0 END) AS paid_activated
+        FROM conversion_events
+        WHERE created_at >= ${cutoffExpr} AND is_internal=0 AND is_demo=0${testClause}
+          AND (utm_source IS NOT NULL OR utm_campaign IS NOT NULL)
+        GROUP BY COALESCE(utm_source, 'direct'), COALESCE(utm_campaign, 'none')
+        ORDER BY events DESC
+        LIMIT 20
+      `).all();
+      const countMap = new Map<string, number>();
+      for (const row of (stageRows.results || []) as any[]) {
+        countMap.set(String(row.event_name), Number(row.count || 0));
+      }
+      let prevNonZero = 0;
+      const stages = FUNNEL_STAGE_ORDER.map((stage, index) => {
+        const count = countMap.get(stage.event) || 0;
+        const denominator = index === 0 ? count : prevNonZero;
+        const conversion_pct = denominator > 0 ? Math.min(100, Math.round((count / denominator) * 1000) / 10) : null;
+        const dropoff_pct = conversion_pct !== null ? Math.round((100 - conversion_pct) * 10) / 10 : null;
+        if (count > 0) prevNonZero = count;
+        return {
+          event: stage.event,
+          label_ar: stage.labelAr,
+          label_en: stage.labelEn,
+          authoritative: stage.authoritative,
+          count,
+          denominator,
+          conversion_pct,
+          dropoff_pct,
+        };
+      });
+      return new Response(JSON.stringify({
+        success: true,
+        funnel: {
+          range,
+          include_test: includeTest,
+          denominator_definition: 'نسبة التحويل لكل مرحلة تُحسب مقابل آخر مرحلة سابقة تحتوي أحداثًا فعلية، بعد استبعاد حركة الفريق والديمو والاختبارات.',
+          stages,
+          utm_campaigns: utmRows.results || [],
+          excluded: {
+            internal: Number(excludedRow?.internal_count || 0),
+            demo: Number(excludedRow?.demo_count || 0),
+            test: Number(excludedRow?.test_count || 0),
+          },
+        },
+      }), { headers });
+    }
     if (path === 'stores') {
       if (method === 'GET') {
         await ensureTrialAndSoftDeleteTables(db);
@@ -1240,6 +1396,9 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
           `).bind(id, name, activity_type, whatsapp_number, currency, bio, finalLogo).run();
         }
         if (theme_id) await saveStoreThemeId(db, id, theme_id);
+        if (normalizeWhatsAppPhone(whatsapp_number)) {
+          await recordConversionEvent(db, { event_name: 'order_contact_ready', dedupe_key: `order_contact_ready:${id}`, source: 'server', actor_type: actor?.role || 'merchant', store_id: id, actor_id: actor?.id || null });
+        }
 
         const saved = await db.prepare('SELECT * FROM stores WHERE id = ?').bind(id).first();
         const savedTheme = await getStoreThemeId(db, id);
@@ -1281,6 +1440,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         `).bind(id, store_id, String(name).trim(), description, Number(price), category, image_data, is_available ? 1 : 0).run();
 
         const created = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
+        await recordConversionEvent(db, { event_name: 'first_product_added', dedupe_key: `first_product_added:${store_id}`, source: 'server', actor_type: actor?.role || 'merchant', store_id, actor_id: actor?.id || null });
         return new Response(JSON.stringify({ success: true, product: created }), { headers });
       }
 
@@ -1339,30 +1499,98 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
 
       if (method === 'POST') {
         await rateLimit(db,request,'orders',30,60000);
+        await ensureM14M15Tables(db);
         const body = await request.json() as any;
-        const id = 'ord-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
-        const { store_id, customer_name, customer_phone, customer_address = '', notes = '', items, total_price } = body;
+        const { store_id, customer_name, customer_phone, customer_address = '', notes = '', items, is_test = false, client_request_id, idempotency_key } = body;
         if(typeof store_id!=='string'||!store_id.trim())return fail('تعذر تحديد المتجر المطلوب',400);
+        const isTestOrder = is_test === true;
+        const isOwnerOrAdmin = actor?.role === 'super_admin' || (actor?.role === 'merchant' && actor.store_id === store_id);
+        if (isTestOrder && !isOwnerOrAdmin) {
+          return fail('طلبات الاختبار المعزولة متاحة لصاحب المتجر أو الإدارة فقط.', 403);
+        }
         const storeAccess=await getStoreAccess(db,store_id);
         if(!storeAccess || storeAccess.deletedRecord)return fail('المتجر غير متاح',404);
-        if(!storeIsAvailable(storeAccess.status))return fail('المتجر غير متاح لاستقبال طلبات جديدة حاليًا',403);
+        if(!isTestOrder && !storeIsAvailable(storeAccess.status))return fail('المتجر غير متاح لاستقبال طلبات جديدة حاليًا',403);
         if (typeof customer_name !== 'string' || !customer_name.trim() || customer_name.length>160 || typeof customer_phone !== 'string' || !customer_phone || customer_phone.length>30 || typeof customer_address !== 'string' || customer_address.length>1000 || typeof notes !== 'string' || notes.length>2000 || !Array.isArray(items) || !items.length || items.length>50) return fail('راجع بيانات الطلب',400);
+
+        const rawIdemKey = sanitizeDedupeKey(client_request_id || idempotency_key);
+        const scopedIdemKey = rawIdemKey ? `${store_id}:${isTestOrder ? 'test' : 'real'}:${rawIdemKey}` : null;
+        if (scopedIdemKey) {
+          const existingIdem = await db.prepare('SELECT order_id, total_price, is_test FROM order_idempotency WHERE idempotency_key=? AND store_id=?').bind(scopedIdemKey, store_id).first() as any;
+          if (existingIdem) {
+            return new Response(JSON.stringify({
+              success: true,
+              orderId: existingIdem.order_id,
+              total_price: Number(existingIdem.total_price || 0),
+              status: existingIdem.is_test ? 'test' : 'new',
+              is_test: Boolean(existingIdem.is_test),
+              deduplicated: true,
+            }), { headers });
+          }
+        }
+
         let calculatedTotal = 0;
         const verifiedItems = [];
         for (const item of items) {
           if (!Number.isInteger(item.quantity) || item.quantity<1 || item.quantity>999) return fail('كمية غير صحيحة',400);
-          const product = await db.prepare('SELECT * FROM products WHERE id=? AND store_id=? AND is_available=1').bind(item.product?.id||'',store_id).first() as any;
+          const product = await db.prepare(`SELECT * FROM products WHERE id=? AND store_id=? ${isTestOrder ? '' : 'AND is_available=1'}`).bind(item.product?.id||'',store_id).first() as any;
           if (!product) return fail('أحد المنتجات غير متاح',400);
           calculatedTotal += Math.round(Number(product.price)*100)*item.quantity;
           verifiedItems.push({product:{id:product.id,name:product.name,price:product.price,category:product.category},quantity:item.quantity});
         }
 
-        await db.prepare(`
-          INSERT INTO orders (id, store_id, customer_name, customer_phone, customer_address, items_json, total_price, status, notes)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)
-        `).bind(id, store_id, customer_name, customer_phone, customer_address, JSON.stringify(verifiedItems), calculatedTotal/100, notes.trim()).run();
+        const finalTotal = calculatedTotal / 100;
+        const id = (isTestOrder ? 'test-' : 'ord-') + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
+        const stmts: any[] = [];
+        if (scopedIdemKey) {
+          stmts.push(db.prepare('INSERT INTO order_idempotency(idempotency_key, store_id, order_id, total_price, is_test) VALUES(?,?,?,?,?)').bind(scopedIdemKey, store_id, id, finalTotal, isTestOrder ? 1 : 0));
+        }
+        if (isTestOrder) {
+          stmts.push(
+            db.prepare(`
+              INSERT INTO test_orders (id, store_id, actor_id, customer_name, customer_phone, customer_address, items_json, total_price, status, notes)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'test', ?)
+            `).bind(id, store_id, actor!.id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, notes.trim())
+          );
+        } else {
+          stmts.push(
+            db.prepare(`
+              INSERT INTO orders (id, store_id, customer_name, customer_phone, customer_address, items_json, total_price, status, notes)
+              VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)
+            `).bind(id, store_id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, notes.trim())
+          );
+        }
+        try {
+          await db.batch(stmts);
+        } catch (err: any) {
+          if (scopedIdemKey && /UNIQUE constraint/i.test(err?.message || '')) {
+            const raceRow = await db.prepare('SELECT order_id, total_price, is_test FROM order_idempotency WHERE idempotency_key=? AND store_id=?').bind(scopedIdemKey, store_id).first() as any;
+            if (raceRow) {
+              return new Response(JSON.stringify({
+                success: true,
+                orderId: raceRow.order_id,
+                total_price: Number(raceRow.total_price || 0),
+                status: raceRow.is_test ? 'test' : 'new',
+                is_test: Boolean(raceRow.is_test),
+                deduplicated: true,
+              }), { headers });
+            }
+          }
+          throw err;
+        }
 
-        return new Response(JSON.stringify({ success: true, orderId: id }), { headers });
+        if (!isTestOrder) {
+          await recordConversionEvent(db, {
+            event_name: 'first_real_order',
+            dedupe_key: `first_real_order:${store_id}`,
+            source: 'server',
+            actor_type: 'buyer',
+            store_id,
+            utm: body.utm,
+          });
+        }
+
+        return new Response(JSON.stringify({ success: true, orderId: id, total_price: finalTotal, status: isTestOrder ? 'test' : 'new', is_test: isTestOrder }), { headers });
       }
     }
 
@@ -1498,6 +1726,64 @@ async function computeTrialEligibility(
   if (st === 'trial' || st === 'suspended') return false;
   const keys = await buildTrialClaimKeys(db, env, userId, storeId);
   return !(await hasClaimedTrial(db, keys, storeId));
+}
+
+async function ensureM14M15Tables(db: any) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS order_idempotency (idempotency_key TEXT PRIMARY KEY, store_id TEXT NOT NULL, order_id TEXT NOT NULL, total_price REAL NOT NULL DEFAULT 0, is_test INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS test_orders (id TEXT PRIMARY KEY, store_id TEXT NOT NULL, actor_id TEXT NOT NULL, customer_name TEXT NOT NULL, customer_phone TEXT NOT NULL, customer_address TEXT DEFAULT '', items_json TEXT NOT NULL, total_price REAL NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'test', notes TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS conversion_events (id TEXT PRIMARY KEY, dedupe_key TEXT UNIQUE, event_name TEXT NOT NULL, source TEXT NOT NULL, actor_type TEXT NOT NULL DEFAULT 'visitor', is_internal INTEGER NOT NULL DEFAULT 0, is_demo INTEGER NOT NULL DEFAULT 0, is_test INTEGER NOT NULL DEFAULT 0, store_id TEXT, actor_id TEXT, utm_source TEXT, utm_medium TEXT, utm_campaign TEXT, utm_content TEXT, utm_term TEXT, meta_json TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+  ]);
+}
+
+async function recordConversionEvent(
+  db: any,
+  opts: {
+    event_name: ConversionEventName;
+    dedupe_key: string;
+    source: 'client' | 'server';
+    actor_type?: string;
+    is_internal?: boolean;
+    is_demo?: boolean;
+    is_test?: boolean;
+    store_id?: string | null;
+    actor_id?: string | null;
+    utm?: unknown;
+    meta?: unknown;
+  }
+): Promise<boolean> {
+  try {
+    await ensureM14M15Tables(db);
+    const utm = sanitizeEventUtm(opts.utm);
+    const meta = sanitizeEventMeta(opts.meta);
+    const dedupe = sanitizeDedupeKey(opts.dedupe_key) || `${opts.event_name}:${crypto.randomUUID()}`;
+    const res = await db.prepare(`
+      INSERT OR IGNORE INTO conversion_events (
+        id, dedupe_key, event_name, source, actor_type, is_internal, is_demo, is_test,
+        store_id, actor_id, utm_source, utm_medium, utm_campaign, utm_content, utm_term, meta_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      'ev-' + crypto.randomUUID(),
+      dedupe,
+      opts.event_name,
+      opts.source,
+      opts.actor_type || 'visitor',
+      opts.is_internal ? 1 : 0,
+      opts.is_demo ? 1 : 0,
+      opts.is_test ? 1 : 0,
+      opts.store_id || null,
+      opts.actor_id || null,
+      utm.utm_source || null,
+      utm.utm_medium || null,
+      utm.utm_campaign || null,
+      utm.utm_content || null,
+      utm.utm_term || null,
+      Object.keys(meta).length ? JSON.stringify(meta) : null
+    ).run() as { meta?: { changes?: number }; changes?: number };
+    return (res?.meta?.changes ?? res?.changes ?? 0) > 0;
+  } catch {
+    return false;
+  }
 }
 
 async function getStoreAccess(db:any,storeId:string,now=Date.now()){

@@ -373,9 +373,12 @@ export function usePwaInstall(options?: {
       window.location.hostname === '127.0.0.1';
     if (!isSecure) return;
 
+    // M12: Never force-reload first-time visitors when the service worker claims initial control.
+    // Only reload when replacing a previously active controller after an explicit update.
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let refreshing = false;
     const onControllerChange = () => {
-      if (refreshing) return;
+      if (!hadController || refreshing) return;
       refreshing = true;
       window.location.reload();
     };

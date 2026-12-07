@@ -348,7 +348,7 @@ export function createStoreApi(API_BASE = '/api/store') {
       return data.orders || [];
     },
 
-    async recordOrder(order: CustomerOrder): Promise<string> {
+    async recordOrder(order: CustomerOrder): Promise<{ orderId: string; total_price?: number; status?: string; is_test?: boolean; deduplicated?: boolean }> {
       const res = await fetch(`${API_BASE}/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -356,7 +356,21 @@ export function createStoreApi(API_BASE = '/api/store') {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success || typeof data.orderId !== 'string') throw new Error(data.error || 'تعذر تسجيل الطلب. حاول مرة أخرى.');
-      return data.orderId;
+      return {
+        orderId: data.orderId,
+        total_price: typeof data.total_price === 'number' ? data.total_price : undefined,
+        status: typeof data.status === 'string' ? data.status : undefined,
+        is_test: Boolean(data.is_test),
+        deduplicated: Boolean(data.deduplicated),
+      };
+    },
+
+    async trackOrderStatus(orderId: string, storeId: string): Promise<{ orderId: string; status: string; total_price: number; item_count: number; created_at: string; is_test?: boolean }> {
+      const query = new URLSearchParams({ id: orderId, store_id: storeId });
+      const res = await fetch(`${API_BASE}/orders/track?${query}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.order) throw new Error(data.error || 'تعذر متابعة حالة الطلب');
+      return data.order;
     },
 
     async updateOrderStatus(orderId: string, storeId: string, status: OrderStatus): Promise<void> {

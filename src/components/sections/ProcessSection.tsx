@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion'
+import { motion, useScroll, useTransform } from 'framer-motion'
 import {
   CheckCircle2,
   Code2,
@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import clsx from 'clsx'
 import type { Locale } from '@/types'
-import { EASE_PREMIUM, ScrollReveal } from '@/components/motion/MotionPrimitives'
+import { EASE_PREMIUM, ScrollReveal, useSafeReducedMotion } from '@/components/motion/MotionPrimitives'
 
 interface ProcessSectionProps {
   locale: Locale
@@ -109,7 +109,7 @@ export function ProcessSection({ locale }: ProcessSectionProps) {
   const isAr = locale === 'ar'
   const [activeIdx, setActiveIdx] = useState(0)
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const prefersReduced = useReducedMotion()
+  const prefersReduced = useSafeReducedMotion()
 
   const { scrollYProgress } = useScroll({
     target: containerRef,

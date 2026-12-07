@@ -173,4 +173,7 @@ export interface CustomerOrder {
   notes?: string;
   items: CartItem[];
   total_price: number;
+  client_request_id?: string;
+  is_test?: boolean;
+  utm?: Record<string, string>;
 }

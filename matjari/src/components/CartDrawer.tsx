@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   Trash2,
@@ -12,12 +12,17 @@ import {
   AlertCircle,
   WifiOff,
   Truck,
+  Copy,
+  Check,
+  RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
 import { CartItem, Store } from '../types';
 import { api } from '../services/api';
 import confetti from 'canvas-confetti';
 import { useLanguage } from '../context/LanguageContext';
 import { buildStoreWhatsAppUrl, normalizeWhatsAppPhone } from '../../../shared/whatsapp';
+import { readStoredUtm } from '../../../shared/utm';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -29,7 +34,15 @@ interface CartDrawerProps {
   store: Store | null;
   isOnline?: boolean;
   demoMode?: boolean;
+  isStoreOwner?: boolean;
   onStartStore?: () => void;
+}
+
+function makeOrderRequestKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `ordreq-${crypto.randomUUID().slice(0, 16)}`;
+  }
+  return `ordreq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
@@ -42,6 +55,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   store,
   isOnline = true,
   demoMode = false,
+  isStoreOwner = false,
   onStartStore,
 }) => {
   const { t, isArabic } = useLanguage();
@@ -49,12 +63,32 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [notes, setNotes] = useState('');
+  const [isOwnerTestMode, setIsOwnerTestMode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [isOrderConfirmed, setIsOrderConfirmed] = useState(false);
+  const [confirmedOrderId, setConfirmedOrderId] = useState('');
+  const [confirmedIsTest, setConfirmedIsTest] = useState(false);
   const [confirmedTotal, setConfirmedTotal] = useState(0);
+  const [trackedStatus, setTrackedStatus] = useState('');
+  const [trackingBusy, setTrackingBusy] = useState(false);
+  const [orderIdCopied, setOrderIdCopied] = useState(false);
   const [whatsappUrl, setWhatsappUrl] = useState('');
   const submitLockRef = useRef(false);
+  const clientRequestIdRef = useRef<string>(makeOrderRequestKey());
+
+  const cartSignature = cart.map((i) => `${i.product.id}:${i.quantity}`).join('|');
+  useEffect(() => {
+    clientRequestIdRef.current = makeOrderRequestKey();
+  }, [cartSignature, isOwnerTestMode]);
+
+  useEffect(() => {
+    if (isStoreOwner && !demoMode) {
+      setIsOwnerTestMode(true);
+    } else {
+      setIsOwnerTestMode(false);
+    }
+  }, [isStoreOwner, demoMode]);
 
   if (!isOpen) return null;
 
@@ -105,8 +139,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       setIsSubmitting(true);
       setError('');
 
-      // 1. Record the order in Cloudflare D1 — confirm server response BEFORE showing success!
-      await api.recordOrder({
+      // 1. Record the order in Cloudflare D1 with server-enforced idempotency — confirm server response BEFORE showing success!
+      const isTest = Boolean(isStoreOwner && isOwnerTestMode && !demoMode && !store?.is_demo);
+      const orderRes = await api.recordOrder({
         store_id: store?.id,
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim(),
@@ -114,33 +149,45 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         notes: notes.trim(),
         items: cart,
         total_price: totalPrice,
+        client_request_id: clientRequestIdRef.current,
+        is_test: isTest,
+        utm: readStoredUtm(),
       });
 
-      // 2. Prepare optional manual WhatsApp confirmation message
-      const storeName = store?.name || (isArabic ? 'متجري' : 'My Store');
-      const itemsList = cart.map((item) => `• ${item.product.name} (عدد ${item.quantity})`).join('\n');
+      const serverTotal = typeof orderRes.total_price === 'number' ? orderRes.total_price : totalPrice;
 
-      const whatsappMessage = isArabic
-        ? `طلب جديد من ${storeName}:\n\n` +
-          `${itemsList}\n\n` +
-          `الإجمالي: ${totalPrice} ${currency}\n` +
-          `الاسم: ${customerName.trim()}\n` +
-          `الهاتف: ${customerPhone.trim()}` +
-          (customerAddress.trim() ? `\nالعنوان: ${customerAddress.trim()}` : '') +
-          (notes.trim() ? `\nملاحظة: ${notes.trim()}` : '')
-        : `New order from ${storeName}:\n\n` +
-          `${itemsList}\n\n` +
-          `Total: ${totalPrice} ${currency}\n` +
-          `Name: ${customerName.trim()}\n` +
-          `Phone: ${customerPhone.trim()}` +
-          (customerAddress.trim() ? `\nAddress: ${customerAddress.trim()}` : '') +
-          (notes.trim() ? `\nNote: ${notes.trim()}` : '');
+      // 2. Prepare optional manual WhatsApp confirmation message (ONLY for real buyer orders, never isolated test orders)
+      let nextWhatsappUrl = '';
+      if (!isTest) {
+        const storeName = store?.name || (isArabic ? 'متجري' : 'My Store');
+        const itemsList = cart.map((item) => `• ${item.product.name} (عدد ${item.quantity})`).join('\n');
 
-      const nextWhatsappUrl = buildStoreWhatsAppUrl(store?.whatsapp_number, whatsappMessage) || '';
+        const whatsappMessage = isArabic
+          ? `طلب جديد #${orderRes.orderId} من ${storeName}:\n\n` +
+            `${itemsList}\n\n` +
+            `الإجمالي: ${serverTotal} ${currency}\n` +
+            `الاسم: ${customerName.trim()}\n` +
+            `الهاتف: ${customerPhone.trim()}` +
+            (customerAddress.trim() ? `\nالعنوان: ${customerAddress.trim()}` : '') +
+            (notes.trim() ? `\nملاحظة: ${notes.trim()}` : '')
+          : `New order #${orderRes.orderId} from ${storeName}:\n\n` +
+            `${itemsList}\n\n` +
+            `Total: ${serverTotal} ${currency}\n` +
+            `Name: ${customerName.trim()}\n` +
+            `Phone: ${customerPhone.trim()}` +
+            (customerAddress.trim() ? `\nAddress: ${customerAddress.trim()}` : '') +
+            (notes.trim() ? `\nNote: ${notes.trim()}` : '');
 
-      setConfirmedTotal(totalPrice);
+        nextWhatsappUrl = buildStoreWhatsAppUrl(store?.whatsapp_number, whatsappMessage) || '';
+      }
+
+      setConfirmedOrderId(orderRes.orderId);
+      setConfirmedIsTest(Boolean(orderRes.is_test || isTest));
+      setTrackedStatus(orderRes.status || (isTest ? 'test' : 'new'));
+      setConfirmedTotal(serverTotal);
       setWhatsappUrl(nextWhatsappUrl);
       setIsOrderConfirmed(true);
+      clientRequestIdRef.current = makeOrderRequestKey();
       onClearCart();
 
       try {
@@ -161,8 +208,55 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   };
 
+  const handleRefreshTrack = async () => {
+    if (!confirmedOrderId || !store?.id || trackingBusy) return;
+    setTrackingBusy(true);
+    try {
+      const res = await api.trackOrderStatus(confirmedOrderId, store.id);
+      setTrackedStatus(res.status);
+    } catch {
+      // keep previous status cleanly
+    } finally {
+      setTrackingBusy(false);
+    }
+  };
+
+  const handleCopyOrderId = async () => {
+    if (!confirmedOrderId) return;
+    try {
+      await navigator.clipboard.writeText(confirmedOrderId);
+      setOrderIdCopied(true);
+      setTimeout(() => setOrderIdCopied(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const statusLabelMap: Record<string, string> = isArabic
+    ? {
+        new: 'طلب جديد — بانتظار تأكيد المتجر',
+        contacted: 'تم التواصل معك',
+        preparing: 'جاري تجهيز الطلب',
+        shipped: 'تم الشحن',
+        delivered: 'تم التسليم',
+        cancelled: 'ملغي',
+        test: 'طلب اختبار معزول (لم يُحتسب في المبيعات)',
+      }
+    : {
+        new: 'New — awaiting store confirmation',
+        contacted: 'Store contacted you',
+        preparing: 'Preparing order',
+        shipped: 'Shipped',
+        delivered: 'Delivered',
+        cancelled: 'Cancelled',
+        test: 'Isolated test order (excluded from reports)',
+      };
+
   const handleFinish = () => {
     setIsOrderConfirmed(false);
+    setConfirmedOrderId('');
+    setConfirmedIsTest(false);
+    setTrackedStatus('');
     setWhatsappUrl('');
     onClose();
   };
@@ -254,15 +348,50 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     : t('order_success_desc')}
                 </p>
 
-                <div className="p-4 rounded-2xl bg-[#f0f7ff] dark:bg-slate-800 border border-sky-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-200 text-start space-y-1.5">
-                  <div className="font-black text-[#0084d6]">{t('order_summary_label')}</div>
+                <div className="p-4 rounded-2xl bg-[#f0f7ff] dark:bg-slate-800 border border-sky-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-200 text-start space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-black text-[#0084d6]">
+                      {confirmedIsTest
+                        ? isArabic
+                          ? 'ملخص طلب الاختبار المعزول'
+                          : 'Isolated Test Order Summary'
+                        : t('order_summary_label')}
+                    </span>
+                    {confirmedOrderId && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyOrderId()}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-700 px-2 py-1 text-[11px] font-mono font-bold text-sky-800 dark:text-sky-300 cursor-pointer"
+                      >
+                        {orderIdCopied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                        <span dir="ltr">{confirmedOrderId}</span>
+                      </button>
+                    )}
+                  </div>
                   <div>
                     • {t('store_label')} {store?.name || (isArabic ? 'المتجر' : 'Store')}
                   </div>
                   <div>
                     • {t('total_label')} {confirmedTotal.toLocaleString(isArabic ? 'ar-EG' : 'en-US')} {currency}
                   </div>
-                  {!(demoMode || store?.is_demo) && normalizeWhatsAppPhone(store?.whatsapp_number) && (
+                  {confirmedOrderId && !(demoMode || store?.is_demo) && (
+                    <div className="pt-2 border-t border-sky-200/70 dark:border-slate-700 flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        {isArabic ? 'حالة المتابعة:' : 'Tracking status:'}{' '}
+                        <strong className="text-[#0084d6]">{statusLabelMap[trackedStatus] || trackedStatus}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={trackingBusy}
+                        onClick={() => void handleRefreshTrack()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-black text-sky-700 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${trackingBusy ? 'animate-spin' : ''}`} />
+                        <span>{isArabic ? 'تحديث الحالة' : 'Refresh'}</span>
+                      </button>
+                    </div>
+                  )}
+                  {!(demoMode || store?.is_demo) && !confirmedIsTest && normalizeWhatsAppPhone(store?.whatsapp_number) && (
                     <div dir="ltr" className="text-start font-mono text-xs">
                       • WhatsApp: +{normalizeWhatsAppPhone(store?.whatsapp_number)}
                     </div>
@@ -395,14 +524,51 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   ))}
                 </div>
 
-                {/* Shipping Clarity Row */}
-                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300 font-bold">
-                  <Truck className="w-4 h-4 text-sky-600 shrink-0" />
-                  <span>
-                    {isArabic
-                      ? 'تكلفة الشحن تُحدَّد وتُؤكَّد مباشرة مع صاحب المتجر حسب عنوانك.'
-                      : 'Shipping cost is confirmed directly with the store based on your address.'}
-                  </span>
+                {/* M14: Isolated Owner Test Order Mode Toggle (Owner-only, never affects real orders/revenue/WhatsApp) */}
+                {isStoreOwner && !(demoMode || store?.is_demo) && (
+                  <label className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 dark:border-amber-900/50 dark:bg-amber-950/30 px-3.5 py-3 cursor-pointer">
+                    <div className="flex items-start gap-2">
+                      <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <div className="text-xs">
+                        <strong className="block font-black text-amber-950 dark:text-amber-200">
+                          {isArabic ? 'طلب اختبار معزول للمالك' : 'Isolated Owner Test Order'}
+                        </strong>
+                        <span className="text-amber-800 dark:text-amber-300 font-medium">
+                          {isArabic
+                            ? 'يتحقق من خطوة الطلب دون خصم مخزون أو إدخاله في المبيعات أو فتح واتساب عملاء.'
+                            : 'Tests checkout cleanly without affecting revenue, reports, or customer WhatsApp.'}
+                        </span>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={isOwnerTestMode}
+                      onChange={(e) => setIsOwnerTestMode(e.target.checked)}
+                      className="mt-1 h-4 w-4 rounded border-amber-400 text-[#0084d6]"
+                    />
+                  </label>
+                )}
+
+                {/* Shipping & Order Summary Clarity Box */}
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 p-3.5 space-y-2 text-xs text-slate-600 dark:text-slate-300 font-bold">
+                  <div className="flex items-center justify-between">
+                    <span>{isArabic ? 'قيمة المنتجات:' : 'Products subtotal:'}</span>
+                    <span className="font-black text-slate-900 dark:text-white">
+                      {totalPrice.toLocaleString(isArabic ? 'ar-EG' : 'en-US')} {currency}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>{isArabic ? 'الخصم:' : 'Discounts:'}</span>
+                    <span>0 {currency}</span>
+                  </div>
+                  <div className="flex items-start gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-700">
+                    <Truck className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                    <span>
+                      {isArabic
+                        ? 'الشحن يُحدَّد ويُؤكَّد مع صاحب المتجر حسب العنوان. لا يوجد دفع إلكتروني تلقائي.'
+                        : 'Shipping is confirmed directly with the store. No automatic online payment is charged.'}
+                    </span>
+                  </div>
                 </div>
 
                 {(demoMode || store?.is_demo) && (
@@ -471,7 +637,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                   <div>
                     <label className="block text-xs font-extrabold text-[#0e1f38] dark:text-slate-200 mb-1">
-                      {t('customer_address')}
+                      {t('customer_address')}{' '}
+                      <span className="text-[11px] font-semibold text-slate-400">
+                        ({isArabic ? 'اختياري — عند الحاجة للتوصيل' : 'Optional — for delivery only'})
+                      </span>
                     </label>
                     <input
                       type="text"

@@ -260,6 +260,36 @@ export interface StoreAnalyticsPayload {
   monthMap: Record<string, number>
 }
 
+export interface StoreFunnelStage {
+  event: string
+  label_ar: string
+  label_en: string
+  authoritative: 'client' | 'server'
+  count: number
+  denominator: number
+  conversion_pct: number | null
+  dropoff_pct: number | null
+}
+
+export interface StoreFunnelPayload {
+  range: '7d' | '30d' | '90d' | 'all'
+  include_test: boolean
+  denominator_definition: string
+  stages: StoreFunnelStage[]
+  utm_campaigns: Array<{
+    utm_source: string
+    utm_campaign: string
+    events: number
+    stores_created: number
+    paid_activated: number
+  }>
+  excluded: {
+    internal: number
+    demo: number
+    test: number
+  }
+}
+
 export interface DomainRequestRow {
   id: string
   store_id: string

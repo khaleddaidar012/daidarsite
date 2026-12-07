@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { motion, useReducedMotion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,7 +14,7 @@ import {
   Store,
 } from 'lucide-react'
 import type { Locale } from '@/types'
-import { EASE_PREMIUM } from '@/components/motion/MotionPrimitives'
+import { EASE_PREMIUM, useSafeReducedMotion } from '@/components/motion/MotionPrimitives'
 import { HeroLaptopShowcase } from './HeroLaptopShowcase'
 
 interface HeroSectionProps {
@@ -23,7 +23,7 @@ interface HeroSectionProps {
 
 export function HeroSection({ locale }: HeroSectionProps) {
   const isAr = locale === 'ar'
-  const prefersReduced = useReducedMotion()
+  const prefersReduced = useSafeReducedMotion()
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight
 
   // Section 6: Real, honest client value pillars — ZERO fabricated percentages

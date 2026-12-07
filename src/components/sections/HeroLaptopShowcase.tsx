@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion'
+import { AnimatePresence, motion, useMotionValue, useSpring } from 'framer-motion'
+import { useSafeReducedMotion } from '@/components/motion/MotionPrimitives'
 import {
   BellRing,
   CalendarCheck,
@@ -88,7 +89,7 @@ const VIEWS = [
 
 export function HeroLaptopShowcase({ locale }: { locale: Locale }) {
   const isAr = locale === 'ar'
-  const prefersReduced = useReducedMotion()
+  const prefersReduced = useSafeReducedMotion()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [active, setActive] = useState(0)
   const [paused, setPaused] = useState(false)

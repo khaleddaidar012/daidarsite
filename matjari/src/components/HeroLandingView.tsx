@@ -32,6 +32,7 @@ import MotaryCleanBackground from './MotaryCleanBackground';
 import { StoreDraftModal } from './StoreDraftModal';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { DAIDAR_SUPPORT_WHATSAPP, buildDaidarSupportWhatsAppUrl } from '../../../shared/whatsapp';
+import { trackMatjariEvent } from '../services/analytics';
 
 interface HeroLandingViewProps {
   store: Store | null;
@@ -172,12 +173,22 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
 
   const PrimaryArrow = isArabic ? ArrowLeft : ArrowRight;
 
+  useEffect(() => {
+    trackMatjariEvent('campaign_visit', { meta: { locale: isArabic ? 'ar' : 'en' } });
+  }, [isArabic]);
+
   const handlePrimaryAuthAction = () => {
+    trackMatjariEvent('start_clicked', { meta: { locale: isArabic ? 'ar' : 'en', source_cta: 'hero_primary' } });
     if (currentUser) {
       onOpenDashboard();
     } else {
       setIsDraftModalOpen(true);
     }
+  };
+
+  const handleOpenDemoWithTracking = () => {
+    trackMatjariEvent('demo_opened', { isDemo: true, meta: { locale: isArabic ? 'ar' : 'en', source_cta: 'hero_demo' } });
+    onOpenDemo?.();
   };
 
   const faqItems = isArabic
@@ -533,7 +544,7 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                 {onOpenDemo && (
                   <button
                     type="button"
-                    onClick={onOpenDemo}
+                    onClick={handleOpenDemoWithTracking}
                     className="min-h-[52px] w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-white dark:bg-slate-900 hover:bg-[#e6f4fe] dark:hover:bg-sky-950/60 text-[#071B33] dark:text-white border-2 border-[#071B33]/15 dark:border-slate-700 hover:border-[#0084d6] font-black text-sm sm:text-base shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200"
                   >
                     <Eye className="w-5 h-5 text-[#0084d6] shrink-0" aria-hidden="true" />
