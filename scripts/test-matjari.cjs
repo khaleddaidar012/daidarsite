@@ -74,7 +74,7 @@ async function test() {
     assert.equal((await call('auth/register', 'POST', { ...reg('short'), password: '123' })).status, 400);
     assert.equal((await call('auth/register', 'POST', { ...reg('bad-theme'), theme_id: 'evil' })).status, 400);
     const r1 = await call('auth/register', 'POST', { ...reg('merchant1'), theme_id: 'boutique' }); const a = await data(r1), c1 = session(r1);
-    assert.equal(a.user.role, 'merchant'); assert.equal(a.user.password, undefined); assert.equal(a.store.is_active, 0); assert.equal(a.store.theme_id, 'boutique'); assert.equal(a.store.needs_upgrade, true); assert.equal(a.store.is_paid_subscription, false); assert.equal(a.subscription.plan_name, 'الباقة المجانية'); assert.equal(a.subscription.status, 'awaiting_activation'); assert.equal(a.subscription.start_date, null); assert.equal(a.subscription.end_date, null);
+    assert.equal(a.user.role, 'merchant'); assert.equal(a.user.password, undefined); assert.equal(a.store.is_active, 1); assert.equal(a.store.effective_status, 'trial'); assert.equal(a.store.theme_id, 'boutique'); assert.equal(a.store.needs_upgrade, true); assert.equal(a.store.is_paid_subscription, false); assert.equal(a.subscription.status, 'trial'); assert.equal(a.subscription.is_trial, true); assert.equal(a.subscription.remaining_days, 14); assert.ok(a.subscription.start_date); assert.ok(a.subscription.end_date);
     assert.equal((await call('theme', 'PUT', { theme_id: 'tech' })).status, 401);
     assert.equal((await call('theme', 'PUT', { theme_id: 'tech' }, c1, 'https://evil.example')).status, 403);
     assert.equal((await call('theme', 'PUT', { theme_id: 'not-a-theme' }, c1)).status, 400);
@@ -84,14 +84,21 @@ async function test() {
     const hash = sqlite.prepare('SELECT password FROM users WHERE id=?').get(a.user.id).password; assert.match(hash, /^pbkdf2\$/); assert.notEqual(hash, reg('x').password);
     assert.equal((await data(await call('auth/session', 'GET', undefined, c1))).user.id, a.user.id);
     assert.equal((await call('admin/merchants', 'GET', undefined, c1)).status, 403);
-    assert.equal((await call('store?id=' + a.store.id)).status, 404);
-    // M09: Merchant in awaiting_activation draft state may prepare products before publishing trial; expired/suspended remain strictly blocked (403).
+    // Auto-activated 14-day trial storefront is immediately reachable to buyers, with strict buyer privacy (zero trial/plan fields leaked)
+    const publicTrialStore = await data(await call('store?id=' + a.store.id));
+    assert.equal(publicTrialStore.store.id, a.store.id);
+    assert.equal(publicTrialStore.store.effective_status, undefined);
+    assert.equal(publicTrialStore.store.needs_upgrade, undefined);
+    assert.equal(publicTrialStore.store.plan_name, undefined);
+    assert.equal(publicTrialStore.store.trial_eligible, undefined);
+    // Merchant in active trial may manage catalog; expired/suspended remain strictly blocked (403).
     const draftProd = await data(await call('products', 'POST', { store_id: a.store.id, name: 'منتج تجهيز', price: 45, image_data: 'https://example.com/draft.png' }, c1));
     assert.ok(draftProd.product?.id);
     assert.equal((await call('products/' + draftProd.product.id, 'DELETE', undefined, c1)).status, 200);
     sqlite.prepare("UPDATE subscriptions SET status='expired', end_date='2020-01-01' WHERE store_id=?").run(a.store.id);
     assert.equal((await call('products', 'POST', { store_id: a.store.id, name: 'منتج محظور', price: 50, image_data: 'https://example.com/p.png' }, c1)).status, 403);
-    sqlite.prepare("UPDATE subscriptions SET status='awaiting_activation', end_date=date('now') WHERE store_id=?").run(a.store.id);
+    sqlite.prepare("UPDATE stores SET is_active=0 WHERE id=?").run(a.store.id);
+    sqlite.prepare("UPDATE subscriptions SET plan_name='الباقة المجانية', status='awaiting_activation', end_date=date('now'), notes=NULL WHERE store_id=?").run(a.store.id);
     sqlite.prepare('UPDATE subscriptions SET price=1200 WHERE store_id=?').run(a.store.id); assert.equal((await call('auth/activate-free', 'POST', {}, c1)).status, 403); sqlite.prepare('UPDATE subscriptions SET price=0 WHERE store_id=?').run(a.store.id);
     assert.equal((await call('auth/login', 'POST', { username: 'merchant1', password: 'bad' })).status, 401);
     const login = await call('auth/login', 'POST', { username: 'merchant1', password: reg('x').password }); await data(login);

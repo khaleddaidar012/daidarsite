@@ -132,7 +132,7 @@ export const MerchantLoginView: React.FC<MerchantLoginViewProps> = ({
         theme_id: regTheme,
       });
 
-      setSuccessMsg(isArabic ? '🎉 تم إنشاء متجرك بنجاح (وضع المعاينة)! جاري نقلك لمعاينة متجرك...' : '🎉 Store created! Redirecting to preview mode...');
+      setSuccessMsg(isArabic ? '🎉 تم إنشاء متجرك وتفعيل الفترة التجريبية المجانية (14 يومًا) تلقائيًا! جاري نقلك للوحة التحكم...' : '🎉 Store created & 14-day free trial activated! Redirecting to your dashboard...');
 
       try {
         confetti({
@@ -550,10 +550,10 @@ export const MerchantLoginView: React.FC<MerchantLoginViewProps> = ({
                 )}
               </button>
 
-              <p className="text-[10px] text-center text-amber-600 dark:text-amber-400 font-bold mt-1">
+              <p className="text-[10px] text-center text-emerald-700 dark:text-emerald-400 font-bold mt-1">
                 {isArabic
-                  ? 'ℹ️ ملاحظة: يتم إنشاء المتجر بحالة غير مفعلة (معاينة فقط) لحين تفعيله من الأدمن.'
-                  : 'ℹ️ Note: Store is created in Preview-only mode until activated by Admin.'}
+                  ? '✨ يتم تفعيل متجرك تلقائيًا بفترة تجريبية مجانية لمدة 14 يومًا بدون دفع مقدم.'
+                  : '✨ Your store activates automatically with a 14-day free trial — no upfront payment.'}
               </p>
 
               {/* Free Benefits Callout */}

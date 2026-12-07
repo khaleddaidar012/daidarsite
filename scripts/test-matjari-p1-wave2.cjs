@@ -158,6 +158,19 @@ async function run() {
   const create1Body = await create1.json();
   assert.equal(create1Body.success, true);
   assert.equal(create1Body.slug, 'nokhba-perfumes');
+  assert.equal(create1Body.trial_started, true);
+  assert.ok(create1Body.trial_ends_at);
+  const createdSession = await (await call('auth/session', 'GET', undefined, cookie1)).json();
+  assert.equal(createdSession.store.is_active, 1);
+  assert.equal(createdSession.store.effective_status, 'trial');
+  assert.equal(createdSession.subscription.status, 'trial');
+  assert.equal(createdSession.subscription.remaining_days, 14);
+  // Public storefront API leaks ZERO trial fields to buyers
+  const publicView = await (await call(`store?id=${create1Body.store_id}`)).json();
+  assert.equal(publicView.store.id, create1Body.store_id);
+  assert.equal(publicView.store.effective_status, undefined);
+  assert.equal(publicView.store.needs_upgrade, undefined);
+  assert.equal(publicView.store.plan_name, undefined);
 
   // Verify slug resolves and is now marked taken
   const takenCheck = await call('slug-check?slug=nokhba-perfumes');

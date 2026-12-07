@@ -189,6 +189,13 @@ async function run() {
   const p1 = await jsonOk(await call('products', 'POST', { store_id: storeId, name: 'حذاء رياضي', price: 600, image_data: 'https://example.com/shoe1.png' }, mCookie));
   const p2 = await jsonOk(await call('products', 'POST', { store_id: storeId, name: 'حذاء رسمي', price: 850, image_data: 'https://example.com/shoe2.png' }, mCookie));
 
+  // Verify auto-trial started on signup, then temporarily pause to awaiting_activation to verify draft blocks real guest orders
+  assert.equal(regData.store.is_active, 1);
+  assert.equal(regData.store.effective_status, 'trial');
+  const savedSub = sqlite.prepare('SELECT id,status,start_date,end_date FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(storeId);
+  sqlite.prepare('UPDATE stores SET is_active=0 WHERE id=?').run(storeId);
+  sqlite.prepare("UPDATE subscriptions SET status='awaiting_activation' WHERE id=?").run(savedSub.id);
+
   // Draft store blocks real guest order (403)
   assert.equal(
     (await call('orders', 'POST', {
@@ -241,7 +248,9 @@ async function run() {
   assert.equal(trackedTest.order.is_test, true);
   assert.equal(trackedTest.order.total_price, 1200);
 
-  // ── 4. Publish 14-day Trial -> Real Guest Checkout + Retry Idempotency + Live Tracking ──
+  // ── 4. Restore 14-day Trial -> Real Guest Checkout + Retry Idempotency + Live Tracking ──
+  sqlite.prepare('UPDATE stores SET is_active=1 WHERE id=?').run(storeId);
+  sqlite.prepare("UPDATE subscriptions SET status='trial' WHERE id=?").run(savedSub.id);
   await jsonOk(await call('trial/publish', 'POST', { consent: true }, mCookie));
 
   const guestPayload = {

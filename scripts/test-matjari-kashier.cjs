@@ -430,15 +430,15 @@ async function run() {
   assert(liveUrls.some((u) => u.startsWith('https://api.kashier.io/v2/merchants/') && u.endsWith('/paymentMethods')), 'Live mode must preflight api.kashier.io');
   assert(liveUrls.some((u) => u.startsWith('https://api.kashier.io/v3/payment/sessions')), 'Live mode must call api.kashier.io');
 
-  // Pending check does NOT activate
+  // Pending check does NOT activate paid subscription
   const verifyPending = await callLiveB('payments/kashier/verify', 'POST', { order_id: sessDataB.orderId }, cookieB);
   assert.equal(verifyPending.status, 200);
   const verifyPendingJson = await verifyPending.json();
   assert.equal(verifyPendingJson.activated, false);
   assert.equal(verifyPendingJson.status, 'pending');
-  assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(storeB).is_active, 0);
+  assert.equal(sqlite.prepare("SELECT status FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1").get(storeB).status, 'trial');
 
-  // Now Kashier marks it PAID -> Verify activates store B!
+  // Now Kashier marks it PAID -> Verify activates paid subscription on store B!
   liveVerifyState = 'PAID';
   const verifyPaid = await callLiveB('payments/kashier/verify', 'POST', { order_id: sessDataB.orderId }, cookieB);
   assert.equal(verifyPaid.status, 200);
@@ -446,6 +446,7 @@ async function run() {
   assert.equal(verifyPaidJson.activated, true);
   assert.equal(verifyPaidJson.already_activated, false);
   assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(storeB).is_active, 1);
+  assert.equal(sqlite.prepare("SELECT status FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1").get(storeB).status, 'active');
 
   const paidEventsB = sqlite.prepare("SELECT * FROM conversion_events WHERE event_name='paid_activated' AND store_id=?").all(storeB);
   assert.equal(paidEventsB.length, 1);

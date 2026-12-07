@@ -142,7 +142,7 @@ async function run() {
   await jsonOk(adminLogin);
   const adminCookie = cookieOf(adminLogin);
 
-  // ── 3. M09: Merchant Self-Serve 14-Day Trial Publish & Draft Prep ──
+  // ── 3. Auto-Activated 14-Day Free Trial on New Merchant Registration ──
   const regRes = await call(
     'auth/register',
     'POST',
@@ -162,20 +162,14 @@ async function run() {
   const mCookie = cookieOf(regRes);
   const selfStoreId = regData.store.id;
 
-  assert.equal(regData.store.is_active, 0);
-  assert.equal(regData.subscription.status, 'awaiting_activation');
-  // Session shows trial_eligible = true
-  const sessBefore = await jsonOk(await call('auth/session', 'GET', undefined, mCookie));
-  assert.equal(sessBefore.store.trial_eligible, true);
+  // New store immediately starts an active 14-day free trial automatically
+  assert.equal(regData.store.is_active, 1);
+  assert.equal(regData.store.effective_status, 'trial');
+  assert.equal(regData.store.trial_eligible, false);
+  assert.equal(regData.subscription.status, 'trial');
+  assert.equal(regData.subscription.is_trial, true);
+  assert.equal(regData.subscription.remaining_days, 14);
 
-  // Missing consent -> 400
-  assert.equal((await call('trial/publish', 'POST', { consent: false }, mCookie)).status, 400);
-  // 0 products -> 400 NO_PRODUCTS
-  const noProdRes = await call('trial/publish', 'POST', { consent: true }, mCookie);
-  assert.equal(noProdRes.status, 400);
-  assert.equal((await noProdRes.json()).code, 'NO_PRODUCTS');
-
-  // Draft prep: merchant CAN add first product while awaiting_activation!
   const p1 = await jsonOk(
     await call(
       'products',
@@ -186,22 +180,18 @@ async function run() {
   );
   assert.ok(p1.product?.id);
 
-  // Publish with spoofed future date -> server ignores client date and sets exact 14 days
+  // Idempotent trial/publish when trial is already active preserves exact end_date & ignores spoofed client dates
   const pubData = await jsonOk(
     await call('trial/publish', 'POST', { consent: true, end_date: '2035-01-01', duration_days: 999 }, mCookie)
   );
+  assert.equal(pubData.already_active, true);
   assert.equal(pubData.store.is_active, 1);
   assert.equal(pubData.store.effective_status, 'trial');
-  assert.equal(pubData.store.trial_eligible, false);
-  assert.equal(pubData.subscription.status, 'trial');
-  assert.equal(pubData.subscription.is_trial, true);
-  assert.equal(pubData.subscription.remaining_days, 14);
+  assert.equal(pubData.subscription.end_date, regData.subscription.end_date);
   assert.ok(!String(pubData.subscription.end_date).startsWith('2035'));
 
-  // Idempotent double publish
-  const pubAgain = await jsonOk(await call('trial/publish', 'POST', { consent: true }, mCookie));
-  assert.equal(pubAgain.already_active, true);
-  assert.equal(pubAgain.subscription.end_date, pubData.subscription.end_date);
+  // Missing consent on trial/publish still rejected (400)
+  assert.equal((await call('trial/publish', 'POST', { consent: false }, mCookie)).status, 400);
 
   // ── 4. M11: Strict Buyer Privacy on Public Storefront API ──
   const anonStore = await jsonOk(await call(`store?id=${selfStoreId}`));

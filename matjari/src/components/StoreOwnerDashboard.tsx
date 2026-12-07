@@ -32,6 +32,7 @@ import {
   isPaidStoreSubscription,
   isTrialStoreSubscription,
   effectiveStoreStatus,
+  parseSubscriptionTimestamp,
   trialStorePlanName,
   TRIAL_DURATION_DAYS,
 } from '../../lib/store-status';
@@ -150,6 +151,15 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [publishConsent, setPublishConsent] = useState(false);
   const [publishingTrial, setPublishingTrial] = useState(false);
+  const [trialNow, setTrialNow] = useState<number>(() => Date.now());
+  const [trialStripMinimized, setTrialStripMinimized] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return sessionStorage.getItem('matjari:trial-strip-minimized') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [publishError, setPublishError] = useState('');
   const [autoOpenAddProduct, setAutoOpenAddProduct] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -363,12 +373,65 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     : freeStorePlanName(ar);
 
   const formattedTrialEnd = subscription?.end_date ? subscription.end_date.slice(0, 10) : '';
-  const trialCountdownLabel = isTrialActive
-    ? remainingHours !== null && remainingHours > 0 && remainingHours <= 24
-      ? text(`متبقي ${remainingHours.toLocaleString('ar-EG')} ساعة`, `${remainingHours}h remaining`)
+  const trialEndMs = subscription?.end_date ? parseSubscriptionTimestamp(subscription.end_date) : Number.NaN;
+
+  // Live calm countdown ticker for owner only while trial is active
+  useEffect(() => {
+    if (!isTrialActive || !Number.isFinite(trialEndMs)) return;
+    setTrialNow(Date.now());
+    const diff = Math.max(0, trialEndMs - Date.now());
+    const intervalMs = diff > 0 && diff <= 3600000 ? 15000 : 60000;
+    const timer = window.setInterval(() => setTrialNow(Date.now()), intervalMs);
+    return () => window.clearInterval(timer);
+  }, [isTrialActive, trialEndMs]);
+
+  const liveTrialDiffMs =
+    isTrialActive && Number.isFinite(trialEndMs)
+      ? Math.max(0, trialEndMs - trialNow)
       : remainingDays !== null
-        ? text(`متبقي ${remainingDays.toLocaleString('ar-EG')} يومًا`, `${remainingDays} days remaining`)
-        : text('تجربة مجانية نشطة', 'Free trial active')
+        ? Math.max(0, remainingDays * 86400000)
+        : 0;
+  const liveTrialDays = Math.floor(liveTrialDiffMs / 86400000);
+  const liveTrialHours = Math.floor((liveTrialDiffMs % 86400000) / 3600000);
+  const liveTrialMinutes = Math.floor((liveTrialDiffMs % 3600000) / 60000);
+  const liveTrialDisplayDays = Math.max(1, Math.ceil(liveTrialDiffMs / 86400000));
+  const liveTrialRemainingPct = Math.min(
+    100,
+    Math.max(4, Math.round((liveTrialDiffMs / (TRIAL_DURATION_DAYS * 86400000)) * 100))
+  );
+  const trialCountdownLabel = isTrialActive
+    ? liveTrialDiffMs <= 0
+      ? text('أوشكت التجربة على الانتهاء', 'Trial ending soon')
+      : liveTrialDays >= 1
+        ? liveTrialHours > 0
+          ? text(
+              `متبقي ${liveTrialDays.toLocaleString('ar-EG')} يوم و${liveTrialHours.toLocaleString('ar-EG')} ساعة`,
+              `${liveTrialDays}d ${liveTrialHours}h left`
+            )
+          : text(
+              `متبقي ${liveTrialDays.toLocaleString('ar-EG')} يومًا`,
+              `${liveTrialDays} days left`
+            )
+        : liveTrialHours >= 1
+          ? text(
+              `متبقي ${liveTrialHours.toLocaleString('ar-EG')} ساعة و${liveTrialMinutes.toLocaleString('ar-EG')} دقيقة`,
+              `${liveTrialHours}h ${liveTrialMinutes}m left`
+            )
+          : text(
+              `متبقي ${Math.max(1, liveTrialMinutes).toLocaleString('ar-EG')} دقيقة`,
+              `${Math.max(1, liveTrialMinutes)}m left`
+            )
+    : '';
+  const trialCompactBadge = isTrialActive
+    ? liveTrialDiffMs > 0 && liveTrialDiffMs <= 86400000
+      ? text(
+          `متبقي ${Math.max(1, liveTrialHours || 1).toLocaleString('ar-EG')} ساعة`,
+          `${Math.max(1, liveTrialHours || 1)}h left`
+        )
+      : text(
+          `متبقي ${liveTrialDisplayDays.toLocaleString('ar-EG')} يوم`,
+          `${liveTrialDisplayDays}d left`
+        )
     : '';
   const projectedTrialEnd = new Date(Date.now() + TRIAL_DURATION_DAYS * 86400000).toISOString().slice(0, 10);
   const hasValidWhatsapp = Boolean(store && normalizeWhatsAppPhone(store.whatsapp_number));
@@ -639,6 +702,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       });
       clearStoreDraft();
       await load();
+      showToast(text('تم إنشاء متجرك وتفعيل الفترة التجريبية المجانية (14 يومًا) تلقائيًا!', 'Store created & 14-day free trial activated automatically!'));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
     } finally {
@@ -735,7 +799,22 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
               <h1 className="text-sm font-black text-slate-900 truncate leading-tight">
                 {store?.name || text('منصة متجري', 'Matjari')}
               </h1>
-              <p className="text-[11px] font-bold text-slate-500 truncate mt-0.5">{status}</p>
+              <p className="text-[11px] font-bold text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
+                <span className="truncate">{isTrialActive ? text('فترة تجريبية', 'Free trial') : status}</span>
+                {isTrialActive && trialCompactBadge && (
+                  <button
+                    type="button"
+                    onClick={goToUpgrade}
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold cursor-pointer ${
+                      trialWarning
+                        ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                        : 'bg-sky-50 text-sky-700 border border-sky-200/80'
+                    }`}
+                  >
+                    {trialCompactBadge}
+                  </button>
+                )}
+              </p>
             </div>
           </div>
 
@@ -805,8 +884,23 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                 <span>·</span>
                 <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
                   <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
-                  {status}
+                  {isTrialActive ? text('تجربة مجانية نشطة', 'Free trial active') : status}
                 </span>
+                {isTrialActive && trialCountdownLabel && (
+                  <button
+                    type="button"
+                    onClick={goToUpgrade}
+                    title={formattedTrialEnd ? text(`تنتهي في ${formattedTrialEnd}`, `Ends on ${formattedTrialEnd}`) : undefined}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold cursor-pointer transition-colors ${
+                      trialWarning
+                        ? 'bg-amber-100 text-amber-900 border border-amber-200 hover:bg-amber-200/70'
+                        : 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200'
+                    }`}
+                  >
+                    <Clock className="w-3 h-3 shrink-0" />
+                    <span>{trialCountdownLabel}</span>
+                  </button>
+                )}
               </p>
             </div>
           </div>
@@ -857,45 +951,86 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
       {/* ── MAIN WORKSPACE CONTENT ── */}
       <main className="mx-auto max-w-6xl space-y-4 sm:space-y-5 px-3.5 sm:px-6 py-4 sm:py-6">
-        {/* M11: Owner-Only Trial Active / Trial Expired / Upgrade Banner */}
-        {store && isTrialActive && (
+        {/* M11: Owner-Only Calm, Non-Intrusive Live Trial Strip (Never shown to store customers) */}
+        {store && isTrialActive && (!trialStripMinimized || trialWarning) && (
           <section
             aria-label={text('حالة الفترة التجريبية', 'Free trial status')}
-            className={`rounded-3xl border p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            className={`rounded-2xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 transition-colors ${
               trialWarning
-                ? 'border-amber-300 bg-amber-50/90 text-amber-950'
-                : 'border-sky-200 bg-sky-50/80 text-[#071B33]'
+                ? 'border-amber-200 bg-amber-50/80 text-amber-950'
+                : 'border-slate-200/90 bg-white/95 text-slate-700 shadow-2xs'
             }`}
           >
-            <div className="flex items-start gap-3">
-              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl ${trialWarning ? 'bg-amber-200/80 text-amber-900' : 'bg-[#0084d6] text-white'}`}>
-                {trialWarning ? <Clock className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-extrabold ${
+                  trialWarning ? 'text-amber-900' : 'text-slate-700'
+                }`}
+              >
+                <Clock className={`w-3.5 h-3.5 shrink-0 ${trialWarning ? 'text-amber-600' : 'text-sky-600'}`} />
+                <span>{text('التجربة المجانية', 'Free trial')}</span>
               </span>
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <strong className="text-sm sm:text-base font-black">
-                    {text('أنت في الفترة التجريبية', 'You are on your free trial')}
-                  </strong>
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-black ${trialWarning ? 'bg-amber-200 text-amber-950' : 'bg-white border border-sky-200 text-[#0084d6]'}`}>
-                    {trialCountdownLabel}
-                  </span>
-                </div>
-                <p className="text-xs sm:text-sm font-medium opacity-90">
-                  {text(
-                    `تنتهي التجربة في: ${formattedTrialEnd} — يمكنك الاشتراك في أي وقت وتبدأ مدتك المدفوعة بعد انتهاء الأيام التجريبية المتبقية دون خسارة أي يوم.`,
-                    `Trial ends on: ${formattedTrialEnd} — subscribe anytime and your paid term begins after your remaining trial days end.`
-                  )}
-                </p>
+
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-black tabular-nums ${
+                  trialWarning
+                    ? 'bg-amber-200/80 text-amber-950'
+                    : 'bg-sky-50 border border-sky-200/80 text-sky-800'
+                }`}
+              >
+                {trialCountdownLabel}
+              </span>
+
+              <div
+                aria-hidden="true"
+                className="hidden sm:block w-24 h-1.5 rounded-full bg-slate-200/80 overflow-hidden"
+              >
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    trialWarning ? 'bg-amber-500' : 'bg-sky-500'
+                  }`}
+                  style={{ width: `${liveTrialRemainingPct}%` }}
+                />
               </div>
+
+              {formattedTrialEnd && (
+                <span className="hidden md:inline text-[11px] font-medium text-slate-500">
+                  {text(`حتى ${formattedTrialEnd}`, `Ends ${formattedTrialEnd}`)}
+                </span>
+              )}
             </div>
+
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={goToUpgrade}
-                className="min-h-[44px] rounded-2xl bg-[#0084d6] hover:bg-[#0070b8] px-4 py-2 text-xs sm:text-sm font-black text-white shadow-sm cursor-pointer"
+                className={`rounded-xl px-3 py-1.5 text-[11.5px] font-extrabold transition-colors cursor-pointer ${
+                  trialWarning
+                    ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                    : 'text-sky-700 hover:bg-sky-50'
+                }`}
               >
-                {trialWarning ? text('اشترك الآن', 'Subscribe now') : text('تفاصيل الاشتراك', 'Subscription details')}
+                {trialWarning ? text('اشترك الآن', 'Subscribe now') : text('الاشتراك', 'Subscription')}
               </button>
+
+              {!trialWarning && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrialStripMinimized(true);
+                    try {
+                      sessionStorage.setItem('matjari:trial-strip-minimized', '1');
+                    } catch {
+                      // ignore storage restrictions
+                    }
+                  }}
+                  aria-label={text('تصغير شريط التجربة', 'Minimize trial bar')}
+                  title={text('إخفاء الشريط (يبقى العدّاد بالأعلى)', 'Hide bar (counter stays in header)')}
+                  className="h-7 w-7 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </section>
         )}

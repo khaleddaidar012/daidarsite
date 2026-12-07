@@ -320,12 +320,32 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const themeId:StoreThemeId=b.theme_id?b.theme_id:DEFAULT_STORE_THEME;
       const id='store-'+crypto.randomUUID();
       await ensureStoreThemeTable(db);
+      await ensureTrialAndSoftDeleteTables(db);
+      const claimKeys=await buildTrialClaimKeys(db,env,actor.id,id);
+      const autoStartTrial=!(await hasClaimedTrial(db,claimKeys,id));
+      const nowMs=Date.now();
+      const trialStartIso=new Date(nowMs).toISOString();
+      const trialEndIso=new Date(nowMs+TRIAL_DURATION_DAYS*86400000).toISOString();
+      const trialNotes=JSON.stringify({is_trial:true,trial_source:'auto_signup',started_by:actor.id,started_at:trialStartIso});
+      const subId=crypto.randomUUID();
       const statements:any[]=[
-        db.prepare("INSERT INTO stores(id,name,activity_type,whatsapp_number,logo_data,is_active) SELECT ?,?,?,?,?,0 WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id IS NULL)").bind(id,b.name.trim(),String(b.activity_type||'عام').trim().slice(0,100)||'عام',b.whatsapp_number,validatedLogo||'',actor.id),
+        db.prepare("INSERT INTO stores(id,name,activity_type,whatsapp_number,logo_data,is_active) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id IS NULL)").bind(id,b.name.trim(),String(b.activity_type||'عام').trim().slice(0,100)||'عام',b.whatsapp_number,validatedLogo||'',autoStartTrial?1:0,actor.id),
         db.prepare('UPDATE users SET store_id=? WHERE id=? AND store_id IS NULL').bind(id,actor.id),
-        db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price) SELECT ?,?,'الباقة المجانية','awaiting_activation',date('now'),date('now'),0 WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)").bind(crypto.randomUUID(),id,actor.id,id),
+        autoStartTrial
+          ? db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes) SELECT ?,?,?,'trial',?,?,0,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)").bind(subId,id,trialStorePlanName(true),trialStartIso,trialEndIso,trialNotes,actor.id,id)
+          : db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price) SELECT ?,?,'الباقة المجانية','awaiting_activation',date('now'),date('now'),0 WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)").bind(subId,id,actor.id,id),
         db.prepare("INSERT INTO store_themes(store_id,theme_id,updated_at) SELECT ?,?,datetime('now') WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)").bind(id,themeId,actor.id,id)
       ];
+      if(autoStartTrial){
+        for(const ck of claimKeys){
+          statements.push(
+            db.prepare("INSERT OR IGNORE INTO trial_claims(claim_key,store_id,user_id,source,actor_id,started_at,ends_at) SELECT ?,?,?,'auto_signup',?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)").bind(ck,id,actor.id,actor.id,trialStartIso,trialEndIso,actor.id,id)
+          );
+        }
+        statements.push(
+          db.prepare("INSERT INTO trial_audit_logs(id,store_id,action,actor_id,reason,old_end_date,new_end_date) SELECT ?,?,'auto_signup_trial',?,'Auto-activated 14-day free trial on store creation',NULL,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)").bind(crypto.randomUUID(),id,actor.id,trialEndIso,actor.id,id)
+        );
+      }
       if(desiredSlug&&hasShortLinksTable){
         statements.push(
           db.prepare('UPDATE store_short_links SET is_primary=0 WHERE store_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)').bind(id,actor.id,id),
@@ -345,11 +365,14 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if(ownerRow.store_id!==id){
         return new Response(JSON.stringify({success:true,already_exists:true,store_id:ownerRow.store_id,theme_id:themeId}),{headers});
       }
-      await recordConversionEvent(db,{event_name:'store_created',dedupe_key:`store_created:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm,meta:{theme_id:themeId}});
+      await recordConversionEvent(db,{event_name:'store_created',dedupe_key:`store_created:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm,meta:{theme_id:themeId,auto_trial:autoStartTrial}});
+      if(autoStartTrial){
+        await recordConversionEvent(db,{event_name:'trial_published',dedupe_key:`trial_published:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm,meta:{duration_days:TRIAL_DURATION_DAYS,end_date:trialEndIso,auto_started:true}});
+      }
       if(normalizeWhatsAppPhone(b.whatsapp_number)){
         await recordConversionEvent(db,{event_name:'order_contact_ready',dedupe_key:`order_contact_ready:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm});
       }
-      return new Response(JSON.stringify({success:true,store_id:id,slug:desiredSlug||undefined,theme_id:themeId}),{headers});
+      return new Response(JSON.stringify({success:true,store_id:id,slug:desiredSlug||undefined,theme_id:themeId,trial_started:autoStartTrial,trial_ends_at:autoStartTrial?trialEndIso:undefined}),{headers});
     }
     if(path==='auth/activate-free'&&method==='POST'){
       if(!actor)return fail('سجل الدخول أولاً',401);
@@ -991,30 +1014,63 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const subId = 'sub-' + crypto.randomUUID();
 
         await ensureStoreThemeTable(db);
-        await db.batch([db.prepare(`
-          INSERT INTO stores (id, name, activity_type, whatsapp_number, currency, bio, is_active)
-          VALUES (?, ?, ?, ?, ?, '', 0)
-        `).bind(storeId, store_name.trim(), activity_type.trim(), whatsapp_number.trim(), currency),
+        await ensureTrialAndSoftDeleteTables(db);
+        const claimKeys = [`store:${storeId}`, `user:${userId}`, `email:${cleanEmail}`];
+        const autoStartTrial = !(await hasClaimedTrial(db, claimKeys, storeId));
+        const nowMs = Date.now();
+        const trialStartIso = new Date(nowMs).toISOString();
+        const trialEndIso = new Date(nowMs + TRIAL_DURATION_DAYS * 86400000).toISOString();
+        const trialNotes = JSON.stringify({ is_trial: true, trial_source: 'auto_signup', started_by: userId, started_at: trialStartIso });
 
-        db.prepare(`
-          INSERT INTO users (id, username, email, password, role, store_id, is_active)
-          VALUES (?, ?, ?, ?, 'merchant', ?, 1)
-        `).bind(userId, cleanUsername, cleanEmail, hashedPassword, storeId),
+        const registerStatements: any[] = [
+          db.prepare(`
+            INSERT INTO stores (id, name, activity_type, whatsapp_number, currency, bio, is_active)
+            VALUES (?, ?, ?, ?, ?, '', ?)
+          `).bind(storeId, store_name.trim(), activity_type.trim(), whatsapp_number.trim(), currency, autoStartTrial ? 1 : 0),
 
-        db.prepare(`
-          INSERT INTO subscriptions (id, store_id, plan_name, status, start_date, end_date, price)
-          VALUES (?, ?, 'الباقة المجانية', 'awaiting_activation', date('now'), date('now'), 0)
-        `).bind(subId, storeId),
+          db.prepare(`
+            INSERT INTO users (id, username, email, password, role, store_id, is_active)
+            VALUES (?, ?, ?, ?, 'merchant', ?, 1)
+          `).bind(userId, cleanUsername, cleanEmail, hashedPassword, storeId),
 
-        db.prepare(`
-          INSERT INTO store_themes (store_id, theme_id, updated_at)
-          VALUES (?, ?, datetime('now'))
-        `).bind(storeId, resolvedTheme)]);
+          autoStartTrial
+            ? db.prepare(`
+                INSERT INTO subscriptions (id, store_id, plan_name, status, start_date, end_date, price, notes)
+                VALUES (?, ?, ?, 'trial', ?, ?, 0, ?)
+              `).bind(subId, storeId, trialStorePlanName(true), trialStartIso, trialEndIso, trialNotes)
+            : db.prepare(`
+                INSERT INTO subscriptions (id, store_id, plan_name, status, start_date, end_date, price)
+                VALUES (?, ?, 'الباقة المجانية', 'awaiting_activation', date('now'), date('now'), 0)
+              `).bind(subId, storeId),
+
+          db.prepare(`
+            INSERT INTO store_themes (store_id, theme_id, updated_at)
+            VALUES (?, ?, datetime('now'))
+          `).bind(storeId, resolvedTheme),
+        ];
+
+        if (autoStartTrial) {
+          for (const ck of claimKeys) {
+            registerStatements.push(
+              db.prepare('INSERT OR IGNORE INTO trial_claims(claim_key,store_id,user_id,source,actor_id,started_at,ends_at) VALUES(?,?,?,\'auto_signup\',?,?,?)')
+                .bind(ck, storeId, userId, userId, trialStartIso, trialEndIso)
+            );
+          }
+          registerStatements.push(
+            db.prepare("INSERT INTO trial_audit_logs(id,store_id,action,actor_id,reason,old_end_date,new_end_date) VALUES(?,?,'auto_signup_trial',?,'Auto-activated 14-day free trial on merchant registration',NULL,?)")
+              .bind(crypto.randomUUID(), storeId, userId, trialEndIso)
+          );
+        }
+
+        await db.batch(registerStatements);
 
         const createdStore = await db.prepare('SELECT * FROM stores WHERE id = ?').bind(storeId).first();
         const createdUser = await db.prepare('SELECT id, username, email, role, store_id, is_active FROM users WHERE id = ?').bind(userId).first();
         const createdSub = await db.prepare('SELECT * FROM subscriptions WHERE id = ?').bind(subId).first();
-        await recordConversionEvent(db, { event_name: 'store_created', dedupe_key: `store_created:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm, meta: { theme_id: resolvedTheme } });
+        await recordConversionEvent(db, { event_name: 'store_created', dedupe_key: `store_created:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm, meta: { theme_id: resolvedTheme, auto_trial: autoStartTrial } });
+        if (autoStartTrial) {
+          await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm, meta: { duration_days: TRIAL_DURATION_DAYS, end_date: trialEndIso, auto_started: true } });
+        }
         if (normalizeWhatsAppPhone(whatsapp_number)) {
           await recordConversionEvent(db, { event_name: 'order_contact_ready', dedupe_key: `order_contact_ready:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm });
         }
@@ -1022,7 +1078,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         return new Response(JSON.stringify({
           success: true,
           user: createdUser,
-          store: createdStore ? withStoreStatus(createdStore, (createdUser as any)?.is_active, createdSub, Date.now(), resolvedTheme) : null,
+          store: createdStore ? withStoreStatus(createdStore, (createdUser as any)?.is_active, createdSub, Date.now(), resolvedTheme, { trial_eligible: !autoStartTrial }) : null,
           subscription: serializeStoreSubscription(createdSub),
         }), { headers: { ...headers, 'Set-Cookie': await newSession(db, { ...createdUser as any, password: hashedPassword }, env, request) } });
       }
