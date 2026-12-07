@@ -37,6 +37,7 @@ import {
   createKashierPaymentSession,
   fetchKashierSessionStatus,
   getKashierConfig,
+  KashierGatewayUnavailableError,
   parseKashierWebhookEvent,
   verifyKashierWebhookSignature,
   type KashierEnv,
@@ -505,28 +506,38 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         }
       }
       const merchantRedirect = `${url.origin}${redirectPath}?view=store_owner&tab=subscription&kashier_order=${encodeURIComponent(orderId)}`;
+      const cancelUrl = `${url.origin}${redirectPath}?view=store_owner&tab=subscription&kashier_order=${encodeURIComponent(orderId)}&kashier_cancelled=1`;
       const serverWebhook = `${url.origin}/api/store/payments/kashier/webhook`;
       const customerEmail = (actor.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(actor.email)) ? actor.email : `${actor.id}@matjari.daidarsoluations.com`;
 
-      const created = await createKashierPaymentSession(
-        kashierConfig,
-        {
-          orderId,
-          amount: totalAmount,
-          currency: 'EGP',
-          merchantRedirect,
-          serverWebhook,
-          customerEmail,
-          customerReference: actor.store_id,
-          display: locale,
-          metaData: {
-            storeId: actor.store_id,
+      let created: { kashierSessionId: string; sessionUrl: string; status: string };
+      try {
+        created = await createKashierPaymentSession(
+          kashierConfig,
+          {
             orderId,
-            months: String(months),
+            amount: totalAmount,
+            currency: 'EGP',
+            merchantRedirect,
+            cancelUrl,
+            serverWebhook,
+            customerEmail,
+            customerReference: actor.store_id,
+            display: locale,
+            metaData: {
+              storeId: actor.store_id,
+              orderId,
+              months: String(months),
+            },
           },
-        },
-        env.KASHIER_FETCH || fetch
-      );
+          env.KASHIER_FETCH || fetch
+        );
+      } catch (err) {
+        if (err instanceof KashierGatewayUnavailableError) {
+          return fail(err.message, 503);
+        }
+        throw err;
+      }
 
       await db.prepare(`
         INSERT INTO kashier_payment_sessions (id, kashier_session_id, store_id, user_id, features_json, months, amount, currency, mode, status, session_url, raw_status)

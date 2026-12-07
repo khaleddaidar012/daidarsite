@@ -14,6 +14,7 @@ import {
   Sparkles,
   Store,
   Upload,
+  X,
 } from 'lucide-react';
 import { api } from '../services/api';
 import type { Product, Store as StoreType, StoreThemeId, SubscriptionFeatureKey } from '../types';
@@ -64,6 +65,15 @@ const DURATION_OPTIONS = [
 
 const format = (n: number, ar: boolean) => `${n.toLocaleString(ar ? 'ar-EG' : 'en-US')} ج.م`;
 
+function isKashierOrigin(origin: string): boolean {
+  try {
+    const u = new URL(origin);
+    return u.protocol === 'https:' && (u.hostname === 'kashier.io' || u.hostname.endsWith('.kashier.io'));
+  } catch {
+    return false;
+  }
+}
+
 export const SubscriptionCheckout: React.FC<Props> = ({
   store,
   products = [],
@@ -77,14 +87,14 @@ export const SubscriptionCheckout: React.FC<Props> = ({
   const [selectedTheme, setSelectedTheme] = useState<StoreThemeId>(() => resolveStoreThemeId(store.theme_id));
   const [showThemePicker, setShowThemePicker] = useState(false);
 
-  // Manual transfer state (hidden unless automatic payment encounters an issue)
+  // Manual transfer state (strictly hidden unless automatic payment encounters an issue)
   const [proof, setProof] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
   const [copiedPayment, setCopiedPayment] = useState('');
 
-  // Kashier electronic payment state
+  // Kashier electronic payment state + Protection Modal
   const [kashierConfig, setKashierConfig] = useState<{
     loaded: boolean;
     enabled: boolean;
@@ -93,6 +103,14 @@ export const SubscriptionCheckout: React.FC<Props> = ({
   }>({ loaded: false, enabled: false, mode: 'test', allowed_methods: 'card,wallet' });
   const [startingOnlinePay, setStartingOnlinePay] = useState(false);
   const [onlinePayFailed, setOnlinePayFailed] = useState(false);
+  const [activeSession, setActiveSession] = useState<null | {
+    orderId: string;
+    sessionUrl: string;
+    amount: number;
+    mode: 'test' | 'live';
+  }>(null);
+  const [iframeReloadKey, setIframeReloadKey] = useState(0);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
   const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
   const [verifyState, setVerifyState] = useState<
     | null
@@ -128,6 +146,14 @@ export const SubscriptionCheckout: React.FC<Props> = ({
     };
   }, []);
 
+  const revealManualFallback = useCallback(() => {
+    setOnlinePayFailed(true);
+    setActiveSession(null);
+    window.setTimeout(() => {
+      manualFallbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  }, []);
+
   const verifyKashierOrder = useCallback(
     async (orderId: string) => {
       setVerifyingOrderId(orderId);
@@ -143,8 +169,11 @@ export const SubscriptionCheckout: React.FC<Props> = ({
         if (res.activated) {
           setOnlinePayFailed(false);
           await onPaymentActivated?.();
+        } else {
+          setOnlinePayFailed(true);
         }
       } catch (e) {
+        setOnlinePayFailed(true);
         setVerifyState({
           orderId,
           status: 'error',
@@ -161,6 +190,33 @@ export const SubscriptionCheckout: React.FC<Props> = ({
     [onPaymentActivated, text]
   );
 
+  // Listen for Kashier postMessage events from our protected checkout iframe
+  useEffect(() => {
+    if (!activeSession || typeof window === 'undefined') return;
+    const onMessage = (event: MessageEvent) => {
+      if (!isKashierOrigin(event.origin)) return;
+      const msgType = typeof event.data?.message === 'string' ? event.data.message.toLowerCase() : '';
+      if (!msgType) return;
+      if (msgType === 'success' || msgType === 'merchantstoreredirect') {
+        const oid = activeSession.orderId;
+        setActiveSession(null);
+        void verifyKashierOrder(oid);
+      } else if (msgType === 'failure') {
+        const oid = activeSession.orderId;
+        setActiveSession(null);
+        setOnlinePayFailed(true);
+        void verifyKashierOrder(oid);
+      } else if (msgType === 'closeiframe') {
+        const oid = activeSession.orderId;
+        setActiveSession(null);
+        void verifyKashierOrder(oid);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [activeSession, verifyKashierOrder]);
+
+  // Handle top-level return redirect (?kashier_order=...)
   useEffect(() => {
     if (checkedReturnRef.current || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -169,6 +225,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
     checkedReturnRef.current = true;
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete('kashier_order');
+    cleanUrl.searchParams.delete('kashier_cancelled');
     window.history.replaceState({}, '', cleanUrl.toString());
     void verifyKashierOrder(returnedOrderId);
   }, [verifyKashierOrder]);
@@ -193,7 +250,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
   const chosenThemeMeta = getStoreThemeMeta(selectedTheme);
 
   // Manual transfer stays strictly hidden while automatic payment works normally;
-  // it appears ONLY when Kashier is unavailable, session creation fails, or returned payment did not complete.
+  // it appears ONLY when Kashier is unavailable, session creation fails, user switches from modal shield, or payment did not complete.
   const showManualFallback =
     (kashierConfig.loaded && !kashierConfig.enabled) ||
     onlinePayFailed ||
@@ -251,9 +308,15 @@ export const SubscriptionCheckout: React.FC<Props> = ({
         locale: ar ? 'ar' : 'en',
       });
       onThemeSaved?.(selectedTheme);
-      window.location.assign(session.sessionUrl);
+      setIframeLoaded(false);
+      setIframeReloadKey((k) => k + 1);
+      setActiveSession({
+        orderId: session.orderId,
+        sessionUrl: session.sessionUrl,
+        amount: session.amount,
+        mode: session.mode,
+      });
     } catch (e) {
-      setOnlinePayFailed(true);
       setError(
         e instanceof Error
           ? e.message
@@ -262,11 +325,17 @@ export const SubscriptionCheckout: React.FC<Props> = ({
               'Could not start online checkout right now. You can retry or use manual transfer below.'
             )
       );
+      revealManualFallback();
+    } finally {
       setStartingOnlinePay(false);
-      window.setTimeout(() => {
-        manualFallbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 120);
     }
+  }
+
+  function closeProtectedModal() {
+    if (!activeSession) return;
+    const oid = activeSession.orderId;
+    setActiveSession(null);
+    void verifyKashierOrder(oid);
   }
 
   async function submitProof() {
@@ -304,6 +373,121 @@ export const SubscriptionCheckout: React.FC<Props> = ({
 
   return (
     <section className="space-y-4" aria-labelledby="subscription-options-title">
+      {/* Protected Kashier Checkout Modal (Shield Layer: never strands customer on a broken Kashier screen) */}
+      {activeSession && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={text('بوابة الدفع الإلكتروني الآمنة', 'Secure Online Payment')}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-2 sm:p-4 font-cairo"
+        >
+          <div className="w-full max-w-4xl h-[92dvh] sm:h-[88dvh] rounded-3xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+            {/* Top Shield Bar */}
+            <div className="bg-[#071B33] text-white px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm sm:text-base font-black truncate">
+                      {text('بوابة الدفع الآمنة — كاشير', 'Secure Checkout — Kashier')}
+                    </h3>
+                    <span className="rounded-full bg-[#38D5FF]/15 border border-[#38D5FF]/35 px-2.5 py-0.5 text-[11px] font-black text-[#38D5FF]">
+                      {format(activeSession.amount, ar)}
+                    </span>
+                    {activeSession.mode === 'test' && (
+                      <span className="rounded-full bg-amber-400/20 border border-amber-300/40 px-2 py-0.5 text-[10px] font-black text-amber-200">
+                        Test Mode
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIframeLoaded(false);
+                    setIframeReloadKey((k) => k + 1);
+                  }}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{text('إعادة تحميل البوابة', 'Reload gateway')}</span>
+                </button>
+                <a
+                  href={activeSession.sessionUrl}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/20 hover:bg-sky-500/30 px-3 py-1.5 text-xs font-bold text-sky-100"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{text('فتح في صفحة كاملة', 'Open full page')}</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={closeProtectedModal}
+                  aria-label={text('إغلاق نافذة الدفع', 'Close payment window')}
+                  className="grid h-9 w-9 place-items-center rounded-xl bg-white/10 hover:bg-rose-500/80 text-white transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Embedded Kashier Checkout Frame */}
+            <div className="relative flex-1 bg-slate-50 overflow-hidden">
+              {!iframeLoaded && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-white/95">
+                  <RefreshCw className="w-8 h-8 animate-spin text-[#0084d6]" />
+                  <p className="text-sm font-black text-slate-800">
+                    {text('جارٍ تحميل بوابة الدفع الإلكتروني الآمنة…', 'Loading secure payment gateway…')}
+                  </p>
+                </div>
+              )}
+              <iframe
+                key={iframeReloadKey}
+                src={activeSession.sessionUrl}
+                title={text('بوابة الدفع الإلكتروني كاشير', 'Kashier Electronic Payment')}
+                allow="payment *; clipboard-write"
+                onLoad={() => setIframeLoaded(true)}
+                className="w-full h-full border-0 bg-white"
+              />
+            </div>
+
+            {/* Bottom Protection Bar: instant retry or seamless switch to manual fallback if Kashier hiccups */}
+            <div className="border-t border-slate-200 bg-slate-50 px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+              <p className="text-xs font-bold text-slate-600">
+                {text(
+                  'ظهرت رسالة خطأ أو بطء من البوابة؟ جرّب إعادة التحميل أو استخدم التحويل اليدوي فورًا:',
+                  'Seeing a gateway hiccup or error? Reload once or switch to manual transfer immediately:'
+                )}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIframeLoaded(false);
+                    setIframeReloadKey((k) => k + 1);
+                  }}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-3 py-1.5 text-xs font-black text-sky-800 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{text('إعادة المحاولة', 'Retry')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={revealManualFallback}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-1.5 text-xs font-black text-white cursor-pointer"
+                >
+                  <span>{text('التحويل اليدوي (فودافون كاش / إنستا باي)', 'Manual transfer fallback')}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Kashier Return Verification Banner */}
       {verifyingOrderId && (
         <div role="status" className="rounded-2xl border border-sky-200 bg-sky-50 p-5 text-sky-950 flex items-center gap-3">
@@ -339,7 +523,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
                 {verifyState.activated
                   ? text('تم تأكيد الدفع الإلكتروني وتفعيل اشتراك متجرك بنجاح!', 'Online payment confirmed and your store subscription is now active!')
                   : verifyState.status === 'pending'
-                    ? text('عملية الدفع قيد التأكيد لدى بوابة الدفع', 'Payment is still pending confirmation')
+                    ? text('لم يكتمل الدفع الإلكتروني بعد أو قيد التأكيد', 'Payment is still pending or not completed yet')
                     : verifyState.status === 'cancelled'
                       ? text('تم إلغاء عملية الدفع الإلكتروني', 'Online payment was cancelled')
                       : verifyState.status === 'expired'
@@ -412,7 +596,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
         </div>
       ) : (
         <>
-          {/* Unified Simple Checkout Card: Plan + Duration + Instant Online Payment */}
+          {/* Unified Simple Checkout Card: Plan + Duration + Big Instant Online Payment */}
           <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -421,8 +605,8 @@ export const SubscriptionCheckout: React.FC<Props> = ({
                 </h2>
                 <p className="mt-1 text-xs sm:text-sm text-slate-500">
                   {text(
-                    'اختر الباقة والمدة واضغط «ادفع الآن إلكترونيًا» للتفعيل الفوري في خطوة واحدة.',
-                    'Choose your plan and duration, then click Pay Online for instant activation in one step.'
+                    'اختر الباقة والمدة واضغط على زر الدفع بالأسفل للتفعيل الفوري في خطوة واحدة.',
+                    'Choose your plan and duration, then click the pay button below for instant activation.'
                   )}
                 </p>
               </div>
@@ -483,7 +667,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
               })}
             </div>
 
-            {/* Compact Collapsible Theme Bar (doesn't push payment below the fold) */}
+            {/* Compact Collapsible Theme Bar */}
             <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs sm:text-sm text-slate-700">
@@ -519,23 +703,23 @@ export const SubscriptionCheckout: React.FC<Props> = ({
               )}
             </div>
 
-            {/* Step 2: Duration + Instant Kashier Electronic Payment */}
-            <div className="rounded-2xl border-2 border-[#0084d6]/30 bg-gradient-to-br from-[#071B33] via-[#0c294b] to-[#08203d] p-5 text-white shadow-lg">
+            {/* Step 2: Duration + Huge Bold Instant Kashier Electronic Payment CTA */}
+            <div className="rounded-2xl border-2 border-[#0084d6]/40 bg-gradient-to-br from-[#071B33] via-[#0c294b] to-[#08203d] p-5 sm:p-6 text-white shadow-xl">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#38D5FF]/15 text-[#38D5FF] border border-[#38D5FF]/30">
-                    <CreditCard className="w-5 h-5" />
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#38D5FF]/15 text-[#38D5FF] border border-[#38D5FF]/35">
+                    <CreditCard className="w-6 h-6" />
                   </span>
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base sm:text-lg font-black">
+                      <h3 className="text-base sm:text-xl font-black">
                         {text('الدفع الإلكتروني الفوري', 'Instant Online Payment')}
                       </h3>
-                      <span className="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
+                      <span className="rounded-full bg-emerald-500/20 border border-emerald-400/35 px-2.5 py-0.5 text-xs font-black text-emerald-300">
                         {text('تفعيل تلقائي فوري', 'Instant activation')}
                       </span>
                       {kashierConfig.enabled && kashierConfig.mode === 'test' && (
-                        <span className="rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[11px] font-black text-amber-200">
+                        <span className="rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-xs font-black text-amber-200">
                           {text('وضع الاختبار · Test Mode', 'Test Mode')}
                         </span>
                       )}
@@ -551,9 +735,9 @@ export const SubscriptionCheckout: React.FC<Props> = ({
               </div>
 
               {/* Duration selector */}
-              <div className="mt-4">
+              <div className="mt-5">
                 <p className="text-xs font-bold text-slate-300 mb-2">{text('اختر مدة الاشتراك:', 'Choose subscription duration:')}</p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {DURATION_OPTIONS.map((opt) => {
                     const activeOpt = months === opt.months;
                     return (
@@ -562,14 +746,14 @@ export const SubscriptionCheckout: React.FC<Props> = ({
                         type="button"
                         disabled={startingOnlinePay}
                         onClick={() => setMonths(opt.months)}
-                        className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-black transition cursor-pointer ${
+                        className={`min-h-12 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-black transition cursor-pointer ${
                           activeOpt
-                            ? 'border-[#38D5FF] bg-[#38D5FF]/20 text-white shadow-sm ring-1 ring-[#38D5FF]/50'
+                            ? 'border-[#38D5FF] bg-[#38D5FF]/20 text-white shadow-md ring-2 ring-[#38D5FF]/50'
                             : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
                         }`}
                       >
                         <span className="block">{ar ? opt.labelAr : opt.labelEn}</span>
-                        <span className="block text-[11px] font-bold text-[#38D5FF] mt-0.5">
+                        <span className="block text-xs font-extrabold text-[#38D5FF] mt-0.5">
                           {format(totals.monthly * opt.months, ar)}
                         </span>
                       </button>
@@ -579,37 +763,43 @@ export const SubscriptionCheckout: React.FC<Props> = ({
               </div>
 
               {kashierConfig.enabled ? (
-                <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-white/10">
-                  <div className="flex items-start gap-2 text-xs text-slate-300">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>
-                      {text(
-                        'تُضاف المدة المدفوعة بعد انتهاء أي أيام تجريبية متبقية دون خسارة يوم واحد.',
-                        'Your paid term starts after any remaining trial days without losing a single day.'
-                      )}
-                    </span>
-                  </div>
+                <div className="mt-6 pt-5 border-t border-white/15 space-y-3">
+                  {/* BIG, UNMISTAKABLE PRIMARY PAYMENT CTA */}
                   <button
                     type="button"
                     disabled={startingOnlinePay}
                     onClick={() => void startKashierCheckout()}
-                    className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-[#0084d6] to-[#00a8ff] hover:brightness-110 px-6 py-3 text-sm font-black text-white shadow-lg shadow-sky-500/25 disabled:opacity-60 cursor-pointer"
+                    className="w-full min-h-[60px] sm:min-h-[64px] rounded-2xl bg-gradient-to-l from-[#0077cc] via-[#0095eb] to-[#12b4ff] hover:brightness-110 active:scale-[0.99] transition-all px-6 py-4 text-base sm:text-xl font-black text-white shadow-2xl shadow-sky-500/35 ring-2 ring-[#38D5FF]/40 flex items-center justify-center gap-3 disabled:opacity-60 cursor-pointer"
                   >
                     {startingOnlinePay ? (
                       <>
-                        <RefreshCw size={17} className="animate-spin" />
-                        <span>{text('جارٍ التوجيه لبوابة الدفع…', 'Redirecting to payment…')}</span>
+                        <RefreshCw className="w-6 h-6 animate-spin shrink-0" />
+                        <span>{text('جارٍ فحص البوابة وفتح الدفع الآمن…', 'Verifying gateway & opening secure checkout…')}</span>
                       </>
                     ) : (
                       <>
-                        <CreditCard size={17} />
+                        <CreditCard className="w-6 h-6 shrink-0" />
                         <span>
-                          {text(`ادفع الآن إلكترونيًا — ${format(onlineTotal, ar)}`, `Pay online now — ${format(onlineTotal, ar)}`)}
+                          {text(`ادفع الآن إلكترونيًا — ${format(onlineTotal, ar)}`, `Pay Online Now — ${format(onlineTotal, ar)}`)}
                         </span>
-                        <ExternalLink size={15} />
+                        <ShieldCheck className="w-6 h-6 text-emerald-200 shrink-0" />
                       </>
                     )}
                   </button>
+
+                  <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-300 text-center">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                      {text('دفع مشفر وآمن 100% عبر كاشير', '100% encrypted checkout via Kashier')}
+                    </span>
+                    <span className="text-white/30">•</span>
+                    <span>
+                      {text(
+                        'تُضاف المدة المدفوعة بعد انتهاء أي أيام تجريبية متبقية دون خسارة يوم واحد',
+                        'Paid term starts after any remaining trial days'
+                      )}
+                    </span>
+                  </div>
                 </div>
               ) : (
                 <div className="mt-4 rounded-xl border border-amber-300/30 bg-amber-500/10 p-3.5 text-xs text-amber-100 leading-6">
@@ -624,13 +814,13 @@ export const SubscriptionCheckout: React.FC<Props> = ({
             </div>
 
             {error && (
-              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700">
+              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm font-bold text-rose-700">
                 {error}
               </p>
             )}
           </div>
 
-          {/* Manual Transfer Fallback — ONLY rendered when automatic payment fails or is unavailable */}
+          {/* Manual Transfer Fallback — ONLY rendered when automatic payment fails, is cancelled/unpaid, or gateway is unavailable */}
           {showManualFallback && (
             <div ref={manualFallbackRef} className="space-y-4 scroll-mt-6 animate-fadeIn">
               <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5">

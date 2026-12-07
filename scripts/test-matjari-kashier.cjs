@@ -196,22 +196,48 @@ async function run() {
   const badFeature = await callTestCfg('payments/kashier/session', 'POST', { features: ['main_store', 'custom_domain'], months: 1 }, cookieA);
   assert.equal(badFeature.status, 400);
 
-  // 4. Reject untrusted non-kashier.io sessionUrl
+  // 4. Reject untrusted non-kashier.io sessionUrl & verify 503 protection when Kashier gateway drops connections
+  const callDownKashier = makeCaller({
+    ...TEST_ENV_KEYS,
+    KASHIER_FETCH: async () => {
+      throw new Error('ECONNRESET');
+    },
+  });
+  const downRes = await callDownKashier('payments/kashier/session', 'POST', { features: ['main_store'], months: 1 }, cookieA);
+  assert.equal(downRes.status, 503, 'Downstream Kashier ECONNRESET must return clean 503 so frontend unlocks manual fallback');
+
   const callEvilKashier = makeCaller({
     ...TEST_ENV_KEYS,
-    KASHIER_FETCH: async () =>
-      new Response(JSON.stringify({ _id: 'evil-sess', sessionUrl: 'https://evil.example/steal', status: 'CREATED' }), {
+    KASHIER_FETCH: async (url) => {
+      if (String(url).includes('/paymentMethods')) {
+        return new Response(JSON.stringify({ acceptedPaymentMethods: ['card', 'wallet'] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ _id: 'evil-sess', sessionUrl: 'https://evil.example/steal', status: 'CREATED' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      }),
+      });
+    },
   });
   const evilRes = await callEvilKashier('payments/kashier/session', 'POST', { features: ['main_store'], months: 1 }, cookieA);
   assert.equal(evilRes.status, 500);
 
   // 5. Create real Test-mode Kashier session for Merchant A (main_store + protection_bundle = 300 * 3 = 900 EGP; ignore client amount)
+  // Also simulate a transient ECONNRESET on attempt 1 of paymentMethods preflight to verify auto-retry recovery!
   const capturedCalls = [];
+  let preflightAttempts = 0;
   const mockFetch = async (url, init) => {
     const parsedBody = init?.body ? JSON.parse(init.body) : null;
+    if (String(url).includes('/paymentMethods')) {
+      preflightAttempts++;
+      if (preflightAttempts === 1) throw new Error('ECONNRESET');
+      return new Response(JSON.stringify({ acceptedPaymentMethods: ['card', 'wallet'] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     capturedCalls.push({ url: String(url), method: init?.method || 'GET', headers: init?.headers || {}, body: parsedBody });
     if (String(url).endsWith('/v3/payment/sessions') && init?.method === 'POST') {
       return new Response(
@@ -235,6 +261,7 @@ async function run() {
     { Referer: 'https://daidarsoluations.com/ar/hub/stores/?view=store_owner&tab=subscription' }
   );
   assert.equal(sessResA.status, 201);
+  assert.equal(preflightAttempts, 2, 'Preflight must auto-retry transient ECONNRESET and recover');
   const sessDataA = await sessResA.json();
   assert.equal(sessDataA.amount, 900);
   assert.equal(sessDataA.currency, 'EGP');
@@ -249,6 +276,11 @@ async function run() {
   assert.equal(capturedCalls[0].body.amount, '900.00');
   assert.equal(capturedCalls[0].body.currency, 'EGP');
   assert.equal(capturedCalls[0].body.allowedMethods, 'card,wallet');
+  assert.equal(capturedCalls[0].body.paymentType, 'credit');
+  assert.equal(capturedCalls[0].body.interactionSource, 'ECOMMERCE');
+  assert.equal(capturedCalls[0].body.enable3DS, true);
+  assert.equal(capturedCalls[0].body.failureRedirect, true);
+  assert(capturedCalls[0].body.cancelUrl.includes('kashier_cancelled=1'));
   assert(capturedCalls[0].body.merchantRedirect.includes(`/ar/hub/stores/?view=store_owner&tab=subscription&kashier_order=${encodeURIComponent(sessDataA.orderId)}`));
   assert.equal(capturedCalls[0].body.serverWebhook, 'https://daidarsoluations.com/api/store/payments/kashier/webhook');
 
@@ -356,6 +388,12 @@ async function run() {
     KASHIER_MODE: 'live',
     KASHIER_FETCH: async (url, init) => {
       liveUrls.push(String(url));
+      if (String(url).includes('/paymentMethods')) {
+        return new Response(JSON.stringify({ acceptedPaymentMethods: ['card', 'wallet'] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       if (String(url).endsWith('/v3/payment/sessions') && init?.method === 'POST') {
         return new Response(
           JSON.stringify({
@@ -389,7 +427,8 @@ async function run() {
   const sessDataB = await sessResB.json();
   assert.equal(sessDataB.mode, 'live');
   assert.equal(sessDataB.amount, 200);
-  assert(liveUrls[0].startsWith('https://api.kashier.io/v3/payment/sessions'), 'Live mode must call api.kashier.io');
+  assert(liveUrls.some((u) => u.startsWith('https://api.kashier.io/v2/merchants/') && u.endsWith('/paymentMethods')), 'Live mode must preflight api.kashier.io');
+  assert(liveUrls.some((u) => u.startsWith('https://api.kashier.io/v3/payment/sessions')), 'Live mode must call api.kashier.io');
 
   // Pending check does NOT activate
   const verifyPending = await callLiveB('payments/kashier/verify', 'POST', { order_id: sessDataB.orderId }, cookieB);
