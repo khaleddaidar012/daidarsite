@@ -114,11 +114,11 @@ export const translations: Record<string, Record<string, string>> = {
     'delete': 'حذف',
     'product_name': 'اسم المنتج',
     'category': 'التصنيف',
-    'product_image': 'صورة المنتج عالية الجودة (تُخزن في Cloudflare D1)',
+    'product_image': 'صورة المنتج',
     'choose_image': 'اختر صورة من جهازك',
     'description': 'الوصف',
     'availability': 'حالة التوفر',
-    'save_product': 'حفظ المنتج في D1',
+    'save_product': 'حفظ المنتج',
     'cancel': 'إلغاء',
 
     // Cart
@@ -255,7 +255,7 @@ export const translations: Record<string, Record<string, string>> = {
     'confirm_deduct_btn': 'تأكيد الخصم وتحديث الصلاحية',
 
     // Store Owner Dashboard
-    'store_owner_panel': 'لوحة تحكم صاحب المتجر (Cloudflare D1)',
+    'store_owner_panel': 'لوحة تحكم صاحب المتجر',
     'preview_store': 'معاينة المتجر',
     'copy_store_link': 'نسخ رابط المتجر',
     'link_copied': 'تم نسخ الرابط! ✓',
@@ -293,7 +293,7 @@ export const translations: Record<string, Record<string, string>> = {
     'max_logo_size': 'الحد الأقصى: 2 ميجابايت (PNG أو JPG شفاف يفضل)',
     'store_bio_label': 'نبذة عن المتجر (Bio)',
     'store_bio_placeholder': 'اكتب نبذة مختصرة عن متجرك وتخصصك...',
-    'save_settings_btn': 'حفظ تحديثات المتجر في D1',
+    'save_settings_btn': 'حفظ تحديثات المتجر',
     'orders_history_title': 'سجل طلبات الواتساب المستلمة',
     'orders_history_desc': 'جميع الطلبات التي قام الزبائن بطلبها وتوجيهها مباشرة إلى رقم واتساب الخاص بك.',
     'no_orders_yet': 'لا توجد طلبات مسجلة حتى الآن',
@@ -418,11 +418,11 @@ export const translations: Record<string, Record<string, string>> = {
     'delete': 'Delete',
     'product_name': 'Product Name',
     'category': 'Category',
-    'product_image': 'High-quality product image (Stored in Cloudflare D1)',
+    'product_image': 'Product Image',
     'choose_image': 'Choose image from device',
     'description': 'Description',
     'availability': 'Availability',
-    'save_product': 'Save Product to D1',
+    'save_product': 'Save Product',
     'cancel': 'Cancel',
 
     // Cart
@@ -559,7 +559,7 @@ export const translations: Record<string, Record<string, string>> = {
     'confirm_deduct_btn': 'Confirm Deduction & Update Expiry',
 
     // Store Owner Dashboard
-    'store_owner_panel': 'Store Owner Dashboard (Cloudflare D1)',
+    'store_owner_panel': 'Store Owner Dashboard',
     'preview_store': 'Preview Store',
     'copy_store_link': 'Copy Store Link',
     'link_copied': 'Link Copied! ✓',

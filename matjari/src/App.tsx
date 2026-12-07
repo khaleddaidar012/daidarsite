@@ -120,9 +120,13 @@ export const App: React.FC = () => {
     }
   };
 
-  const openMerchantAccess = () => {
+  const openMerchantAccess = (mode: 'login' | 'signup' = 'login') => {
     if (integratedWithHub) {
-      window.location.assign('/api/store/ecosystem/login?via=hub');
+      const lang = isArabic ? 'ar' : 'en';
+      const returnTo = `/${lang}/hub/stores/?view=store_owner`;
+      const qs = new URLSearchParams({ via: 'hub', locale: lang, return_to: returnTo });
+      if (mode === 'signup') qs.set('mode', 'signup');
+      window.location.assign(`/api/store/ecosystem/login?${qs.toString()}`);
       return;
     }
     navigateTo('merchant_login');
@@ -206,8 +210,7 @@ export const App: React.FC = () => {
 
         // 0. Explicit Landing Page View (?view=landing)
         if (urlView === 'landing') {
-          if (session?.user.role === 'super_admin') navigateTo('super_admin');
-          else setView('landing');
+          setView('landing');
           setIsLoading(false);
           return;
         }
@@ -520,7 +523,7 @@ export const App: React.FC = () => {
           previewMode={isAdminPreview}
           demoMode={Boolean(storefrontStore.is_demo)}
           isStoreOwner={isVerifiedStoreOwner}
-          onStartStore={openMerchantAccess}
+          onStartStore={() => openMerchantAccess('signup')}
           products={storefrontProducts}
           cart={cart}
           onAddToCart={handleAddToCart}
@@ -562,7 +565,7 @@ export const App: React.FC = () => {
           store={storefrontStore}
           isOnline={pwa.isOnline}
           demoMode={Boolean(storefrontStore.is_demo)}
-          onStartStore={openMerchantAccess}
+          onStartStore={() => openMerchantAccess('signup')}
         />
         <SmartPwaPromptModal
           isOpen={pwa.showFirstVisitModal}
@@ -733,7 +736,7 @@ export const App: React.FC = () => {
         <LoginView
           onLoginSuccess={handleLoginSuccess}
           onBackToHome={() => navigateTo('landing')}
-          onGoToMerchantLogin={openMerchantAccess}
+          onGoToMerchantLogin={() => openMerchantAccess('login')}
         />
         <FloatingWhatsAppButton
           scope="hub"
@@ -793,7 +796,7 @@ export const App: React.FC = () => {
           } else if (currentUser?.role === 'super_admin') {
             navigateTo('super_admin');
           } else {
-            openMerchantAccess();
+            openMerchantAccess('signup');
           }
         }}
         onLogout={() => handleLogout('merchant_login')}

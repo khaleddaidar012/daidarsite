@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus,
   Edit2,
@@ -11,6 +11,9 @@ import {
   Upload,
   CheckCircle2,
   WifiOff,
+  ChevronDown,
+  ExternalLink,
+  Copy,
 } from 'lucide-react';
 import { Product, Store } from '../types';
 import { api } from '../services/api';
@@ -23,6 +26,9 @@ interface ProductsViewProps {
   autoOpenAdd?: boolean;
   onAutoOpenHandled?: () => void;
   isOnline?: boolean;
+  storeActive?: boolean;
+  onPreviewStore?: () => void;
+  onCopyStoreLink?: () => void;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
@@ -32,6 +38,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   autoOpenAdd = false,
   onAutoOpenHandled,
   isOnline = true,
+  storeActive = false,
+  onPreviewStore,
+  onCopyStoreLink,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('__all__');
@@ -39,6 +48,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [toastMsg, setToastMsg] = useState('');
+  const [lastSavedProduct, setLastSavedProduct] = useState<{ name: string; isNew: boolean } | null>(null);
+  const [showOptionalFields, setShowOptionalFields] = useState(false);
+  const saveLockRef = useRef(false);
   const { t, isArabic } = useLanguage();
 
   // Form states (preserved intact on network or upload errors)
@@ -66,10 +78,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setEditingProduct(null);
     setName('');
     setPrice('');
-    setCategory(defaultCat);
+    setCategory('');
     setDescription('');
     setImageData('');
     setIsAvailable(true);
+    setShowOptionalFields(false);
     setUploadProgress(0);
     setUploadStage('');
     setFormError('');
@@ -88,10 +101,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setEditingProduct(p);
     setName(p.name);
     setPrice(String(p.price));
-    setCategory(p.category || defaultCat);
+    setCategory(p.category || '');
     setDescription(p.description || '');
     setImageData(p.image_data);
     setIsAvailable(Boolean(p.is_available));
+    setShowOptionalFields(Boolean((p.description && p.description.trim()) || (p.category && p.category !== defaultCat)));
     setUploadProgress(0);
     setUploadStage('');
     setFormError('');
@@ -182,6 +196,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saveLockRef.current || isSaving) return;
     if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       setFormError(
         isArabic
@@ -196,15 +211,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }
     const numPrice = parseFloat(price);
     if (isNaN(numPrice) || numPrice <= 0) {
-      setFormError(isArabic ? 'يرجى تحديد سعر صالح للمنتج' : 'Please enter valid product price');
+      setFormError(isArabic ? 'يرجى تحديد سعر صالح للمنتج (أكبر من صفر)' : 'Please enter a valid price greater than zero');
       return;
     }
     if (!imageData && !editingProduct) {
-      setFormError(isArabic ? 'يرجى رفع صورة المنتج' : 'Please upload a product image');
+      setFormError(isArabic ? 'يرجى رفع صورة المنتج أولًا' : 'Please upload a product image first');
       return;
     }
 
     try {
+      saveLockRef.current = true;
       setIsSaving(true);
       setFormError('');
 
@@ -226,19 +242,23 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           description: description.trim(),
           image_data: imageData,
           is_available: isAvailable ? 1 : 0,
+          dedupe: true,
         });
       }
 
+      const savedName = name.trim();
+      const wasNew = !editingProduct;
       await onRefresh();
       setIsModalOpen(false);
+      setLastSavedProduct({ name: savedName, isNew: wasNew });
       showToast(
-        editingProduct
+        wasNew
           ? isArabic
+            ? 'تم حفظ المنتج بنجاح'
+            : 'Product saved'
+          : isArabic
             ? 'تم تحديث المنتج بنجاح'
             : 'Product updated'
-          : isArabic
-            ? 'تمت إضافة المنتج بنجاح'
-            : 'Product added'
       );
     } catch (err: any) {
       setFormError(
@@ -249,6 +269,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       );
     } finally {
       setIsSaving(false);
+      saveLockRef.current = false;
     }
   };
 
@@ -308,6 +329,77 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {/* Post-Save Quick Next Actions Card (M08) */}
+      {lastSavedProduct && (
+        <div
+          role="status"
+          className="rounded-3xl border border-emerald-200 bg-emerald-50/90 dark:bg-emerald-950/40 dark:border-emerald-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white">
+              <CheckCircle2 className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-black text-emerald-950 dark:text-emerald-100 truncate">
+                {lastSavedProduct.isNew
+                  ? isArabic
+                    ? `تم حفظ «${lastSavedProduct.name}» بنجاح`
+                    : `"${lastSavedProduct.name}" saved`
+                  : isArabic
+                    ? `تم تحديث «${lastSavedProduct.name}»`
+                    : `"${lastSavedProduct.name}" updated`}
+              </p>
+              {!storeActive && (
+                <p className="text-xs font-bold text-emerald-900/80 dark:text-emerald-200/80 mt-0.5">
+                  {isArabic
+                    ? 'يمكنك معاينة متجرك الآن؛ نسخ الرابط العام يُفعّل بعد نشر المتجر.'
+                    : 'You can preview your store now; public link copying unlocks once published.'}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="min-h-[42px] px-4 rounded-xl bg-[#0084d6] hover:bg-[#0074bd] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isArabic ? 'إضافة منتج آخر' : 'Add another product'}</span>
+            </button>
+            {onPreviewStore && (
+              <button
+                type="button"
+                onClick={onPreviewStore}
+                className="min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>{isArabic ? 'معاينة متجرك' : 'Preview store'}</span>
+              </button>
+            )}
+            {storeActive && onCopyStoreLink && (
+              <button
+                type="button"
+                onClick={onCopyStoreLink}
+                className="min-h-[42px] px-3.5 rounded-xl bg-[#071B33] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{isArabic ? 'انسخ الرابط' : 'Copy link'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setLastSavedProduct(null)}
+              aria-label={isArabic ? 'إغلاق الإشعار' : 'Dismiss'}
+              className="p-2 text-emerald-700 hover:text-emerald-950 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -670,69 +762,90 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 />
               </div>
 
-              {/* Price & Category */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
-                    {t('price_label')} ({currency}) <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.5"
-                    min="1"
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-black font-mono"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
-                    {t('category')}
-                  </label>
-                  <input
-                    type="text"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    placeholder={isArabic ? 'أزياء، عطور، إلكترونيات...' : 'Fashion, Perfumes...'}
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium"
-                  />
-                </div>
-              </div>
-
-              {/* Description */}
+              {/* Required Price Field */}
               <div>
                 <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
-                  {t('description')}
+                  {t('price_label')} ({currency}) <span className="text-rose-500">*</span>
                 </label>
-                <textarea
-                  rows={3}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder={isArabic ? 'وصف ومميزات المنتج...' : 'Product details and highlights...'}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium"
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.5"
+                  min="1"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-black font-mono"
+                  required
                 />
+              </div>
+
+              {/* Optional Expandable Details (Category + Description) */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={showOptionalFields}
+                  onClick={() => setShowOptionalFields((v) => !v)}
+                  className="w-full px-4 py-3 bg-slate-50/80 dark:bg-slate-800/60 flex items-center justify-between gap-2 text-xs font-black text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  <span>{isArabic ? 'تفاصيل إضافية (اختياري: التصنيف والوصف)' : 'Optional details (category & description)'}</span>
+                  <ChevronDown className={`w-4 h-4 text-[#0084d6] transition-transform ${showOptionalFields ? 'rotate-180' : ''}`} />
+                </button>
+                {showOptionalFields && (
+                  <div className="p-4 space-y-3.5 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800">
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
+                        {t('category')} <span className="text-slate-400 font-semibold">({isArabic ? 'اختياري' : 'Optional'})</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                        placeholder={isArabic ? 'أزياء، عطور، إلكترونيات...' : 'Fashion, Perfumes...'}
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
+                        {t('description')} <span className="text-slate-400 font-semibold">({isArabic ? 'اختياري' : 'Optional'})</span>
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder={isArabic ? 'وصف ومميزات المنتج...' : 'Product details and highlights...'}
+                        className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Availability Switch Row */}
-              <label
-                htmlFor="product-available"
-                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3.5 cursor-pointer"
-              >
-                <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200">
-                  {isArabic ? 'متاح للطلب في المتجر' : 'Available for ordering'}
-                </span>
-                <input
-                  type="checkbox"
-                  id="product-available"
-                  checked={isAvailable}
-                  onChange={(e) => setIsAvailable(e.target.checked)}
-                  className="w-5 h-5 rounded text-[#0084d6] focus:ring-sky-200 border-slate-300"
-                />
-              </label>
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3.5 space-y-1.5">
+                <label
+                  htmlFor="product-available"
+                  className="flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <span className="text-sm font-extrabold text-slate-800 dark:text-slate-200">
+                    {isArabic ? 'متاح للطلب في المتجر' : 'Available for ordering'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    id="product-available"
+                    checked={isAvailable}
+                    onChange={(e) => setIsAvailable(e.target.checked)}
+                    className="w-5 h-5 rounded text-[#0084d6] focus:ring-sky-200 border-slate-300"
+                  />
+                </label>
+                {!storeActive && (
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {isArabic
+                      ? 'إتاحة المنتج تجهّزه للعرض داخل متجرك، ولا تعني نشر مسودة المتجر أو بدء أي تجربة تلقائيًا.'
+                      : 'Making a product available prepares it inside your catalog; it does not publish a draft store or start any trial.'}
+                  </p>
+                )}
+              </div>
             </form>
 
             {/* Sticky Bottom Action Bar (Always reachable above mobile keyboard) */}
@@ -755,7 +868,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 ) : (
                   <>
                     <Check className="w-4 h-4" />
-                    <span>{t('save_product')}</span>
+                    <span>
+                      {editingProduct
+                        ? isArabic
+                          ? 'حفظ التعديلات'
+                          : 'Save changes'
+                        : isAvailable
+                          ? isArabic
+                            ? 'حفظ وإتاحة للطلب'
+                            : 'Save & make available'
+                          : isArabic
+                            ? 'حفظ'
+                            : 'Save'}
+                    </span>
                   </>
                 )}
               </button>

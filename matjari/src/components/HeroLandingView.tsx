@@ -29,6 +29,7 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import MotaryCleanBackground from './MotaryCleanBackground';
+import { StoreDraftModal } from './StoreDraftModal';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { DAIDAR_SUPPORT_WHATSAPP, buildDaidarSupportWhatsAppUrl } from '../../../shared/whatsapp';
 
@@ -70,6 +71,7 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
   onLogout,
 }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isDraftModalOpen, setIsDraftModalOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const { isDark } = useTheme();
   const { t, toggleLang, isArabic } = useLanguage();
@@ -174,7 +176,7 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
     if (currentUser) {
       onOpenDashboard();
     } else {
-      onOpenSetup();
+      setIsDraftModalOpen(true);
     }
   };
 
@@ -248,13 +250,13 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
               <span className="hidden xs:inline sm:inline">{isArabic ? 'القائمة' : 'Menu'}</span>
             </button>
 
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <img
                 src={logoSrc}
                 alt={isArabic ? 'متجري من دعيدر' : 'Matjari by Daidar'}
                 className="w-9 h-9 sm:w-10 sm:h-10 object-contain rounded-xl shadow-xs shrink-0 bg-white dark:bg-[#0b1628] border border-slate-100 dark:border-slate-800 p-0.5"
               />
-              <div className="hidden sm:block min-w-0">
+              <div className="min-w-0">
                 <span className="font-black text-[#0e1f38] dark:text-white text-sm sm:text-base tracking-tight block truncate">
                   {isArabic ? 'متجري من دعيدر' : 'Matjari by Daidar'}
                 </span>
@@ -262,21 +264,17 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                   {isArabic ? 'ضمن حساب دعيدر هب الموحد' : 'Powered by Daidar Hub'}
                 </span>
               </div>
-              <span className="sm:hidden font-black text-[#0e1f38] dark:text-white text-sm whitespace-nowrap">
-                {isArabic ? 'متجري' : 'Matjari'}
-              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={toggleLang}
-              className="px-2 sm:px-2.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084d6]"
+              className="px-2.5 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084d6]"
             >
               <Globe className="w-3.5 h-3.5 text-[#0084d6]" aria-hidden="true" />
-              <span className="hidden sm:inline">{t('lang_switch')}</span>
-              <span className="sm:hidden">{isArabic ? 'EN' : 'عربي'}</span>
+              <span>{t('lang_switch')}</span>
             </button>
 
             {currentUser ? (
@@ -306,7 +304,7 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
             ) : (
               <button
                 type="button"
-                onClick={onOpenSetup}
+                onClick={handlePrimaryAuthAction}
                 className="px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow-md shadow-sky-600/20 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084d6]"
               >
                 <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
@@ -1068,6 +1066,21 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
           </div>
         </section>
       </main>
+
+      {/* PRE-SIGNUP SHORT STORE DRAFT MODAL (M05) */}
+      <StoreDraftModal
+        isOpen={isDraftModalOpen}
+        isArabic={isArabic}
+        onClose={() => setIsDraftModalOpen(false)}
+        onContinueToSignup={() => {
+          setIsDraftModalOpen(false);
+          onOpenSetup();
+        }}
+        onGoToExistingLogin={() => {
+          setIsDraftModalOpen(false);
+          onOpenMerchantLogin();
+        }}
+      />
 
       {/* FLOATING WHATSAPP SUPPORT BUTTON */}
       <FloatingWhatsAppButton

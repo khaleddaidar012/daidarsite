@@ -27,6 +27,13 @@ import { buildDaidarSupportWhatsAppUrl, normalizeWhatsAppPhone } from '../../../
 import { storefrontUrl, preferredStorefrontUrl } from '../services/storefront-url';
 import { displayStorePlan, freeStorePlanName, isPaidStoreSubscription, effectiveStoreStatus } from '../../lib/store-status';
 import {
+  clearStoreDraft,
+  normalizeSlugInput,
+  readStoreDraft,
+  suggestSlugFromStoreName,
+  validateStoreSlug,
+} from '../../../shared/store-draft';
+import {
   Package,
   ShoppingBag,
   Settings,
@@ -129,6 +136,21 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   const [autoOpenAddProduct, setAutoOpenAddProduct] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [newStoreTheme, setNewStoreTheme] = useState<StoreThemeId>(DEFAULT_STORE_THEME);
+  const [draftName, setDraftName] = useState(() => readStoreDraft()?.name || '');
+  const [draftSlug, setDraftSlug] = useState(() => readStoreDraft()?.slug || '');
+  const [draftSlugTouched, setDraftSlugTouched] = useState(() => Boolean(readStoreDraft()?.slug));
+  const [draftActivity, setDraftActivity] = useState('');
+  const [draftWhatsapp, setDraftWhatsapp] = useState('');
+  const [draftLogo, setDraftLogo] = useState('');
+  const [slugStatus, setSlugStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
+  const [slugMessage, setSlugMessage] = useState('');
+  const [hasPreviewedStore, setHasPreviewedStore] = useState(false);
+  const createLockRef = useRef(false);
+  const createRequestIdRef = useRef<string>(
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
   const [pendingSettingsTheme, setPendingSettingsTheme] = useState<StoreThemeId>(() =>
     resolveStoreThemeId(initialStore?.theme_id)
   );
@@ -365,8 +387,17 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     orderStatuses.find((s) => s.value === st)?.label || st;
 
   async function copy() {
+    if (!store) return;
+    if (!active) {
+      showToast(
+        text(
+          'متجرك قيد التجهيز — المعاينة متاحة لك الآن، ونسخ الرابط العام يُفعّل بعد النشر.',
+          'Your store is not published yet — preview is available to you, and public link copying unlocks after publishing.'
+        )
+      );
+      return;
+    }
     try {
-      if(!store)return;
       const url=await preferredStorefrontUrl(store.id);setPreferredUrl(url);
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -378,7 +409,16 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   }
 
   async function shareStore() {
-    if(!store)return;
+    if (!store) return;
+    if (!active) {
+      showToast(
+        text(
+          'متجرك قيد التجهيز — يمكنك معاينته الآن، وتُفعّل المشاركة العامة بعد النشر.',
+          'Your store is still in setup — preview it now, and public sharing unlocks once published.'
+        )
+      );
+      return;
+    }
     let shareUrl:string;try{shareUrl=await preferredStorefrontUrl(store.id);setPreferredUrl(shareUrl)}catch{setError(text('تعذر تحميل رابط المتجر. حاول مجددًا.','Unable to load the store link. Please retry.'));return}
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
@@ -399,10 +439,120 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     setPendingSettingsTheme(resolveStoreThemeId(store?.theme_id));
   }, [store?.theme_id]);
 
+  // Once a merchant owns a store, clear any leftover pre-signup draft so it never prompts duplicate creation.
+  useEffect(() => {
+    if (!store?.id) return;
+    clearStoreDraft();
+    try {
+      setHasPreviewedStore(localStorage.getItem(`matjari:previewed:${store.id}`) === '1');
+    } catch {
+      setHasPreviewedStore(false);
+    }
+  }, [store?.id]);
+
+  // Live server slug availability check while filling the M07 create-store form.
+  useEffect(() => {
+    if (store) return;
+    const candidate = normalizeSlugInput(draftSlug || suggestSlugFromStoreName(draftName));
+    if (!candidate) {
+      setSlugStatus('idle');
+      setSlugMessage('');
+      return;
+    }
+    const localCheck = validateStoreSlug(candidate);
+    if (!localCheck.valid) {
+      setSlugStatus('invalid');
+      setSlugMessage(ar ? localCheck.errorAr || 'رابط غير صالح' : localCheck.errorEn || 'Invalid link');
+      return;
+    }
+    let cancelled = false;
+    setSlugStatus('checking');
+    setSlugMessage('');
+    const timer = window.setTimeout(() => {
+      api
+        .checkStoreSlug(localCheck.slug)
+        .then((res) => {
+          if (cancelled) return;
+          if (res.available) {
+            setSlugStatus('available');
+            setSlugMessage(ar ? 'الرابط متاح لمتجرك' : 'Link is available');
+          } else {
+            setSlugStatus('taken');
+            setSlugMessage(ar ? res.error || 'هذا الرابط مستخدم لمتجر آخر' : res.error_en || 'This link is already taken');
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSlugStatus('idle');
+            setSlugMessage('');
+          }
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [draftSlug, draftName, store, ar]);
+
+  const handleOwnerPreview = useCallback(
+    (storeId: string) => {
+      try {
+        localStorage.setItem(`matjari:previewed:${storeId}`, '1');
+      } catch {
+        // ignore
+      }
+      setHasPreviewedStore(true);
+      onPreviewStore(storeId);
+    },
+    [onPreviewStore]
+  );
+
+  const handleDraftLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError(text('اختر ملف صورة بصيغة PNG أو JPG أو WebP.', 'Choose a PNG, JPG, or WebP logo file.'));
+      return;
+    }
+    try {
+      const bitmap = await createImageBitmap(file);
+      const maxDim = 512;
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('canvas');
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+      if (!blob || blob.size > 500 * 1024) {
+        setError(text('حجم الشعار كبير جدًا؛ اختر صورة أصغر.', 'Logo file is too large; choose a smaller image.'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setDraftLogo(reader.result);
+          setError('');
+        }
+      };
+      reader.readAsDataURL(blob);
+    } catch {
+      setError(text('تعذر قراءة الشعار. يمكنك المتابعة بدون شعار وإضافته لاحقًا.', 'Could not read logo. You can continue without one.'));
+    }
+  };
+
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const b = new FormData(e.currentTarget);
-    const rawWhatsapp = String(b.get('whatsapp_number') || '').trim();
+    if (createLockRef.current || saving) return;
+    const cleanName = draftName.trim();
+    if (cleanName.length < 2) {
+      setError(text('اكتب اسم المتجر (حرفان على الأقل).', 'Enter your store name (at least 2 characters).'));
+      return;
+    }
+    const rawWhatsapp = draftWhatsapp.trim();
     if (!normalizeWhatsAppPhone(rawWhatsapp)) {
       setError(
         text(
@@ -412,20 +562,34 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       );
       return;
     }
+    const desiredSlug = normalizeSlugInput(draftSlug || suggestSlugFromStoreName(cleanName));
+    if (desiredSlug) {
+      const slugCheck = validateStoreSlug(desiredSlug);
+      if (!slugCheck.valid) {
+        setError(ar ? slugCheck.errorAr || 'اسم الرابط غير صالح' : slugCheck.errorEn || 'Invalid store link');
+        return;
+      }
+    }
+    createLockRef.current = true;
     setSaving(true);
     setError('');
     try {
       await api.createStore({
-        name: String(b.get('name') || ''),
-        activity_type: String(b.get('activity_type') || ''),
+        name: cleanName,
+        activity_type: draftActivity.trim() || (ar ? 'عام' : 'General'),
         whatsapp_number: rawWhatsapp,
+        slug: desiredSlug || undefined,
+        logo_data: draftLogo || undefined,
         theme_id: newStoreTheme,
+        client_request_id: createRequestIdRef.current,
       });
+      clearStoreDraft();
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
     } finally {
       setSaving(false);
+      createLockRef.current = false;
     }
   }
 
@@ -687,27 +851,34 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Onboarding: Create First Store */}
-        {!loading && !store && !error && (
+        {/* Onboarding: Create First Store (M07 — short form with slug check, optional logo, retry-safe) */}
+        {!loading && !store && (
           <section className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm">
             <h2 className="text-lg sm:text-xl font-black text-slate-900">
-              {text('أنشئ متجرك المرتبط بحسابك', 'Create your store')}
+              {text('أكمل بيانات متجرك', 'Finish setting up your store')}
             </h2>
             <p className="mt-1.5 text-sm leading-7 text-slate-500">
               {text(
-                'حسابك جاهز. أضف بيانات متجرك واختر التصميم المناسب ليظهر به لعملائك.',
-                'Your account is ready. Submit your store details and choose your theme.'
+                'حسابك في دعيدر هب جاهز. راجع اسم المتجر والرابط وأضف رقم واتساب لاستقبال وتأكيد الطلبات.',
+                'Your Daidar Hub account is ready. Review your store name, link, and WhatsApp number for orders.'
               )}
             </p>
             <form onSubmit={create} className="mt-5 space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-extrabold text-slate-800">
-                  {text('اسم المتجر', 'Store name')}
+                  {text('اسم المتجر', 'Store name')} <span className="text-rose-500">*</span>
                   <input
                     name="name"
                     required
                     maxLength={160}
-                    className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm"
+                    value={draftName}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setDraftName(next);
+                      if (!draftSlugTouched) setDraftSlug(suggestSlugFromStoreName(next));
+                    }}
+                    placeholder={text('مثال: متجر النخبة', 'e.g. Al-Nokhba Store')}
+                    className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm font-medium"
                   />
                 </label>
                 <label className="block text-sm font-extrabold text-slate-800">
@@ -715,21 +886,111 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   <input
                     name="activity_type"
                     maxLength={100}
-                    className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm"
+                    value={draftActivity}
+                    onChange={(e) => setDraftActivity(e.target.value)}
+                    placeholder={text('ملابس، عطور، إلكترونيات...', 'Fashion, Perfumes, Electronics...')}
+                    className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm font-medium"
                   />
                 </label>
               </div>
+
+              {/* Editable Readable Slug + Live Server Availability */}
+              <div>
+                <label className="block text-sm font-extrabold text-slate-800">
+                  {text('رابط متجرك المقترح (قابل للتعديل)', 'Store link (editable)')}
+                </label>
+                <div dir="ltr" className="mt-2 flex items-center rounded-xl border border-slate-300 bg-slate-50 overflow-hidden focus-within:border-[#0084d6] focus-within:ring-2 focus-within:ring-sky-100">
+                  <span className="px-3 py-3 text-xs font-mono font-bold text-slate-500 bg-slate-100 border-r border-slate-200 select-none">
+                    /s/
+                  </span>
+                  <input
+                    name="slug"
+                    type="text"
+                    maxLength={48}
+                    value={draftSlug}
+                    onChange={(e) => {
+                      setDraftSlugTouched(true);
+                      setDraftSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 48));
+                    }}
+                    placeholder="my-store"
+                    className="min-w-0 flex-1 min-h-[46px] px-3 bg-white text-sm font-mono font-bold text-slate-900 outline-none"
+                  />
+                </div>
+                {slugStatus !== 'idle' && (
+                  <p
+                    role="status"
+                    className={`mt-1.5 text-xs font-bold ${
+                      slugStatus === 'available'
+                        ? 'text-emerald-700'
+                        : slugStatus === 'checking'
+                          ? 'text-slate-500'
+                          : 'text-rose-600'
+                    }`}
+                  >
+                    {slugStatus === 'checking' ? text('جارٍ التحقق من توفر الرابط…', 'Checking link availability…') : slugMessage}
+                  </p>
+                )}
+              </div>
+
               <label className="block text-sm font-extrabold text-slate-800">
-                {text('رقم واتساب', 'WhatsApp number')}
+                {text('رقم واتساب لاستقبال وتأكيد الطلبات', 'WhatsApp number for orders')} <span className="text-rose-500">*</span>
                 <input
                   name="whatsapp_number"
                   required
                   dir="ltr"
                   type="tel"
-                  pattern="\+?[0-9]{8,15}"
-                  className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm"
+                  value={draftWhatsapp}
+                  onChange={(e) => setDraftWhatsapp(e.target.value)}
+                  placeholder="01012345678"
+                  className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm font-mono"
                 />
               </label>
+
+              {/* Optional Store Logo with Name-Initial Fallback */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="h-12 w-12 rounded-2xl bg-[#071B33] text-white font-black text-lg flex items-center justify-center overflow-hidden shrink-0">
+                    {draftLogo ? (
+                      <img src={draftLogo} alt={draftName || 'Logo'} className="h-full w-full object-cover" />
+                    ) : (
+                      (draftName.trim().charAt(0) || (ar ? 'م' : 'M')).toUpperCase()
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-800">
+                      {text('شعار المتجر (اختياري)', 'Store logo (optional)')}
+                    </div>
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      {text('يمكنك الرفع الآن أو تركه وسنستخدم حرفًا أنيقًا من اسم المتجر.', 'Upload now or skip to use a clean initial badge.')}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="create-store-logo-input"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleDraftLogoFile}
+                    className="hidden"
+                  />
+                  <label
+                    htmlFor="create-store-logo-input"
+                    className="px-3.5 py-2 rounded-xl border border-sky-200 bg-white hover:bg-sky-50 text-xs font-black text-sky-700 cursor-pointer"
+                  >
+                    {draftLogo ? text('تغيير الشعار', 'Change logo') : text('رفع شعار', 'Upload logo')}
+                  </label>
+                  {draftLogo && (
+                    <button
+                      type="button"
+                      onClick={() => setDraftLogo('')}
+                      className="px-2.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      {text('إزالة', 'Remove')}
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <StoreThemePicker
                 compact
                 value={newStoreTheme}
@@ -742,10 +1003,10 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                 )}
               />
               <button
-                disabled={saving}
-                className="w-full min-h-[48px] rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] p-3 font-black text-white disabled:opacity-50"
+                disabled={saving || slugStatus === 'taken' || slugStatus === 'invalid'}
+                className="w-full min-h-[50px] rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] p-3 font-black text-white disabled:opacity-50 cursor-pointer"
               >
-                {saving ? text('جارٍ الحفظ…', 'Saving…') : text('إنشاء المتجر الآن', 'Create store')}
+                {saving ? text('جارٍ إنشاء متجرك…', 'Creating your store…') : text('إنشاء متجري', 'Create my store')}
               </button>
             </form>
           </section>
@@ -844,25 +1105,127 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onPreviewStore(store.id)}
+                        onClick={() => handleOwnerPreview(store.id)}
                         className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0099DC] hover:bg-[#14a9ea] px-4 py-2.5 text-xs font-black text-white shadow-md active:scale-95 transition-all cursor-pointer"
                       >
                         <ExternalLink className="w-4 h-4" />
                         <span>{text('معاينة المتجر', 'Open store')}</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void shareStore()}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white/15 hover:bg-white/20 border border-white/20 px-4 py-2.5 text-xs font-extrabold text-white active:scale-95 transition-all cursor-pointer"
-                      >
-                        <Share2 className="w-4 h-4" />
-                        <span>{text('مشاركة', 'Share')}</span>
-                      </button>
+                      {active && (
+                        <button
+                          type="button"
+                          onClick={() => void shareStore()}
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white/15 hover:bg-white/20 border border-white/20 px-4 py-2.5 text-xs font-extrabold text-white active:scale-95 transition-all cursor-pointer"
+                        >
+                          <Share2 className="w-4 h-4" />
+                          <span>{text('مشاركة', 'Share')}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </section>
 
-                {/* Mobile 2-Column / Desktop 4-Column KPI Grid */}
+                {/* M08: Empty Store First-Product & Data-Driven Readiness Checklist (shown before KPIs / install prompts) */}
+                {!loading && (products.length === 0 || !active || !hasPreviewedStore || !normalizeWhatsAppPhone(store.whatsapp_number)) && (
+                  <section
+                    aria-label={text('تجهيز متجرك لأول طلب', 'Store launch checklist')}
+                    className="rounded-3xl border border-sky-200 bg-white p-5 sm:p-6 shadow-sm space-y-4"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <span className="inline-block rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-[11px] font-black text-[#0084d6]">
+                          {active ? text('جاهزية المتجر للبيع', 'Storefront readiness') : text('خطوات التجهيز قبل النشر', 'Setup before publishing')}
+                        </span>
+                        <h3 className="mt-2 text-base sm:text-lg font-black text-[#071B33]">
+                          {products.length === 0
+                            ? active
+                              ? text('متجرك فعّال، خلّيه جاهز لأول طلب', 'Your store is active — get it ready for your first order')
+                              : text('متجرك قيد التجهيز، أكمل الخطوات ليصبح جاهزًا للبيع', 'Your store is in setup — complete these steps to get ready')
+                            : text('استكمل جاهزية متجرك', 'Complete your store readiness')}
+                        </h3>
+                        <p className="mt-1 text-xs sm:text-sm text-slate-600 font-medium">
+                          {active
+                            ? text('أضف أول منتج بصورة وسعر واضح ليتمكن عملاؤك من التصفح والطلب فورًا.', 'Add your first product with a clear photo and price so customers can order.')
+                            : text('تفعيل الاشتراك منفصل عن تجهيز المنتجات — يمكنك مراجعة بياناتك ومعاينة المتجر ثم التفعيل.', 'Activation is separate from catalog readiness — verify your details, preview your store, then activate.')}
+                        </p>
+                      </div>
+
+                      {products.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (active) {
+                              setAutoOpenAddProduct(true);
+                              openTab('products');
+                            } else {
+                              openTab('subscription');
+                            }
+                          }}
+                          className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] text-white text-xs sm:text-sm font-black shadow-md flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>{active ? text('أضف أول منتج', 'Add first product') : text('استكمال تفعيل المتجر', 'Activate store')}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Data-driven checklist (completion comes from actual store data, persisted automatically) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      {[
+                        {
+                          done: products.length > 0,
+                          label: text('إضافة أول منتج', 'Add first product'),
+                          onClick: () => {
+                            if (active) {
+                              setAutoOpenAddProduct(true);
+                              openTab('products');
+                            } else {
+                              openTab('subscription');
+                            }
+                          },
+                        },
+                        {
+                          done: Boolean(normalizeWhatsAppPhone(store.whatsapp_number)),
+                          label: text('بيانات استقبال الطلبات', 'Order contact details'),
+                          onClick: () => openTab('settings'),
+                        },
+                        {
+                          done: hasPreviewedStore,
+                          label: text('معاينة المتجر', 'Preview your store'),
+                          onClick: () => handleOwnerPreview(store.id),
+                        },
+                        {
+                          done: active,
+                          label: text('نشر وتفعيل المتجر', 'Publish & activate store'),
+                          onClick: () => openTab('subscription'),
+                        },
+                      ].map((step) => (
+                        <button
+                          key={step.label}
+                          type="button"
+                          onClick={step.onClick}
+                          className={`rounded-2xl border p-3 text-start flex items-center gap-2.5 transition-colors cursor-pointer ${
+                            step.done
+                              ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                              : 'border-slate-200 bg-slate-50/70 hover:border-sky-300 text-slate-800'
+                          }`}
+                        >
+                          <span
+                            className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-black ${
+                              step.done ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-300 text-slate-400'
+                            }`}
+                          >
+                            {step.done ? <Check className="w-3.5 h-3.5" /> : '•'}
+                          </span>
+                          <span className="text-xs font-extrabold leading-snug">{step.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Mobile 2-Column / Desktop 4-Column KPI Grid (Hidden when completely empty 0 products & 0 orders per M08) */}
+                {(products.length > 0 || orders.length > 0) && (
                 <section aria-label={text('إحصائيات المتجر', 'Store statistics')} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                   <button
                     type="button"
@@ -933,6 +1296,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     </strong>
                   </button>
                 </section>
+                )}
 
                 {/* Quick Actions Grid (All 7 Requested Actions) */}
                 <section className="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm">
@@ -1145,6 +1509,9 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   autoOpenAdd={autoOpenAddProduct}
                   onAutoOpenHandled={() => setAutoOpenAddProduct(false)}
                   isOnline={pwaInstall?.isOnline ?? true}
+                  storeActive={active}
+                  onPreviewStore={() => handleOwnerPreview(store.id)}
+                  onCopyStoreLink={() => void copy()}
                 />
               ) : (
                 <div className="rounded-3xl border border-slate-200 bg-white p-6 text-sm font-bold text-slate-700">

@@ -249,6 +249,9 @@ function HubDiscovery({ ar, user, order, onChoose, onAccount, onServices }: { ar
 
 function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, locale = 'ar' }: any) {
   const [tag, setTag] = useState(0)
+  const [showLegacyOption, setShowLegacyOption] = useState(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('ecosystem_link')
+  )
   useEffect(() => { const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; if (reduce) return; const timer = setInterval(() => setTag(v => (v + 1) % 2), 4200); return () => clearInterval(timer) }, [])
   const googleHref = process.env.NEXT_PUBLIC_ECOSYSTEM_ENABLED === '1'
     ? `/api/ecosystem/google?locale=${locale}&return_to=${encodeURIComponent(safeHubReturn(typeof window !== 'undefined' ? new URLSearchParams(location.search).get('return_to') : null) || `/${locale}/hub/dashboard`)}`
@@ -384,19 +387,31 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
           )}
 
           {mode === 'login' && (
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs leading-6 text-slate-600 transition hover:border-slate-300">
-              <input
-                type="checkbox"
-                name="link_identity"
-                className="mt-1 h-4 w-4 shrink-0 rounded accent-sky-600"
-                defaultChecked={typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('ecosystem_link')}
-              />
-              <span>
-                {ar
-                  ? 'ربط حساب دعيدر القديم وأنظمته بحسابي الحالي بعد إثبات كلمة المرور'
-                  : 'Connect my existing Daidar account and its systems after verifying its password'}
-              </span>
-            </label>
+            showLegacyOption ? (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs leading-6 text-slate-600 transition hover:border-slate-300">
+                <input
+                  type="checkbox"
+                  name="link_identity"
+                  className="mt-1 h-4 w-4 shrink-0 rounded accent-sky-600"
+                  defaultChecked={typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('ecosystem_link')}
+                />
+                <span>
+                  {ar
+                    ? 'ربط حساب دعيدر القديم وأنظمته بحسابي الحالي بعد إثبات كلمة المرور'
+                    : 'Connect my existing Daidar account and its systems after verifying its password'}
+                </span>
+              </label>
+            ) : (
+              <div className="text-end">
+                <button
+                  type="button"
+                  onClick={() => setShowLegacyOption(true)}
+                  className="text-[11px] font-bold text-slate-500 hover:text-sky-700 hover:underline cursor-pointer"
+                >
+                  {ar ? 'هل لديك حساب قديم تريد ربطه؟' : 'Need to link a legacy account?'}
+                </button>
+              </div>
+            )
           )}
 
           {error && (

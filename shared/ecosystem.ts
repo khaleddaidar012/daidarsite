@@ -30,9 +30,9 @@ function reject(message:string,status=400):never{throw Object.assign(new Error(m
 const origin=(value:string|undefined)=>{const u=new URL(value||'https://invalid.invalid');if(u.protocol!=='https:'||u.pathname!=='/'||u.search||u.hash)reject('إعداد نطاق المنظومة غير صحيح',503);return u.origin};
 const clients=(e:EcoEnv)=>({hub:origin(e.ECOSYSTEM_HUB_ORIGIN),store:origin(e.ECOSYSTEM_STORE_ORIGIN)});
 const googleCallback=(e:EcoEnv)=>clients(e).hub+(e.ECOSYSTEM_GOOGLE_CALLBACK_PATH==='/api/hub/google/callback'?'/api/hub/google/callback':'/api/ecosystem/google/callback');
-const storeLocation=(sameSite:boolean,query:string)=>`${sameSite?'/ar/hub/stores/':'/'}${query}`;
+const storeLocation=(sameSite:boolean,query:string,loc:'ar'|'en'='ar')=>`${sameSite?`/${loc}/hub/stores/`:'/'}${query}`;
 const clientApiRoot=(client:string,sameSite:boolean)=>client==='store'&&sameSite?'/api/store/ecosystem':'/api/ecosystem';
-const homepage=(client:string,sameSite:boolean)=>client==='store'?storeLocation(sameSite,'?view=store_owner'):'/ar/hub';
+const homepage=(client:string,sameSite:boolean,loc:'ar'|'en'='ar')=>client==='store'?storeLocation(sameSite,'?view=store_owner',loc):`/${loc}/hub`;
 const redirect=(location:string,cookies:string[]=[])=>{const h=new Headers({'Location':location,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});cookies.forEach(c=>h.append('Set-Cookie',c));return new Response(null,{status:303,headers:h})};
 export async function ecoAudit(e:EcoEnv,actor:string,action:string,entity:string){await e.ECOSYSTEM_DB!.prepare('INSERT INTO ec_audit(id,actor,action,entity,created_at) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),actor,action,entity,Date.now()).run()}
 export async function ecoUser(request:Request,e:EcoEnv):Promise<Identity|null>{
@@ -120,20 +120,27 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
     if(path==='login'&&request.method==='GET'){
       const via=url.searchParams.get('via')==='store'?'store':'hub';
       const state=ecoRandom(),verifier=ecoRandom();const to=new URL(clientApiRoot(via,sameSite)+'/authorize',allowed[via]);
-      to.search=new URLSearchParams({client,state,challenge:await ecoChallenge(verifier)}).toString();
       const destination=safeHubReturn(url.searchParams.get('return_to'));
-      return redirect(to.toString(),[ecoCookie('__Host-eco_state',state,600),ecoCookie('__Host-eco_pkce',verifier,600),ecoCookie('__Host-eco_return',destination||'',destination?600:0)]);
+      const loc:'ar'|'en'=url.searchParams.get('locale')==='en'||destination?.startsWith('/en/')?'en':'ar';
+      const mode=url.searchParams.get('mode')==='signup'?'signup':'';
+      const authParams:Record<string,string>={client,state,challenge:await ecoChallenge(verifier),locale:loc};
+      if(mode)authParams.mode=mode;
+      to.search=new URLSearchParams(authParams).toString();
+      return redirect(to.toString(),[ecoCookie('__Host-eco_state',state,600),ecoCookie('__Host-eco_pkce',verifier,600),ecoCookie('__Host-eco_locale',loc,600),ecoCookie('__Host-eco_return',destination||'',destination?600:0)]);
     }
     if(path==='authorize'&&request.method==='GET'){
       if(url.origin!==allowed[client])reject('استخدم بوابة الهوية',400);
       const target=url.searchParams.get('client') as 'hub'|'store',state=url.searchParams.get('state')||'',challenge=url.searchParams.get('challenge')||'';
+      const loc:'ar'|'en'=url.searchParams.get('locale')==='en'||ecoRead(request,'__Host-eco_locale')==='en'?'en':'ar';
+      const mode=url.searchParams.get('mode')==='signup'?'&mode=signup':'';
       if(!allowed[target]||!/^[a-f0-9-]{72}$/.test(state)||!/^[-\w]{43}$/.test(challenge))reject('طلب دخول غير صحيح');
-      if(!user)return redirect(allowed[client]+(client==='store'?storeLocation(sameSite,'?view=merchant_login&ecosystem_resume=1'):'/ar/hub/login?ecosystem_resume=1'),[ecoCookie('__Host-eco_pending',encodeURIComponent(url.search),600)]);
+      if(!user)return redirect(allowed[client]+(client==='store'?storeLocation(sameSite,'?view=merchant_login&ecosystem_resume=1',loc):`/${loc}/hub/login?ecosystem_resume=1${mode}`),[ecoCookie('__Host-eco_pending',encodeURIComponent(url.search),600),ecoCookie('__Host-eco_locale',loc,600)]);
       const code=ecoRandom();await db.prepare('INSERT INTO ec_codes(code,family_id,client,challenge,expires_at) VALUES(?,?,?,?,?)').bind(await ecoHash(code),user.family,target,challenge,Date.now()+60000).run();
       const callback=new URL(clientApiRoot(target,sameSite)+'/callback',allowed[target]);callback.search=new URLSearchParams({code,state}).toString();return redirect(callback.toString(),[ecoCookie('__Host-eco_pending','',0)]);
     }
     if(path==='continue'&&request.method==='GET'){
-      const pending=ecoRead(request,'__Host-eco_pending');if(!user||!pending){const destination=user&&client==='hub'?safeHubReturn(ecoRead(request,'__Host-eco_return')):null;return redirect(allowed[client]+(destination||homepage(client,sameSite)),[ecoCookie('__Host-eco_return','',0)])}
+      const loc:'ar'|'en'=ecoRead(request,'__Host-eco_locale')==='en'?'en':'ar';
+      const pending=ecoRead(request,'__Host-eco_pending');if(!user||!pending){const destination=user&&client==='hub'?safeHubReturn(ecoRead(request,'__Host-eco_return')):null;return redirect(allowed[client]+(destination||homepage(client,sameSite,loc)),[ecoCookie('__Host-eco_return','',0)])}
       const q=new URLSearchParams(decodeURIComponent(pending));return redirect(allowed[client]+clientApiRoot(client,sameSite)+'/authorize?'+q);
     }
     if(path==='callback'&&request.method==='GET'){
@@ -142,12 +149,13 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       const row=await db.prepare('UPDATE ec_codes SET used=1 WHERE code=? AND client=? AND challenge=? AND expires_at>? AND used=0 RETURNING family_id').bind(await ecoHash(code),client,await ecoChallenge(verifier),Date.now()).first();
       if(!row)reject('كود الدخول منتهي أو مستخدم',401);
       const identity=await identityByFamily(e,row.family_id);if(!identity)reject('الجلسة غير صالحة',401);
-      let id:string;
-      try{id=await adapter.ensureLocal(identity)}catch(error:any){if(error.status!==409)throw error;return redirect(allowed[client]+(client==='store'?storeLocation(sameSite,'?view=merchant_login&ecosystem_link=1'):'/ar/hub?ecosystem_link=1'),[await familyCookie(e,identity.id,identity.family),ecoCookie('__Host-eco_state','',0),ecoCookie('__Host-eco_pkce','',0)])}
-      await adapter.sync(identity,id);
       const rawReturn=safeHubReturn(ecoRead(request,'__Host-eco_return'));
+      const loc:'ar'|'en'=rawReturn?.startsWith('/en/')||ecoRead(request,'__Host-eco_locale')==='en'?'en':'ar';
+      let id:string;
+      try{id=await adapter.ensureLocal(identity)}catch(error:any){if(error.status!==409)throw error;return redirect(allowed[client]+(client==='store'?storeLocation(sameSite,'?view=merchant_login&ecosystem_link=1',loc):`/${loc}/hub?ecosystem_link=1`),[await familyCookie(e,identity.id,identity.family),ecoCookie('__Host-eco_state','',0),ecoCookie('__Host-eco_pkce','',0)])}
+      await adapter.sync(identity,id);
       const destination=client==='hub'?rawReturn:(client==='store'&&sameSite&&rawReturn&&/^\/(ar|en)\/hub\/stores/.test(rawReturn)?rawReturn:null);
-      return redirect(allowed[client]+(destination||homepage(client,sameSite)),[await familyCookie(e,identity.id,identity.family),ecoCookie('__Host-eco_state','',0),ecoCookie('__Host-eco_pkce','',0),ecoCookie('__Host-eco_return','',0)]);
+      return redirect(allowed[client]+(destination||homepage(client,sameSite,loc)),[await familyCookie(e,identity.id,identity.family),ecoCookie('__Host-eco_state','',0),ecoCookie('__Host-eco_pkce','',0),ecoCookie('__Host-eco_return','',0),ecoCookie('__Host-eco_locale','',0)]);
     }
     const wantsHtml=request.headers.get('Accept')?.includes('text/html')||false;
     const oauthLocale=()=>{const c=ecoRead(request,'__Host-eco_locale');const r=url.searchParams.get('return_to')||ecoRead(request,'__Host-eco_return');if(url.searchParams.get('locale')==='en'||c==='en'||r?.startsWith('/en/'))return 'en';return 'ar'};

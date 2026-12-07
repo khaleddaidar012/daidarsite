@@ -7,6 +7,7 @@ import {shortLinkRoutes} from '../../lib/short-links';
 import {storePlanName} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
 import { getDemoProducts, getDemoStore, isDemoStoreId } from '../../../shared/demo-store';
+import { validateStoreSlug } from '../../../shared/store-draft';
 // Cloudflare Pages Function with Cloudflare D1 Binding
 export interface Env extends EcoEnv, DomainEnv {
   DB: EcoDB;
@@ -214,20 +215,69 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     }
     if(path==='auth/create-store'&&method==='POST'){
       if(!actor)return fail('سجل الدخول أولاً',401);
-      if(actor.store_id||actor.role!=='merchant')return fail('الحساب لديه متجر بالفعل',409);
+      if(actor.role!=='merchant')return fail('إنشاء المتجر متاح لحسابات التجار فقط',403);
       const b=await request.json() as any;
       if(typeof b.name!=='string'||!b.name.trim()||b.name.length>160||typeof b.whatsapp_number!=='string'||!/^\+?[0-9]{8,15}$/.test(b.whatsapp_number))return fail('أدخل اسم المتجر ورقم واتساب صحيح',400);
       if(b.theme_id!==undefined&&!isValidStoreThemeId(b.theme_id))return fail('ثيم المتجر المختار غير صالح',400);
+      const hasLogo=b.logo_data!==undefined&&b.logo_data!=='';
+      const validatedLogo=hasLogo?validateStoreLogo(b.logo_data):'';
+      if(hasLogo&&validatedLogo===null)return fail('ارفع شعارًا صحيحًا بصيغة PNG أو JPG أو WebP وبحجم مناسب',400);
+      let desiredSlug:string|null=null;
+      if(typeof b.slug==='string'&&b.slug.trim()){
+        const slugCheck=validateStoreSlug(b.slug);
+        if(!slugCheck.valid)return fail(slugCheck.errorAr||'اسم الرابط غير صالح',400);
+        desiredSlug=slugCheck.slug;
+      }
+      if(actor.store_id){
+        if(typeof b.client_request_id==='string'&&b.client_request_id.trim()){
+          const existingStore=await db.prepare('SELECT id,name FROM stores WHERE id=?').bind(actor.store_id).first() as any;
+          if(existingStore&&existingStore.name===b.name.trim()){
+            const existingTheme=await getStoreThemeId(db,existingStore.id);
+            return new Response(JSON.stringify({success:true,already_exists:true,store_id:existingStore.id,theme_id:existingTheme}),{headers});
+          }
+        }
+        return fail('الحساب لديه متجر بالفعل',409);
+      }
+      let hasShortLinksTable=false;
+      try{
+        const tbl=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='store_short_links'").first();
+        hasShortLinksTable=Boolean(tbl);
+      }catch{hasShortLinksTable=false;}
+      if(desiredSlug){
+        const taken=hasShortLinksTable
+          ? await db.prepare('SELECT store_id FROM store_short_links WHERE slug=? UNION ALL SELECT id AS store_id FROM stores WHERE id=? LIMIT 1').bind(desiredSlug,desiredSlug).first()
+          : await db.prepare('SELECT id AS store_id FROM stores WHERE id=? LIMIT 1').bind(desiredSlug).first();
+        if(taken)return new Response(JSON.stringify({success:false,code:'SLUG_TAKEN',error:'هذا الرابط مستخدم لمتجر آخر؛ اختر رابطًا آخر.'}),{status:409,headers});
+      }
       const themeId:StoreThemeId=b.theme_id?b.theme_id:DEFAULT_STORE_THEME;
       const id='store-'+crypto.randomUUID();
       await ensureStoreThemeTable(db);
-      await db.batch([
-        db.prepare("INSERT INTO stores(id,name,activity_type,whatsapp_number,is_active) SELECT ?,?,?,?,0 WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id IS NULL)").bind(id,b.name.trim(),String(b.activity_type||'عام').slice(0,100),b.whatsapp_number,actor.id),
+      const statements:any[]=[
+        db.prepare("INSERT INTO stores(id,name,activity_type,whatsapp_number,logo_data,is_active) SELECT ?,?,?,?,?,0 WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id IS NULL)").bind(id,b.name.trim(),String(b.activity_type||'عام').trim().slice(0,100)||'عام',b.whatsapp_number,validatedLogo||'',actor.id),
         db.prepare('UPDATE users SET store_id=? WHERE id=? AND store_id IS NULL').bind(id,actor.id),
         db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price) SELECT ?,?,'الباقة المجانية','awaiting_activation',date('now'),date('now'),0 WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)").bind(crypto.randomUUID(),id,actor.id,id),
         db.prepare("INSERT INTO store_themes(store_id,theme_id,updated_at) SELECT ?,?,datetime('now') WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)").bind(id,themeId,actor.id,id)
-      ]);
-      return new Response(JSON.stringify({success:true,theme_id:themeId}),{headers});
+      ];
+      if(desiredSlug&&hasShortLinksTable){
+        statements.push(
+          db.prepare('UPDATE store_short_links SET is_primary=0 WHERE store_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)').bind(id,actor.id,id),
+          db.prepare('INSERT INTO store_short_links(slug,store_id,is_primary) SELECT ?,?,1 WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)').bind(desiredSlug,id,actor.id,id)
+        );
+      }
+      try{
+        await db.batch(statements);
+      }catch(batchErr:any){
+        if(/UNIQUE constraint/i.test(batchErr?.message||'')){
+          return new Response(JSON.stringify({success:false,code:'SLUG_TAKEN',error:'هذا الرابط مستخدم لمتجر آخر؛ اختر رابطًا آخر.'}),{status:409,headers});
+        }
+        throw batchErr;
+      }
+      const ownerRow=await db.prepare('SELECT store_id FROM users WHERE id=?').bind(actor.id).first() as {store_id?:string|null}|null;
+      if(!ownerRow?.store_id)return fail('تعذر إنشاء المتجر. حاول مرة أخرى.',500);
+      if(ownerRow.store_id!==id){
+        return new Response(JSON.stringify({success:true,already_exists:true,store_id:ownerRow.store_id,theme_id:themeId}),{headers});
+      }
+      return new Response(JSON.stringify({success:true,store_id:id,slug:desiredSlug||undefined,theme_id:themeId}),{headers});
     }
     if(path==='auth/activate-free'&&method==='POST'){
       if(!actor)return fail('سجل الدخول أولاً',401);
@@ -850,13 +900,20 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if (method === 'POST') {
         const body = await request.json() as any;
         const id = 'prod-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
-        const { store_id = 'store-elegance', name, description = '', price, category = 'عام', image_data, is_available = 1 } = body;
+        const { store_id = 'store-elegance', name, description = '', price, category = 'عام', image_data, is_available = 1, dedupe = false } = body;
         if (!name || String(name).length > 200 || !Number.isFinite(Number(price)) || Number(price) < 0 || typeof image_data !== 'string' || image_data.length > 1000000 || !/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/.test(image_data)) return fail('راجع اسم المنتج والسعر والصورة (حتى ١ ميجابايت)',400);
+
+        if (dedupe) {
+          const recentDup = await db.prepare("SELECT * FROM products WHERE store_id = ? AND name = ? AND price = ? AND created_at >= datetime('now', '-15 seconds') ORDER BY created_at DESC LIMIT 1").bind(store_id, String(name).trim(), Number(price)).first();
+          if (recentDup) {
+            return new Response(JSON.stringify({ success: true, deduplicated: true, product: recentDup }), { headers });
+          }
+        }
 
         await db.prepare(`
           INSERT INTO products (id, store_id, name, description, price, category, image_data, is_available)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(id, store_id, name, description, Number(price), category, image_data, is_available ? 1 : 0).run();
+        `).bind(id, store_id, String(name).trim(), description, Number(price), category, image_data, is_available ? 1 : 0).run();
 
         const created = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
         return new Response(JSON.stringify({ success: true, product: created }), { headers });

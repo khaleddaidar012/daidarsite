@@ -168,7 +168,22 @@ export function createStoreApi(API_BASE = '/api/store') {
       return data.store;
     },
 
-    async createStore(storeData: { name: string; activity_type?: string; whatsapp_number: string; theme_id?: StoreThemeId }): Promise<void> {
+    async checkStoreSlug(slug: string): Promise<{ available: boolean; slug: string; error?: string; error_en?: string }> {
+      const res = await fetch(`${API_BASE}/slug-check?slug=${encodeURIComponent(slug)}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'تعذر التحقق من توفر الرابط');
+      return data;
+    },
+
+    async createStore(storeData: {
+      name: string;
+      activity_type?: string;
+      whatsapp_number: string;
+      slug?: string;
+      logo_data?: string;
+      theme_id?: StoreThemeId;
+      client_request_id?: string;
+    }): Promise<{ store_id?: string; slug?: string; already_exists?: boolean }> {
       const res = await fetch(`${API_BASE}/auth/create-store`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -178,6 +193,7 @@ export function createStoreApi(API_BASE = '/api/store') {
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'تعذر إنشاء المتجر. تحقق من الاتصال وحاول مرة أخرى.');
       }
+      return data;
     },
 
     async updateStoreTheme(themeId: StoreThemeId): Promise<StoreThemeId> {
@@ -281,7 +297,7 @@ export function createStoreApi(API_BASE = '/api/store') {
       return data.products;
     },
 
-    async createProduct(product: Omit<Product, 'id' | 'created_at' | 'updated_at'>): Promise<Product> {
+    async createProduct(product: Omit<Product, 'id' | 'created_at' | 'updated_at'> & { dedupe?: boolean }): Promise<Product> {
       const res = await fetch(`${API_BASE}/products`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
