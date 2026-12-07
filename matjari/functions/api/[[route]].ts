@@ -33,10 +33,19 @@ import {
   sanitizeEventUtm,
   type ConversionEventName,
 } from '../../../shared/conversion-events';
+import {
+  createKashierPaymentSession,
+  fetchKashierSessionStatus,
+  getKashierConfig,
+  parseKashierWebhookEvent,
+  verifyKashierWebhookSignature,
+  type KashierEnv,
+} from '../../lib/kashier';
 // Cloudflare Pages Function with Cloudflare D1 Binding
-export interface Env extends EcoEnv, DomainEnv {
+export interface Env extends EcoEnv, DomainEnv, KashierEnv {
   DB: EcoDB;
   READ_ONLY_PREVIEW?: string;
+  KASHIER_FETCH?: typeof fetch;
 }
 
 export const onRequest = ({request,env}:{request:Request;env:Env}) => handleStoreRequest(request,env);
@@ -110,6 +119,38 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
   try {
     const db = env.DB;
     const fail = (message: string, status = 403) => new Response(JSON.stringify({ success: false, error: message }), { status, headers });
+    // Server-to-server Kashier webhook (authenticated strictly by x-kashier-signature HMAC-SHA256, not browser Origin/cookies).
+    if (path === 'payments/kashier/webhook' && method === 'POST') {
+      if (!request.headers.get('Content-Type')?.startsWith('application/json')) return fail('يلزم إرسال JSON', 415);
+      if (Number(request.headers.get('Content-Length') || 0) > 524288) return fail('حجم البيانات كبير جداً', 413);
+      const kashierConfig = getKashierConfig(env);
+      if (!kashierConfig.configured) return fail('بوابة الدفع غير مفعّلة في هذه البيئة', 503);
+      const payload = await request.json().catch(() => null) as any;
+      if (!payload || typeof payload !== 'object') return fail('بيانات الإشعار غير صالحة', 400);
+      const sigHeader = request.headers.get('x-kashier-signature') || request.headers.get('X-Kashier-Signature');
+      const sigValid = await verifyKashierWebhookSignature(kashierConfig.apiKey, sigHeader, payload);
+      if (!sigValid) return fail('توقيع إشعار الدفع غير صالح', 401);
+      await ensureKashierTables(db);
+      const parsed = parseKashierWebhookEvent(payload);
+      if (!parsed.orderId && !parsed.kashierSessionId) return fail('معرف الطلب غير موجود', 400);
+      const sessionRow = parsed.orderId
+        ? await db.prepare('SELECT * FROM kashier_payment_sessions WHERE id=?').bind(parsed.orderId).first() as any
+        : await db.prepare('SELECT * FROM kashier_payment_sessions WHERE kashier_session_id=?').bind(parsed.kashierSessionId).first() as any;
+      if (!sessionRow) return new Response(JSON.stringify({ success: true, ignored: true }), { headers });
+      if (parsed.paid) {
+        if (parsed.currency && parsed.currency !== String(sessionRow.currency || 'EGP').toUpperCase()) {
+          return fail('عملة الدفع غير مطابقة', 409);
+        }
+        if (parsed.amount !== null && parsed.amount + 0.01 < Number(sessionRow.amount)) {
+          return fail('المبلغ المدفوع أقل من قيمة الاشتراك المطلوبة', 409);
+        }
+        const activation = await activateKashierPaidSession(db, env, sessionRow, parsed);
+        return new Response(JSON.stringify({ success: true, ...activation }), { headers });
+      }
+      const nextStatus = /EXPIRE/i.test(parsed.rawStatus) ? 'expired' : /CANCEL/i.test(parsed.rawStatus) ? 'cancelled' : 'failed';
+      await db.prepare("UPDATE kashier_payment_sessions SET status=?,raw_status=?,updated_at=datetime('now') WHERE id=? AND activated_subscription_id IS NULL").bind(nextStatus, parsed.rawStatus || nextStatus, sessionRow.id).run();
+      return new Response(JSON.stringify({ success: true, status: nextStatus }), { headers });
+    }
     if (!['GET', 'OPTIONS'].includes(method)) {
       if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return fail('الطلب غير مسموح');
       if (request.headers.get('Sec-Fetch-Site') === 'cross-site') return fail('الطلب غير مسموح');
@@ -416,6 +457,141 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if(body.theme_id)await saveStoreThemeId(db,actor.store_id,body.theme_id);
       await recordConversionEvent(db,{event_name:'payment_proof_submitted',dedupe_key:`payment_proof_submitted:${id}`,source:'server',actor_type:'merchant',store_id:actor.store_id,actor_id:actor.id,meta:{plan_tier:'paid'}});
       return new Response(JSON.stringify({success:true,request:{id,status:'pending',monthly_total:monthlyTotal,annual_total:annualTotal,due_now:monthlyTotal+annualTotal},theme_id:body.theme_id?body.theme_id:undefined}),{status:201,headers});
+    }
+    if (path === 'payments/kashier/config' && method === 'GET') {
+      const kashierConfig = getKashierConfig(env);
+      return new Response(JSON.stringify({
+        success: true,
+        enabled: kashierConfig.configured,
+        mode: kashierConfig.mode,
+        allowed_methods: kashierConfig.allowedMethods,
+      }), { headers });
+    }
+    if (path === 'payments/kashier/session' && method === 'POST') {
+      if (!actor) return fail('يرجى تسجيل الدخول', 401);
+      if (actor.role !== 'merchant' || !actor.store_id) return fail('الدفع الإلكتروني للاشتراك متاح لصاحب المتجر فقط', 403);
+      await rateLimit(db, request, 'kashier_session', 15, 900000);
+      const kashierConfig = getKashierConfig(env);
+      if (!kashierConfig.configured) return fail('بوابة الدفع الإلكتروني قيد التجهيز حاليًا؛ يمكنك استخدام التحويل اليدوي.', 503);
+      const body = await request.json().catch(() => ({})) as any;
+      const features: unknown = body.features;
+      const months = Number(body.months ?? 1);
+      const locale: 'ar' | 'en' = body.locale === 'en' ? 'en' : 'ar';
+      if (![1, 3, 6, 12].includes(months)) return fail('اختر مدة اشتراك صحيحة (1 أو 3 أو 6 أو 12 شهرًا).', 400);
+      if (body.theme_id !== undefined && !isValidStoreThemeId(body.theme_id)) return fail('ثيم المتجر المختار غير صالح', 400);
+      if (!Array.isArray(features) || !features.includes('main_store') || features.some((f) => !['main_store', 'protection_bundle'].includes(String(f)))) {
+        return fail('راجع اختيارات الاشتراك المطلوبة', 400);
+      }
+      const uniqueFeatures = [...new Set(features as SubscriptionFeature[])];
+      const store = await db.prepare('SELECT id, name FROM stores WHERE id=?').bind(actor.store_id).first() as any;
+      if (!store || await getSoftDeleteRecord(db, actor.store_id)) return fail('المتجر غير متاح', 404);
+      const monthlyTotal = uniqueFeatures.reduce((sum, feature) => sum + subscriptionFeatureCatalog[feature].monthly, 0);
+      const totalAmount = monthlyTotal * months;
+      if (!Number.isFinite(totalAmount) || totalAmount <= 0) return fail('قيمة الاشتراك غير صالحة', 400);
+      if (body.theme_id) await saveStoreThemeId(db, actor.store_id, body.theme_id);
+
+      await ensureKashierTables(db);
+      const orderId = 'ksh-' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+      let redirectPath = env.ECOSYSTEM_DB ? `/${locale}/hub/stores/` : '/';
+      const refererHeader = request.headers.get('Referer');
+      if (refererHeader) {
+        try {
+          const refUrl = new URL(refererHeader);
+          if (refUrl.origin === url.origin && (refUrl.pathname === '/' || /^\/(ar|en)\/hub\/stores\/?$/.test(refUrl.pathname))) {
+            redirectPath = refUrl.pathname.endsWith('/') ? refUrl.pathname : `${refUrl.pathname}/`;
+          }
+        } catch {
+          // keep default redirectPath
+        }
+      }
+      const merchantRedirect = `${url.origin}${redirectPath}?view=store_owner&tab=subscription&kashier_order=${encodeURIComponent(orderId)}`;
+      const serverWebhook = `${url.origin}/api/store/payments/kashier/webhook`;
+      const customerEmail = (actor.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(actor.email)) ? actor.email : `${actor.id}@matjari.daidarsoluations.com`;
+
+      const created = await createKashierPaymentSession(
+        kashierConfig,
+        {
+          orderId,
+          amount: totalAmount,
+          currency: 'EGP',
+          merchantRedirect,
+          serverWebhook,
+          customerEmail,
+          customerReference: actor.store_id,
+          display: locale,
+          metaData: {
+            storeId: actor.store_id,
+            orderId,
+            months: String(months),
+          },
+        },
+        env.KASHIER_FETCH || fetch
+      );
+
+      await db.prepare(`
+        INSERT INTO kashier_payment_sessions (id, kashier_session_id, store_id, user_id, features_json, months, amount, currency, mode, status, session_url, raw_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'EGP', ?, 'created', ?, ?)
+      `).bind(
+        orderId,
+        created.kashierSessionId,
+        actor.store_id,
+        actor.id,
+        JSON.stringify(uniqueFeatures),
+        months,
+        totalAmount,
+        kashierConfig.mode,
+        created.sessionUrl,
+        created.status
+      ).run();
+
+      return new Response(JSON.stringify({
+        success: true,
+        orderId,
+        kashierSessionId: created.kashierSessionId,
+        sessionUrl: created.sessionUrl,
+        mode: kashierConfig.mode,
+        amount: totalAmount,
+        currency: 'EGP',
+        months,
+      }), { status: 201, headers });
+    }
+    if (path === 'payments/kashier/verify' && method === 'POST') {
+      if (!actor) return fail('يرجى تسجيل الدخول', 401);
+      if (actor.role !== 'merchant' || !actor.store_id) return fail('هذا الإجراء متاح لصاحب المتجر فقط', 403);
+      await ensureKashierTables(db);
+      const body = await request.json().catch(() => ({})) as any;
+      const orderId = typeof body.order_id === 'string' ? body.order_id.trim() : '';
+      if (!orderId) return fail('معرف عملية الدفع مطلوب', 400);
+      const sessionRow = await db.prepare('SELECT * FROM kashier_payment_sessions WHERE id=? AND store_id=?').bind(orderId, actor.store_id).first() as any;
+      if (!sessionRow) return fail('عملية الدفع غير موجودة', 404);
+      if (sessionRow.activated_subscription_id) {
+        return new Response(JSON.stringify({
+          success: true,
+          status: 'paid',
+          activated: true,
+          already_activated: true,
+          subscription_id: sessionRow.activated_subscription_id,
+          mode: sessionRow.mode,
+        }), { headers });
+      }
+      const kashierConfig = getKashierConfig(env);
+      if (!kashierConfig.configured || !sessionRow.kashier_session_id) {
+        return new Response(JSON.stringify({ success: true, status: sessionRow.status || 'created', activated: false }), { headers });
+      }
+      const verified = await fetchKashierSessionStatus(kashierConfig, sessionRow.kashier_session_id, env.KASHIER_FETCH || fetch);
+      if (verified.paid) {
+        if (verified.currency && verified.currency !== String(sessionRow.currency || 'EGP').toUpperCase()) {
+          return fail('عملة الدفع غير مطابقة', 409);
+        }
+        if (verified.amount !== null && verified.amount + 0.01 < Number(sessionRow.amount)) {
+          return fail('المبلغ المدفوع أقل من قيمة الاشتراك المطلوبة', 409);
+        }
+        const activation = await activateKashierPaidSession(db, env, sessionRow, verified);
+        return new Response(JSON.stringify({ success: true, status: 'paid', ...activation, mode: sessionRow.mode }), { headers });
+      }
+      const nextStatus = /EXPIRE/i.test(verified.rawStatus) ? 'expired' : /FAIL|DECLIN/i.test(verified.rawStatus) ? 'failed' : /CANCEL/i.test(verified.rawStatus) ? 'cancelled' : 'pending';
+      await db.prepare("UPDATE kashier_payment_sessions SET status=?,raw_status=?,updated_at=datetime('now') WHERE id=? AND activated_subscription_id IS NULL").bind(nextStatus, verified.rawStatus, sessionRow.id).run();
+      return new Response(JSON.stringify({ success: true, status: nextStatus, raw_status: verified.rawStatus, activated: false, mode: sessionRow.mode }), { headers });
     }
     if (path === 'events' && method === 'POST') {
       await rateLimit(db, request, 'events', 180, 3600000);
@@ -1731,6 +1907,90 @@ async function computeTrialEligibility(
   if (st === 'trial' || st === 'suspended') return false;
   const keys = await buildTrialClaimKeys(db, env, userId, storeId);
   return !(await hasClaimedTrial(db, keys, storeId));
+}
+
+async function ensureKashierTables(db: any) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS kashier_payment_sessions (id TEXT PRIMARY KEY, kashier_session_id TEXT, store_id TEXT NOT NULL, user_id TEXT NOT NULL, features_json TEXT NOT NULL, months INTEGER NOT NULL DEFAULT 1, amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'EGP', mode TEXT NOT NULL DEFAULT 'test', status TEXT NOT NULL DEFAULT 'created', session_url TEXT, transaction_id TEXT, payment_method TEXT, raw_status TEXT, activated_subscription_id TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), paid_at TEXT, updated_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+  ]);
+}
+
+async function activateKashierPaidSession(
+  db: any,
+  env: Env,
+  sessionRow: any,
+  txInfo: { transactionId?: string | null; paymentMethod?: string | null; rawStatus?: string | null }
+): Promise<{ activated: boolean; already_activated: boolean; subscription_id: string }> {
+  if (sessionRow.activated_subscription_id) {
+    return { activated: true, already_activated: true, subscription_id: sessionRow.activated_subscription_id };
+  }
+  const features = (JSON.parse(sessionRow.features_json || '["main_store"]') as unknown[]).filter(
+    (f): f is SubscriptionFeature => typeof f === 'string' && f in subscriptionFeatureCatalog
+  );
+  const safeFeatures: SubscriptionFeature[] = features.length ? features : ['main_store'];
+  const months = Math.max(1, Math.min(12, Number(sessionRow.months) || 1));
+  const planName = storePlanName(safeFeatures);
+  const currentSub = await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(sessionRow.store_id).first() as any;
+  const paidStart = computePaidStartFromCurrent(currentSub);
+  const paidEnd = addCalendarMonths(paidStart.baseMs, months);
+  const preservedTrialEnd = isTrialStoreSubscription(currentSub) && paidStart.baseMs > Date.now() ? currentSub.end_date : null;
+  const subId = 'sub-' + crypto.randomUUID();
+  const notes = JSON.stringify({
+    features: safeFeatures,
+    payment_provider: 'kashier',
+    kashier_order_id: sessionRow.id,
+    kashier_session_id: sessionRow.kashier_session_id || null,
+    kashier_transaction_id: txInfo.transactionId || null,
+    kashier_payment_method: txInfo.paymentMethod || null,
+    kashier_mode: sessionRow.mode || 'test',
+    months,
+    paid_starts_after_trial: preservedTrialEnd,
+  });
+
+  await db.batch([
+    db.prepare(`
+      UPDATE kashier_payment_sessions
+      SET status='paid',
+          transaction_id=COALESCE(?, transaction_id),
+          payment_method=COALESCE(?, payment_method),
+          raw_status=COALESCE(?, 'PAID'),
+          activated_subscription_id=?,
+          paid_at=COALESCE(paid_at, datetime('now')),
+          updated_at=datetime('now')
+      WHERE id=? AND activated_subscription_id IS NULL
+    `).bind(txInfo.transactionId || null, txInfo.paymentMethod || null, txInfo.rawStatus || 'PAID', subId, sessionRow.id),
+    db.prepare(`
+      INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at)
+      SELECT ?,?,?,'active',?,?,?,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now')
+      WHERE EXISTS(SELECT 1 FROM kashier_payment_sessions WHERE id=? AND activated_subscription_id=?)
+    `).bind(subId, sessionRow.store_id, planName, paidStart.startDate, paidEnd, Number(sessionRow.amount), notes, sessionRow.id, subId),
+    db.prepare(`
+      UPDATE stores SET is_active=1,updated_at=CURRENT_TIMESTAMP
+      WHERE id=? AND EXISTS(SELECT 1 FROM kashier_payment_sessions WHERE id=? AND activated_subscription_id=?)
+    `).bind(sessionRow.store_id, sessionRow.id, subId),
+    db.prepare(`
+      UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP
+      WHERE store_id=? AND EXISTS(SELECT 1 FROM kashier_payment_sessions WHERE id=? AND activated_subscription_id=?)
+    `).bind(sessionRow.store_id, sessionRow.id, subId),
+  ]);
+
+  const after = await db.prepare('SELECT activated_subscription_id FROM kashier_payment_sessions WHERE id=?').bind(sessionRow.id).first() as { activated_subscription_id?: string | null } | null;
+  const finalSubId = after?.activated_subscription_id || subId;
+  const wonRace = finalSubId === subId;
+  if (wonRace) {
+    await syncStoreResource(env, sessionRow.store_id);
+    await recordConversionEvent(db, {
+      event_name: 'paid_activated',
+      dedupe_key: `paid_activated:${sessionRow.id}`,
+      source: 'server',
+      actor_type: 'merchant',
+      is_test: sessionRow.mode === 'test',
+      store_id: sessionRow.store_id,
+      actor_id: sessionRow.user_id,
+      meta: { plan_tier: 'paid', months, channel: 'kashier' },
+    });
+  }
+  return { activated: true, already_activated: !wonRace, subscription_id: finalSubId };
 }
 
 async function ensureM14M15Tables(db: any) {

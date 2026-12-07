@@ -179,7 +179,8 @@ export const App: React.FC = () => {
         captureUtmFromSearch(window.location.search);
         const urlView = params.get('view');
         const urlStoreId = params.get('store_id');
-        const urlTab = params.get('tab') === 'subscription' ? 'subscription' : 'overview';
+        const kashierOrder = params.get('kashier_order');
+        const urlTab = params.get('tab') === 'subscription' || Boolean(kashierOrder) ? 'subscription' : 'overview';
         setStoreOwnerTab(urlTab);
 
         // 00. Direct Public Safe Demo Storefront (?view=demo or ?store_id=demo-matjari-showcase)
@@ -276,7 +277,8 @@ export const App: React.FC = () => {
           } else if (session) {
             setView('store_owner');
           } else if (integratedWithHub) {
-            const returnTo = `/${urlLang}/hub/stores/?view=store_owner${urlTab === 'subscription' ? '&tab=subscription' : ''}`;
+            const kashierSuffix = kashierOrder ? `&kashier_order=${encodeURIComponent(kashierOrder)}` : '';
+            const returnTo = `/${urlLang}/hub/stores/?view=store_owner${urlTab === 'subscription' ? '&tab=subscription' : ''}${kashierSuffix}`;
             window.location.assign(`/api/store/ecosystem/login?via=hub&return_to=${encodeURIComponent(returnTo)}`);
             return;
           } else {

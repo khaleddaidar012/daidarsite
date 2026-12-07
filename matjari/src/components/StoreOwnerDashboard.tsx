@@ -1895,6 +1895,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     support={support}
                     isArabic={ar}
                     onThemeSaved={(nextTheme) => setStore((current) => (current ? { ...current, theme_id: nextTheme } : current))}
+                    onPaymentActivated={load}
                   />
                 </div>
               </section>

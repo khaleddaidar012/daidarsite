@@ -251,6 +251,80 @@ export function createStoreApi(API_BASE = '/api/store') {
       return data.request;
     },
 
+    async getKashierConfig(): Promise<{ enabled: boolean; mode: 'test' | 'live'; allowed_methods: string }> {
+      const res = await fetch(`${API_BASE}/payments/kashier/config`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        return { enabled: false, mode: 'test', allowed_methods: 'card,wallet' };
+      }
+      return {
+        enabled: Boolean(data.enabled),
+        mode: data.mode === 'live' ? 'live' : 'test',
+        allowed_methods: typeof data.allowed_methods === 'string' ? data.allowed_methods : 'card,wallet',
+      };
+    },
+
+    async createKashierSession(payload: {
+      features: SubscriptionFeatureKey[];
+      months: number;
+      theme_id?: StoreThemeId;
+      locale?: 'ar' | 'en';
+    }): Promise<{
+      orderId: string;
+      kashierSessionId: string;
+      sessionUrl: string;
+      mode: 'test' | 'live';
+      amount: number;
+      currency: string;
+      months: number;
+    }> {
+      const res = await fetch(`${API_BASE}/payments/kashier/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || typeof data.sessionUrl !== 'string') {
+        throw new Error(data.error || 'تعذر إنشاء جلسة الدفع الإلكتروني. حاول مرة أخرى.');
+      }
+      return {
+        orderId: data.orderId,
+        kashierSessionId: data.kashierSessionId,
+        sessionUrl: data.sessionUrl,
+        mode: data.mode === 'live' ? 'live' : 'test',
+        amount: Number(data.amount || 0),
+        currency: String(data.currency || 'EGP'),
+        months: Number(data.months || payload.months || 1),
+      };
+    },
+
+    async verifyKashierPayment(orderId: string): Promise<{
+      status: string;
+      activated: boolean;
+      already_activated?: boolean;
+      subscription_id?: string;
+      raw_status?: string;
+      mode?: 'test' | 'live';
+    }> {
+      const res = await fetch(`${API_BASE}/payments/kashier/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_id: orderId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر التحقق من حالة الدفع الإلكتروني.');
+      }
+      return {
+        status: String(data.status || 'pending'),
+        activated: Boolean(data.activated),
+        already_activated: Boolean(data.already_activated),
+        subscription_id: typeof data.subscription_id === 'string' ? data.subscription_id : undefined,
+        raw_status: typeof data.raw_status === 'string' ? data.raw_status : undefined,
+        mode: data.mode === 'live' ? 'live' : 'test',
+      };
+    },
+
     async getSubscriptionPaymentRequests(): Promise<SubscriptionPaymentRequest[]> {
       const res = await fetch(`${API_BASE}/admin/subscription-requests`, { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
