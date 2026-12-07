@@ -42,7 +42,9 @@ interface PublicStorefrontProps {
   onBackToDashboard: () => void;
   onUpgradeClick?: () => void;
   previewMode?: boolean;
+  demoMode?: boolean;
   isStoreOwner?: boolean;
+  onStartStore?: () => void;
   themeOverride?: StoreThemeId;
   embeddedPreview?: boolean;
   pwaInstall?: {
@@ -70,7 +72,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   onBackToDashboard,
   onUpgradeClick,
   previewMode = false,
+  demoMode = false,
   isStoreOwner = false,
+  onStartStore,
   themeOverride,
   embeddedPreview = false,
   pwaInstall,
@@ -98,11 +102,13 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     setSelectedCategory(t('all'));
   }, [isArabic, t]);
 
+  const isDemo = Boolean(demoMode || store?.is_demo);
+
   useEffect(() => {
-    if (store?.id && !embeddedPreview) {
+    if (store?.id && !embeddedPreview && !isDemo) {
       api.recordVisit('متصفح واجهة المتجر', store.id);
     }
-  }, [store?.id, embeddedPreview]);
+  }, [store?.id, embeddedPreview, isDemo]);
 
   const activeTheme: StoreThemeId = resolveStoreThemeId(themeOverride ?? store?.theme_id);
   const isTech = activeTheme === 'tech';
@@ -134,9 +140,10 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const storeWhatsAppHref = buildStoreWhatsAppUrl(store?.whatsapp_number, storeWhatsAppMessage);
 
   const storeStatus = store?.effective_status || (store?.is_active === 1 ? 'active' : 'awaiting_activation');
-  const canOrder = embeddedPreview ? true : !!store && ['active', 'trial'].includes(storeStatus);
+  const canOrder = embeddedPreview || isDemo ? true : !!store && ['active', 'trial'].includes(storeStatus);
   const needsUpgrade =
     !embeddedPreview &&
+    !isDemo &&
     !!store &&
     (typeof store.needs_upgrade === 'boolean' ? store.needs_upgrade : store.is_paid_subscription === false || !canOrder);
 
@@ -399,7 +406,40 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           />
         )}
 
-        {(isStoreOwner || previewMode) && !embeddedPreview && (
+        {isDemo && !embeddedPreview && (
+          <div className="bg-[#071B33] text-sky-100 text-xs py-2.5 px-3 sm:px-6 border-b border-sky-800/80">
+            <div className="max-w-7xl mx-auto w-full flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-2 font-bold text-[11px] sm:text-xs">
+                <span className="h-2 w-2 rounded-full bg-[#38D5FF] shrink-0" />
+                <span>
+                  {isArabic
+                    ? 'متجر تجريبي للعرض فقط — تصفّح المنتجات وجرّب السلة دون تسجيل (لا تُرسل طلبات حقيقية)'
+                    : 'Public demo store — browse products & test the cart freely (no real orders are sent)'}
+                </span>
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {onStartStore && (
+                  <button
+                    type="button"
+                    onClick={onStartStore}
+                    className="px-3.5 py-1.5 rounded-full bg-[#0084d6] hover:bg-[#0070b8] text-white font-black text-[11px] sm:text-xs shadow-sm transition-all whitespace-nowrap cursor-pointer"
+                  >
+                    {isArabic ? 'ابدأ تجهيز متجرك' : 'Start setting up your store'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onBackToDashboard}
+                  className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-extrabold text-[11px] sm:text-xs border border-white/20 transition-all whitespace-nowrap cursor-pointer"
+                >
+                  {isArabic ? 'العودة لمتجري' : 'Back to Matjari'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {(isStoreOwner || previewMode) && !isDemo && !embeddedPreview && (
           <div className="bg-[#071B33] text-sky-100 text-xs py-2 px-3 sm:px-6 border-b border-sky-900/80">
             <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 font-bold text-[11px] sm:text-xs truncate">
@@ -2120,7 +2160,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       )}
 
       {/* Floating Store Owner WhatsApp Button (lifted above Mobile Bottom Nav so zero overlap) */}
-      {!embeddedPreview && storeWhatsAppHref && (
+      {!embeddedPreview && !isDemo && storeWhatsAppHref && (
         <FloatingWhatsAppButton
           scope="storefront"
           ar={isArabic}

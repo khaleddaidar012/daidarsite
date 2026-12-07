@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
+import { appendAllowedUtm, readStoredUtm, type UtmParams } from '../../../shared/utm'
 import {
   ArrowLeft,
   ArrowRight,
@@ -427,6 +428,13 @@ function CustomApiMiniUI({ isAr }: { isAr: boolean }) {
 export function ServicesSection({ locale }: ServicesSectionProps) {
   const isAr = locale === 'ar'
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight
+  const [utm, setUtm] = useState<UtmParams>({})
+
+  useEffect(() => {
+    setUtm(readStoredUtm())
+  }, [])
+
+  const withUtm = (href: string) => appendAllowedUtm(href, utm)
 
   const cards = [
     {
@@ -449,10 +457,12 @@ export function ServicesSection({ locale }: ServicesSectionProps) {
       badge: isAr ? 'بيع مباشر 24/7' : 'E-Commerce',
       title: isAr ? 'المتاجر الإلكترونية' : 'Online Stores',
       desc: isAr
-        ? 'متاجر متكاملة بسلة مشتريات سهلة ولوحة تحكم واضحة لإدارة المنتجات والطلبات، سواء كمتجر مخصص أو عبر منصة متجري.'
-        : 'Complete storefronts with smooth checkout and order management—custom-engineered or launched rapidly via Matjari.',
-      href: `/${locale}/request?service=ecommerce`,
-      cta: isAr ? 'ابدأ متجرك' : 'Build Your Store',
+        ? 'متاجر متكاملة بسلة مشتريات سهلة ولوحة تحكم واضحة لإدارة المنتجات والطلبات، سواء بالاشتراك المباشر عبر منصة متجري أو كمتجر مخصص.'
+        : 'Complete storefronts with smooth checkout and order management—launch immediately via Matjari or request a custom-engineered store.',
+      href: `/${locale}/hub/stores`,
+      cta: isAr ? 'ابدأ متجرك' : 'Start Your Store',
+      secondaryHref: `/${locale}/request?service=ecommerce`,
+      secondaryCta: isAr ? 'اطلب متجر مخصص' : 'Request Custom Store',
       visual: <StoreMiniUI isAr={isAr} />,
     },
     {
@@ -577,8 +587,8 @@ export function ServicesSection({ locale }: ServicesSectionProps) {
                         </div>
 
                         <Link
-                          href={card.href}
-                          className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#f4f8fc] dark:bg-[#112847] border border-[#dce8f5] dark:border-[#1d3960] hover:border-[#0099DC] hover:text-[#0099DC] px-3.5 py-2 text-xs font-extrabold text-[#071B33] dark:text-[#d8e9fa] transition-all shrink-0"
+                          href={withUtm(card.href)}
+                          className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#0099DC] hover:bg-[#0284c7] px-3.5 py-2 text-xs font-extrabold text-white shadow-sm transition-all shrink-0"
                         >
                           <span>{card.cta}</span>
                           <ArrowIcon size={13} />
@@ -592,15 +602,34 @@ export function ServicesSection({ locale }: ServicesSectionProps) {
                       {card.visual}
                     </div>
 
-                    <div className="mt-5 pt-4 border-t border-[#ebf2fa] dark:border-[#173052] flex items-center justify-between sm:hidden">
-                      <Link
-                        href={card.href}
-                        className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0099DC] dark:text-[#38D5FF]"
-                      >
-                        <span>{card.cta}</span>
-                        <ArrowIcon size={14} />
-                      </Link>
-                    </div>
+                    {'secondaryHref' in card && card.secondaryHref && card.secondaryCta ? (
+                      <div className="mt-5 pt-4 border-t border-[#ebf2fa] dark:border-[#173052] flex flex-wrap items-center justify-between gap-2.5">
+                        <Link
+                          href={withUtm(card.href)}
+                          className="sm:hidden inline-flex items-center gap-1.5 rounded-xl bg-[#0099DC] hover:bg-[#0284c7] px-3.5 py-2 text-xs font-extrabold text-white shadow-sm transition-all"
+                        >
+                          <span>{card.cta}</span>
+                          <ArrowIcon size={14} />
+                        </Link>
+                        <Link
+                          href={withUtm(card.secondaryHref)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#f4f8fc] dark:bg-[#112847] border border-[#dce8f5] dark:border-[#1d3960] hover:border-[#0099DC] hover:text-[#0099DC] px-3.5 py-2 text-xs font-extrabold text-[#071B33] dark:text-[#d8e9fa] transition-all"
+                        >
+                          <span>{card.secondaryCta}</span>
+                          <ArrowIcon size={13} />
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="mt-5 pt-4 border-t border-[#ebf2fa] dark:border-[#173052] flex items-center justify-between sm:hidden">
+                        <Link
+                          href={withUtm(card.href)}
+                          className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0099DC] dark:text-[#38D5FF]"
+                        >
+                          <span>{card.cta}</span>
+                          <ArrowIcon size={14} />
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 </SpotlightCard>
               </ScrollReveal>

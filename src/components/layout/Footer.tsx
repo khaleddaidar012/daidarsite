@@ -16,14 +16,14 @@ export function Footer({ locale }: FooterProps) {
   const serviceLinks = isAr
     ? [
         { href: `/${locale}/request?service=website`, label: 'المواقع الإلكترونية' },
-        { href: `/${locale}/request?service=ecommerce`, label: 'المتاجر الإلكترونية' },
+        { href: `/${locale}/request?service=ecommerce`, label: 'متجر إلكتروني مخصص' },
         { href: `/${locale}/request?service=system`, label: 'أنظمة ERP و CRM' },
         { href: `/${locale}/request?service=system`, label: 'أنظمة الحجوزات والمواعيد' },
         { href: `/${locale}/request?service=saas`, label: 'الحلول البرمجية المخصصة' },
       ]
     : [
         { href: `/${locale}/request?service=website`, label: 'Business Websites' },
-        { href: `/${locale}/request?service=ecommerce`, label: 'Online Stores' },
+        { href: `/${locale}/request?service=ecommerce`, label: 'Custom Online Stores' },
         { href: `/${locale}/request?service=system`, label: 'ERP & CRM Systems' },
         { href: `/${locale}/request?service=system`, label: 'Booking Systems' },
         { href: `/${locale}/request?service=saas`, label: 'Custom Software & SaaS' },

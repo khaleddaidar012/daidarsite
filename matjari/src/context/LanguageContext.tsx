@@ -23,9 +23,14 @@ export const useLanguage = () => useContext(LanguageContext);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode; initialLanguage?:Lang }> = ({ children, initialLanguage }) => {
   const [lang, setLang] = useState<Lang>(() => {
-    if(initialLanguage)return initialLanguage;
-    const saved = typeof window==='undefined'?null:localStorage.getItem('my_store_lang');
-    return (saved === 'en' ? 'en' : 'ar') as Lang;
+    if (initialLanguage) return initialLanguage;
+    if (typeof window !== 'undefined') {
+      if (window.location.pathname.startsWith('/en/') || window.location.pathname === '/en') return 'en';
+      if (window.location.pathname.startsWith('/ar/') || window.location.pathname === '/ar') return 'ar';
+      const saved = localStorage.getItem('my_store_lang');
+      if (saved === 'en' || saved === 'ar') return saved;
+    }
+    return 'ar';
   });
 
   useEffect(() => {

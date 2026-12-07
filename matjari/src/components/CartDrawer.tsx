@@ -28,6 +28,8 @@ interface CartDrawerProps {
   onClearCart: () => void;
   store: Store | null;
   isOnline?: boolean;
+  demoMode?: boolean;
+  onStartStore?: () => void;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
@@ -39,6 +41,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onClearCart,
   store,
   isOnline = true,
+  demoMode = false,
+  onStartStore,
 }) => {
   const { t, isArabic } = useLanguage();
   const [customerName, setCustomerName] = useState('');
@@ -63,6 +67,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     // Strict double-submit lock
     if (submitLockRef.current || isSubmitting) return;
 
+    if (cart.length === 0) {
+      setError(isArabic ? 'سلة المشتريات فارغة' : 'Your cart is empty');
+      return;
+    }
+
+    // Demo mode: never send a real order, payment, WhatsApp message, or network request.
+    if (demoMode || store?.is_demo) {
+      setError('');
+      setConfirmedTotal(totalPrice);
+      setWhatsappUrl('');
+      setIsOrderConfirmed(true);
+      onClearCart();
+      return;
+    }
+
     if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       setError(
         isArabic
@@ -72,10 +91,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
 
-    if (cart.length === 0) {
-      setError(isArabic ? 'سلة المشتريات فارغة' : 'Your cart is empty');
-      return;
-    }
     if (!customerName.trim()) {
       setError(isArabic ? 'يرجى كتابة اسم العميل بالكامل' : 'Please enter your full name');
       return;
@@ -219,14 +234,24 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             )}
 
             {isOrderConfirmed ? (
-              /* Server-Confirmed Order Success */
+              /* Server-Confirmed Order Success or Local Demo Simulation */
               <div className="py-6 sm:py-10 text-center space-y-4">
                 <div className="w-16 h-16 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-md border border-emerald-200">
                   <CheckCircle className="w-9 h-9" />
                 </div>
-                <h4 className="text-xl font-black text-[#0e1f38] dark:text-white">{t('order_success')}</h4>
+                <h4 className="text-xl font-black text-[#0e1f38] dark:text-white">
+                  {demoMode || store?.is_demo
+                    ? isArabic
+                      ? 'تمت تجربة السلة بنجاح (محاكاة تجريبية)'
+                      : 'Demo checkout simulated'
+                    : t('order_success')}
+                </h4>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-xs mx-auto leading-relaxed font-medium">
-                  {t('order_success_desc')}
+                  {demoMode || store?.is_demo
+                    ? isArabic
+                      ? 'هذا متجر تجريبي للعرض فقط — لم يتم إرسال أي طلب حقيقي للخادم أو خصم مخزون أو بدء دفع.'
+                      : 'This is a showcase demo store — no real order was created, no inventory was deducted, and no payment was started.'
+                    : t('order_success_desc')}
                 </p>
 
                 <div className="p-4 rounded-2xl bg-[#f0f7ff] dark:bg-slate-800 border border-sky-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-200 text-start space-y-1.5">
@@ -237,7 +262,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <div>
                     • {t('total_label')} {confirmedTotal.toLocaleString(isArabic ? 'ar-EG' : 'en-US')} {currency}
                   </div>
-                  {normalizeWhatsAppPhone(store?.whatsapp_number) && (
+                  {!(demoMode || store?.is_demo) && normalizeWhatsAppPhone(store?.whatsapp_number) && (
                     <div dir="ltr" className="text-start font-mono text-xs">
                       • WhatsApp: +{normalizeWhatsAppPhone(store?.whatsapp_number)}
                     </div>
@@ -245,15 +270,28 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
 
                 <div className="pt-3 flex flex-col gap-2.5">
-                  {whatsappUrl && (
+                  {(demoMode || store?.is_demo) && onStartStore ? (
                     <button
                       type="button"
-                      onClick={() => window.open(whatsappUrl, '_blank', 'noopener,noreferrer')}
-                      className="w-full min-h-[48px] py-3 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5b] text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
+                      onClick={() => {
+                        handleFinish();
+                        onStartStore();
+                      }}
+                      className="w-full min-h-[48px] py-3 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
                     >
-                      <MessageSquare className="w-4 h-4" />
-                      <span>{t('whatsapp_btn_label')}</span>
+                      <span>{isArabic ? 'ابدأ تجهيز متجرك الحقيقي' : 'Start setting up your store'}</span>
                     </button>
+                  ) : (
+                    whatsappUrl && (
+                      <button
+                        type="button"
+                        onClick={() => window.open(whatsappUrl, '_blank', 'noopener,noreferrer')}
+                        className="w-full min-h-[48px] py-3 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5b] text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
+                      >
+                        <MessageSquare className="w-4 h-4" />
+                        <span>{t('whatsapp_btn_label')}</span>
+                      </button>
+                    )
                   )}
 
                   <button
@@ -367,13 +405,27 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </span>
                 </div>
 
+                {(demoMode || store?.is_demo) && (
+                  <div className="rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 px-3.5 py-3 text-xs text-[#0e1f38] dark:text-sky-100 font-bold leading-relaxed">
+                    {isArabic
+                      ? 'سلة تجريبية للمعاينة فقط: يمكنك تعديل الكميات ومحاكاة إتمام الطلب بحرية — لا يتم إرسال طلب حقيقي أو بدء دفع أو خصم مخزون.'
+                      : 'Demo cart preview only: test quantities and simulate checkout freely — no real order, payment, or stock change occurs.'}
+                  </div>
+                )}
+
                 {/* Customer Checkout Form (16px font on mobile to prevent iOS zoom) */}
                 <form
                   id="checkout-form"
                   onSubmit={handleCheckout}
                   className="space-y-3.5 pt-3 border-t border-slate-100 dark:border-slate-800"
                 >
-                  <h4 className="text-sm font-black text-[#0e1f38] dark:text-white">{t('checkout_info')}</h4>
+                  <h4 className="text-sm font-black text-[#0e1f38] dark:text-white">
+                    {demoMode || store?.is_demo
+                      ? isArabic
+                        ? 'بيانات تجريبية (اختيارية في وضع العرض)'
+                        : 'Sample checkout fields (optional in demo)'
+                      : t('checkout_info')}
+                  </h4>
 
                   {error && (
                     <div
@@ -387,7 +439,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                   <div>
                     <label className="block text-xs font-extrabold text-[#0e1f38] dark:text-slate-200 mb-1">
-                      {t('customer_name')} <span className="text-rose-500">*</span>
+                      {t('customer_name')} {!(demoMode || store?.is_demo) && <span className="text-rose-500">*</span>}
                     </label>
                     <input
                       type="text"
@@ -396,13 +448,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder={t('customer_name_placeholder')}
                       className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium"
-                      required
+                      required={!(demoMode || store?.is_demo)}
                     />
                   </div>
 
                   <div>
                     <label className="block text-xs font-extrabold text-[#0e1f38] dark:text-slate-200 mb-1">
-                      {t('customer_phone')} <span className="text-rose-500">*</span>
+                      {t('customer_phone')} {!(demoMode || store?.is_demo) && <span className="text-rose-500">*</span>}
                     </label>
                     <input
                       type="tel"
@@ -413,7 +465,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       placeholder={t('phone_placeholder')}
                       className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-mono text-start"
-                      required
+                      required={!(demoMode || store?.is_demo)}
                     />
                   </div>
 
@@ -464,7 +516,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <button
                 type="submit"
                 form="checkout-form"
-                disabled={isSubmitting || !isOnline}
+                disabled={isSubmitting || (!(demoMode || store?.is_demo) && !isOnline)}
                 className="w-full min-h-[50px] py-3.5 px-4 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] active:scale-[0.99] text-white font-black text-sm shadow-lg shadow-sky-600/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
               >
                 {isSubmitting ? (
@@ -475,7 +527,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 ) : (
                   <>
                     <MessageSquare className="w-4 h-4 fill-white" />
-                    <span>{t('confirm_whatsapp_btn')}</span>
+                    <span>
+                      {demoMode || store?.is_demo
+                        ? isArabic
+                          ? 'جرّب إتمام الطلب (محاكاة بدون إرسال)'
+                          : 'Simulate demo checkout (no order sent)'
+                        : t('confirm_whatsapp_btn')}
+                    </span>
                     {isArabic ? <ArrowLeft className="w-4 h-4 mr-1" /> : <ArrowRight className="w-4 h-4 ml-1" />}
                   </>
                 )}

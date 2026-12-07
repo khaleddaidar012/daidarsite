@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { appendAllowedUtm, readStoredUtm, type UtmParams } from '../../../shared/utm'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft,
@@ -203,6 +204,13 @@ export function SolutionFinderSection({ locale }: SolutionFinderSectionProps) {
   const isAr = locale === 'ar'
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight
   const [selectedId, setSelectedId] = useState<string>(OPTIONS[1].id)
+  const [utm, setUtm] = useState<UtmParams>({})
+
+  useEffect(() => {
+    setUtm(readStoredUtm())
+  }, [])
+
+  const withUtm = (path: string) => appendAllowedUtm(`/${locale}${path}`, utm)
 
   const selected = OPTIONS.find((o) => o.id === selectedId) ?? OPTIONS[0]
   const SelectedIcon = selected.icon
@@ -321,7 +329,7 @@ export function SolutionFinderSection({ locale }: SolutionFinderSectionProps) {
 
                   <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-white/15">
                     <Link
-                      href={`/${locale}${selected.primaryHref}`}
+                      href={withUtm(selected.primaryHref)}
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0099DC] hover:bg-[#14a9ea] px-5 py-3 text-sm font-black text-white shadow-[0_12px_28px_rgba(0,153,220,0.35)] transition-all"
                     >
                       <span>{isAr ? selected.primaryCtaAr : selected.primaryCtaEn}</span>
@@ -330,7 +338,7 @@ export function SolutionFinderSection({ locale }: SolutionFinderSectionProps) {
 
                     {selected.secondaryHref && (
                       <Link
-                        href={`/${locale}${selected.secondaryHref}`}
+                        href={withUtm(selected.secondaryHref)}
                         className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 px-4 py-3 text-xs sm:text-sm font-extrabold text-white transition-all"
                       >
                         <span>{isAr ? selected.secondaryCtaAr : selected.secondaryCtaEn}</span>

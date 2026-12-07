@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import { appendAllowedUtm, readStoredUtm, type UtmParams } from '../../../shared/utm'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Activity,
@@ -212,14 +213,19 @@ export function HubBannerSection({ locale }: HubBannerSectionProps) {
   const isAr = locale === 'ar'
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight
   const [activeId, setActiveId] = useState<string>('matjari')
+  const [utm, setUtm] = useState<UtmParams>({})
+
+  useEffect(() => {
+    setUtm(readStoredUtm())
+  }, [])
 
   const active = MODULES.find((m) => m.id === activeId) ?? MODULES[0]
   const ActiveIcon = active.icon
 
   function resolveHref(raw?: string) {
-    if (!raw) return `/${locale}/hub`
+    if (!raw) return appendAllowedUtm(`/${locale}/hub`, utm)
     if (raw === '/track') return '/track'
-    return `/${locale}${raw}`
+    return appendAllowedUtm(`/${locale}${raw}`, utm)
   }
 
   return (

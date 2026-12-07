@@ -22,6 +22,8 @@ import {
   SmartPwaPromptModal,
 } from './components/PwaInstallSheet';
 import { NetworkStatusBanner } from './components/NetworkStatusBanner';
+import { DEMO_STORE_ID, getDemoProducts, getDemoStore, isDemoStoreId } from '../../shared/demo-store';
+import { captureUtmFromSearch } from '../../shared/utm';
 
 export type AppView = 'landing' | 'login' | 'merchant_login' | 'super_admin' | 'store_owner' | 'storefront' | 'explore_stores';
 const integratedWithHub = import.meta.env.VITE_MATJARI_HUB_INTEGRATED === '1';
@@ -47,7 +49,7 @@ export const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
 
   const pwaContextKey =
-    view === 'storefront' && storefrontStore && !storefrontPreview
+    view === 'storefront' && storefrontStore && !storefrontPreview && !storefrontStore.is_demo
       ? `store:${storefrontStore.id}`
       : view === 'store_owner' && currentUser
         ? `admin:${currentStore?.id || currentUser.id}`
@@ -76,8 +78,13 @@ export const App: React.FC = () => {
     const url = new URL(window.location.href);
 
     if (newView === 'storefront' && params?.storeId) {
-      url.searchParams.set('view', 'storefront');
-      url.searchParams.set('store_id', params.storeId);
+      if (isDemoStoreId(params.storeId)) {
+        url.searchParams.set('view', 'demo');
+        url.searchParams.delete('store_id');
+      } else {
+        url.searchParams.set('view', 'storefront');
+        url.searchParams.set('store_id', params.storeId);
+      }
       url.searchParams.delete('tab');
       window.history.pushState({}, '', url.toString());
     } else if (newView === 'merchant_login') {
@@ -162,10 +169,22 @@ export const App: React.FC = () => {
           }
         }
         const params = new URLSearchParams(window.location.search);
+        captureUtmFromSearch(window.location.search);
         const urlView = params.get('view');
         const urlStoreId = params.get('store_id');
         const urlTab = params.get('tab') === 'subscription' ? 'subscription' : 'overview';
         setStoreOwnerTab(urlTab);
+
+        // 00. Direct Public Safe Demo Storefront (?view=demo or ?store_id=demo-matjari-showcase)
+        if (urlView === 'demo' || (urlView === 'storefront' && isDemoStoreId(urlStoreId))) {
+          const demoLangIsAr = !window.location.pathname.startsWith('/en/');
+          setStorefrontPreview(false);
+          setStorefrontStore(getDemoStore(demoLangIsAr));
+          setStorefrontProducts(getDemoProducts(demoLangIsAr));
+          setView('storefront');
+          setIsLoading(false);
+          return;
+        }
 
         // Fetch all stores for explore/showcase
         try {
@@ -334,9 +353,29 @@ export const App: React.FC = () => {
     try{await openStorePreview(storeId)}catch(error){window.alert(error instanceof Error?error.message:'تعذر استعراض المتجر')};
   };
 
+  // Open safe public demo storefront (no login, no real orders/reports)
+  const handleOpenDemo = () => {
+    setStorefrontPreview(false);
+    setStorefrontStore(getDemoStore(isArabic));
+    setStorefrontProducts(getDemoProducts(isArabic));
+    navigateTo('storefront', { storeId: DEMO_STORE_ID });
+  };
+
+  // Keep demo store copy synchronized when user toggles language
+  useEffect(() => {
+    if (view === 'storefront' && storefrontStore?.is_demo) {
+      setStorefrontStore(getDemoStore(isArabic));
+      setStorefrontProducts(getDemoProducts(isArabic));
+    }
+  }, [isArabic, view, storefrontStore?.is_demo]);
+
   // Open storefront inline (from landing page card clicks)
   const handleOpenStorefront = async (storeId?: string) => {
     if (!storeId) return;
+    if (isDemoStoreId(storeId)) {
+      handleOpenDemo();
+      return;
+    }
     try {
       const store = await api.getStore(storeId);
       if (store) {
@@ -479,7 +518,9 @@ export const App: React.FC = () => {
         <PublicStorefront
           store={storefrontStore}
           previewMode={isAdminPreview}
+          demoMode={Boolean(storefrontStore.is_demo)}
           isStoreOwner={isVerifiedStoreOwner}
+          onStartStore={openMerchantAccess}
           products={storefrontProducts}
           cart={cart}
           onAddToCart={handleAddToCart}
@@ -520,6 +561,8 @@ export const App: React.FC = () => {
           onClearCart={handleClearCart}
           store={storefrontStore}
           isOnline={pwa.isOnline}
+          demoMode={Boolean(storefrontStore.is_demo)}
+          onStartStore={openMerchantAccess}
         />
         <SmartPwaPromptModal
           isOpen={pwa.showFirstVisitModal}
@@ -726,6 +769,7 @@ export const App: React.FC = () => {
         store={currentStore}
         products={storefrontProducts}
         currentUser={currentUser}
+        onOpenDemo={handleOpenDemo}
         onOpenDashboard={() => {
           if (currentUser?.role === 'super_admin') {
             navigateTo('super_admin');

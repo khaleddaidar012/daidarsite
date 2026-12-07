@@ -26,6 +26,7 @@ import {
 import { getTranslations } from '@/locales'
 import { useTheme } from '@/components/providers/ThemeProvider'
 import type { Locale } from '@/types'
+import { appendAllowedUtm, readStoredUtm, type UtmParams } from '../../../shared/utm'
 import clsx from 'clsx'
 
 interface NavbarProps {
@@ -39,7 +40,14 @@ export function Navbar({ locale }: NavbarProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [openDropdown, setOpenDropdown] = useState<'services' | 'products' | null>(null)
+  const [utm, setUtm] = useState<UtmParams>({})
   const navRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    setUtm(readStoredUtm())
+  }, [])
+
+  const withUtm = (href: string) => appendAllowedUtm(href, utm)
 
   const isAr = locale === 'ar'
   const otherLocale: Locale = isAr ? 'en' : 'ar'
@@ -80,32 +88,32 @@ export function Navbar({ locale }: NavbarProps) {
 
   const serviceDropdownItems = isAr
     ? [
-        { icon: Globe, title: 'المواقع الإلكترونية', desc: 'مواقع سريعة ومتجاوبة للشركات', href: `/${locale}/request?service=website` },
-        { icon: ShoppingCart, title: 'المتاجر الإلكترونية', desc: 'بيع منتجاتك أونلاين 24/7', href: `/${locale}/request?service=ecommerce` },
-        { icon: Layers, title: 'أنظمة ERP و CRM', desc: 'إدارة المبيعات والمخزون والحسابات', href: `/${locale}/request?service=system` },
-        { icon: CalendarCheck, title: 'أنظمة الحجوزات', desc: 'تنظيم المواعيد والرحلات والمدفوعات', href: `/${locale}/request?service=system` },
-        { icon: Code2, title: 'الحلول المخصصة و SaaS', desc: 'برمجة مصممة خصيصًا لنشاطك', href: `/${locale}/request?service=saas` },
+        { icon: Globe, title: 'المواقع الإلكترونية', desc: 'مواقع سريعة ومتجاوبة للشركات', href: withUtm(`/${locale}/request?service=website`) },
+        { icon: ShoppingCart, title: 'متجر إلكتروني مخصص', desc: 'برمجة متجر خاص حسب متطلباتك', href: withUtm(`/${locale}/request?service=ecommerce`) },
+        { icon: Layers, title: 'أنظمة ERP و CRM', desc: 'إدارة المبيعات والمخزون والحسابات', href: withUtm(`/${locale}/request?service=system`) },
+        { icon: CalendarCheck, title: 'أنظمة الحجوزات', desc: 'تنظيم المواعيد والرحلات والمدفوعات', href: withUtm(`/${locale}/request?service=system`) },
+        { icon: Code2, title: 'الحلول المخصصة و SaaS', desc: 'برمجة مصممة خصيصًا لنشاطك', href: withUtm(`/${locale}/request?service=saas`) },
         { icon: Sparkles, title: 'اكتشف الحل المناسب', desc: 'أداة سريعة لتحديد الخدمة الأنسب', href: `/${locale}#solution-finder` },
       ]
     : [
-        { icon: Globe, title: 'Websites', desc: 'Fast, responsive company sites', href: `/${locale}/request?service=website` },
-        { icon: ShoppingCart, title: 'Online Stores', desc: 'Sell products 24/7 online', href: `/${locale}/request?service=ecommerce` },
-        { icon: Layers, title: 'ERP & CRM Systems', desc: 'Sales, inventory & finance control', href: `/${locale}/request?service=system` },
-        { icon: CalendarCheck, title: 'Booking Systems', desc: 'Appointments & reservations', href: `/${locale}/request?service=system` },
-        { icon: Code2, title: 'Custom & SaaS', desc: 'Tailored cloud applications', href: `/${locale}/request?service=saas` },
+        { icon: Globe, title: 'Websites', desc: 'Fast, responsive company sites', href: withUtm(`/${locale}/request?service=website`) },
+        { icon: ShoppingCart, title: 'Custom Online Store', desc: 'Bespoke e-commerce development', href: withUtm(`/${locale}/request?service=ecommerce`) },
+        { icon: Layers, title: 'ERP & CRM Systems', desc: 'Sales, inventory & finance control', href: withUtm(`/${locale}/request?service=system`) },
+        { icon: CalendarCheck, title: 'Booking Systems', desc: 'Appointments & reservations', href: withUtm(`/${locale}/request?service=system`) },
+        { icon: Code2, title: 'Custom & SaaS', desc: 'Tailored cloud applications', href: withUtm(`/${locale}/request?service=saas`) },
         { icon: Sparkles, title: 'Solution Finder', desc: 'Match your goal to the right service', href: `/${locale}#solution-finder` },
       ]
 
   const productDropdownItems = isAr
     ? [
-        { icon: Blocks, title: 'منظومة دعيدر هب', desc: 'البوابة الموحدة لحسابك واشتراكاتك', badge: 'متاح الآن', href: `/${locale}/hub` },
-        { icon: Store, title: 'منصة متجري', desc: 'متجر إلكتروني يبدأ من ٢٠٠ ج/شهر', badge: 'متاح الآن', href: `/${locale}/hub/stores` },
+        { icon: Blocks, title: 'منظومة دعيدر هب', desc: 'البوابة الموحدة لحسابك واشتراكاتك', badge: 'متاح الآن', href: withUtm(`/${locale}/hub`) },
+        { icon: Store, title: 'منصة متجري', desc: 'ابدأ متجرك فورًا — من ٢٠٠ ج/شهر', badge: 'متاح الآن', href: withUtm(`/${locale}/hub/stores`) },
         { icon: ShieldCheck, title: 'تتبع المشاريع', desc: 'متابعة مراحل تنفيذ مشروعك مباشرة', badge: 'متاح الآن', href: '/track' },
         { icon: Layers, title: 'استكشف كل المنظومة', desc: 'مخطط المنتجات المتاحة والقادمة', badge: 'تفاعلي', href: `/${locale}#hub-ecosystem` },
       ]
     : [
-        { icon: Blocks, title: 'Daidar Hub', desc: 'Unified portal for accounts & billing', badge: 'Live', href: `/${locale}/hub` },
-        { icon: Store, title: 'Matjari Stores', desc: 'Cloud online stores from 200 EGP/mo', badge: 'Live', href: `/${locale}/hub/stores` },
+        { icon: Blocks, title: 'Daidar Hub', desc: 'Unified portal for accounts & billing', badge: 'Live', href: withUtm(`/${locale}/hub`) },
+        { icon: Store, title: 'Matjari Stores', desc: 'Start your store from 200 EGP/mo', badge: 'Live', href: withUtm(`/${locale}/hub/stores`) },
         { icon: ShieldCheck, title: 'Project Tracking', desc: 'Live client milestone portal', badge: 'Live', href: '/track' },
         { icon: Layers, title: 'Ecosystem Diagram', desc: 'Explore live and upcoming modules', badge: 'Interactive', href: `/${locale}#hub-ecosystem` },
       ]

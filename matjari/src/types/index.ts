@@ -75,6 +75,7 @@ export interface Store {
   facebook_url: string;
   logo_data?: string;
   is_active: number;
+  is_demo?: boolean;
   effective_status?: string;
   is_paid_subscription?: boolean;
   needs_upgrade?: boolean;

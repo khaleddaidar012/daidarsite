@@ -6,6 +6,7 @@ import { domainRoutes, type DomainEnv } from '../../lib/domains';
 import {shortLinkRoutes} from '../../lib/short-links';
 import {storePlanName} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
+import { getDemoProducts, getDemoStore, isDemoStoreId } from '../../../shared/demo-store';
 // Cloudflare Pages Function with Cloudflare D1 Binding
 export interface Env extends EcoEnv, DomainEnv {
   DB: EcoDB;
@@ -408,6 +409,44 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         if(!storeIsAvailable(effectiveStoreStatus(1,store?.is_active,sub)))return fail('الاشتراك غير فعال. تواصل مع الدعم للتجديد.');
       }
     }
+    if (path === 'store' && method === 'GET' && isDemoStoreId(url.searchParams.get('id'))) {
+      return new Response(JSON.stringify({ success: true, store: getDemoStore(true) }), { headers });
+    }
+    if (path === 'products' && method === 'GET' && isDemoStoreId(url.searchParams.get('store_id'))) {
+      return new Response(JSON.stringify({ success: true, products: getDemoProducts(true) }), { headers });
+    }
+    if (path === 'visit' && method === 'POST') {
+      const peek = await request.clone().json().catch(() => null) as any;
+      if (isDemoStoreId(peek?.store_id)) {
+        return new Response(JSON.stringify({ success: true, demo: true, recorded: false }), { headers });
+      }
+    }
+    if (path === 'orders' && method === 'POST') {
+      const peek = await request.clone().json().catch(() => null) as any;
+      if (isDemoStoreId(peek?.store_id)) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            demo: true,
+            error: 'هذا متجر تجريبي للعرض فقط؛ لا يتم تسجيل طلبات حقيقية أو بدء دفع أو خصم مخزون.',
+          }),
+          { status: 403, headers }
+        );
+      }
+    }
+    if (!['GET', 'OPTIONS'].includes(method)) {
+      const queryStoreId = url.searchParams.get('store_id') || url.searchParams.get('id');
+      if (isDemoStoreId(queryStoreId)) {
+        return fail('هذا متجر تجريبي للعرض فقط ولا يقبل تعديلات.', 403);
+      }
+      if (request.headers.get('Content-Type')?.startsWith('application/json')) {
+        const peekBody = await request.clone().json().catch(() => null) as any;
+        if (isDemoStoreId(peekBody?.store_id) || isDemoStoreId(peekBody?.id)) {
+          return fail('هذا متجر تجريبي للعرض فقط ولا يقبل تعديلات.', 403);
+        }
+      }
+    }
+
     if (path === 'store' && method === 'GET' && url.searchParams.get('id')) {
       const id = url.searchParams.get('id');
       const row = await db.prepare('SELECT is_active FROM stores WHERE id=?').bind(id).first() as any;
