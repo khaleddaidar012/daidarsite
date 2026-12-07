@@ -257,6 +257,9 @@
   .animate-cartPop,
   .btn-gold-install,
   .btn-gold-install::after,
+  .btn-install-pulse,
+  .btn-install-pulse::after,
+  .install-card-pulse,
   .gold-icon-bob,
   .ios-step-pulse {
     animation: none !important;
@@ -348,4 +351,37 @@
 
 .ios-step-pulse {
   animation: iosStepPulse 2.6s ease-in-out infinite;
+}
+
+/* ── Prominent Merchant Install Gleam + On/Off Luminous Pulse ── */
+@keyframes installPulseBeacon {
+  0%, 100% {
+    filter: brightness(0.98);
+    box-shadow: 0 6px 18px rgba(229, 161, 0, 0.32), 0 0 0 0 rgba(255, 215, 0, 0.65);
+  }
+  50% {
+    filter: brightness(1.14);
+    box-shadow: 0 10px 30px rgba(255, 215, 0, 0.68), 0 0 0 10px rgba(255, 215, 0, 0);
+  }
+}
+
+@keyframes installCardBeacon {
+  0%, 100% {
+    box-shadow: 0 10px 26px rgba(7, 27, 51, 0.24), 0 0 0 1px rgba(56, 213, 255, 0.35);
+  }
+  50% {
+    box-shadow: 0 14px 36px rgba(0, 132, 214, 0.36), 0 0 22px rgba(255, 215, 0, 0.32), 0 0 0 1.5px rgba(255, 215, 0, 0.72);
+  }
+}
+
+.btn-install-pulse {
+  animation: installPulseBeacon 2.1s ease-in-out infinite !important;
+}
+
+.btn-install-pulse::after {
+  animation-duration: 2.3s !important;
+}
+
+.install-card-pulse {
+  animation: installCardBeacon 2.4s ease-in-out infinite;
 }

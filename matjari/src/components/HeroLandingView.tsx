@@ -291,9 +291,13 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
               <button
                 type="button"
                 onClick={pwaInstall.onInstall}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-sky-200 dark:border-sky-800/80 bg-sky-50/90 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/70 text-[#071B33] dark:text-sky-100 font-extrabold text-xs transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084d6]"
+                className="btn-gold-install btn-install-pulse hidden md:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl font-black text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
-                <Download className="w-3.5 h-3.5 text-[#0084d6] dark:text-[#38D5FF]" aria-hidden="true" />
+                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-900/70 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#1f1500]" />
+                </span>
+                <Download className="w-4 h-4 text-[#1f1500] gold-icon-bob shrink-0" aria-hidden="true" />
                 <span>{isArabic ? 'ثبّت تطبيق متجري' : 'Install Matjari App'}</span>
               </button>
             )}
@@ -491,18 +495,18 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                     setIsSidebarOpen(false);
                     pwaInstall.onInstall();
                   }}
-                  className="w-full text-start px-3.5 py-3 rounded-xl bg-sky-50/90 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-800/70 text-[#071B33] dark:text-sky-100 hover:bg-sky-100 font-black text-sm flex items-center justify-between transition-colors cursor-pointer"
+                  className="btn-gold-install btn-install-pulse w-full text-start px-3.5 py-3 rounded-xl font-black text-sm flex items-center justify-between cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <Download className="w-5 h-5 text-[#0084d6] dark:text-[#38D5FF] shrink-0" aria-hidden="true" />
+                    <Download className="w-5 h-5 text-[#1f1500] gold-icon-bob shrink-0" aria-hidden="true" />
                     <div className="min-w-0">
-                      <span className="block truncate">{isArabic ? 'ثبّت تطبيق متجري' : 'Install Matjari App'}</span>
-                      <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                      <span className="block truncate text-[#1f1500]">{isArabic ? 'ثبّت تطبيق متجري' : 'Install Matjari App'}</span>
+                      <span className="block text-[11px] font-bold text-[#3f2c00] truncate">
                         {isArabic ? 'للموبايل والتابلت والكمبيوتر' : 'Phone, tablet & desktop'}
                       </span>
                     </div>
                   </div>
-                  <span className="text-xs text-[#0084d6]">{isArabic ? '←' : '→'}</span>
+                  <span className="text-xs font-black text-[#1f1500]">{isArabic ? '←' : '→'}</span>
                 </button>
               )}
 
@@ -635,9 +639,9 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
 
               {/* Merchant Multi-Device App Install Card (Phone · Tablet · Laptop · Desktop — manual click, hides when installed) */}
               {pwaInstall && !pwaInstall.isInstalled && (
-                <div className="rounded-2xl border border-sky-200/90 dark:border-sky-800/70 bg-gradient-to-l from-[#071B33] via-[#0b2647] to-[#103862] text-white p-3.5 sm:p-4 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="install-card-pulse rounded-2xl border border-amber-300/60 bg-gradient-to-l from-[#071B33] via-[#0b2647] to-[#103862] text-white p-4 sm:p-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                   <div className="flex items-start gap-3 min-w-0">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#38D5FF]/15 border border-[#38D5FF]/35 text-[#38D5FF]">
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-400/20 border border-amber-300/50 text-amber-300">
                       <Monitor className="w-5 h-5" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
@@ -646,7 +650,7 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                           ? 'إدارة متجرك في لمسة واحدة — ثبّت متجري على جهازك'
                           : 'Manage your store in one tap — Install Matjari'}
                       </p>
-                      <p className="mt-0.5 text-[11px] sm:text-xs font-medium text-sky-100/85 leading-relaxed">
+                      <p className="mt-0.5 text-[11px] sm:text-xs font-medium text-sky-100/90 leading-relaxed">
                         {isArabic
                           ? 'يعمل كتطبيق سريع على الموبايل والتابلت واللابتوب والكمبيوتر لمتابعة طلباتك ومنتجاتك فورًا.'
                           : 'Fast app experience on phone, tablet, laptop & desktop for instant access to orders and products.'}
@@ -656,9 +660,13 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                   <button
                     type="button"
                     onClick={pwaInstall.onInstall}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#38D5FF] hover:bg-[#5ce0ff] active:scale-[0.98] text-[#071B33] font-black text-xs sm:text-sm shadow-sm inline-flex items-center justify-center gap-2 shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    className="btn-gold-install btn-install-pulse min-h-[46px] px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                   >
-                    <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-950/70 opacity-80" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#1f1500]" />
+                    </span>
+                    <Download className="w-4 h-4 text-[#1f1500] gold-icon-bob shrink-0" aria-hidden="true" />
                     <span>{isArabic ? 'ثبّت تطبيق متجري' : 'Install Matjari'}</span>
                   </button>
                 </div>
