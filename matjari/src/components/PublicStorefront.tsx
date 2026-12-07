@@ -141,9 +141,11 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
   const storeStatus = store?.effective_status || (store?.is_active === 1 ? 'active' : 'awaiting_activation');
   const canOrder = embeddedPreview || isDemo ? true : !!store && ['active', 'trial'].includes(storeStatus);
-  // M11 Strict Buyer Privacy: upgrade/subscription banners are strictly owner-only, never visible to public buyers.
+  // M11 Strict Buyer Privacy: upgrade/subscription banners are strictly owner-only, never visible to public buyers,
+  // and NEVER shown on the storefront while the store is in an active 14-day free trial.
   const needsUpgrade =
     isStoreOwner &&
+    storeStatus !== 'trial' &&
     !embeddedPreview &&
     !isDemo &&
     !!store &&
