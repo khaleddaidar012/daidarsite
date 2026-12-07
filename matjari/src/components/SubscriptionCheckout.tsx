@@ -2,6 +2,7 @@ import { storePlanName } from '../../lib/subscription-plans';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
   Clock,
   Copy,
   CreditCard,
@@ -9,6 +10,7 @@ import {
   ExternalLink,
   MessageCircle,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Store,
   Upload,
@@ -40,7 +42,7 @@ const features: {
     name: 'المتجر الرئيسي',
     price: 200,
     period: 'monthly',
-    description: 'إنشاء وإدارة واجهة متجرك على الإنترنت',
+    description: 'إنشاء وإدارة واجهة متجرك على الإنترنت بدون عمولة على الطلبات',
     Icon: Store,
   },
   {
@@ -73,7 +75,9 @@ export const SubscriptionCheckout: React.FC<Props> = ({
   const [selected, setSelected] = useState<SubscriptionFeatureKey[]>(['main_store']);
   const [months, setMonths] = useState<number>(1);
   const [selectedTheme, setSelectedTheme] = useState<StoreThemeId>(() => resolveStoreThemeId(store.theme_id));
-  const [review, setReview] = useState(false);
+  const [showThemePicker, setShowThemePicker] = useState(false);
+
+  // Manual transfer state (hidden unless automatic payment encounters an issue)
   const [proof, setProof] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -88,6 +92,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
     allowed_methods: string;
   }>({ loaded: false, enabled: false, mode: 'test', allowed_methods: 'card,wallet' });
   const [startingOnlinePay, setStartingOnlinePay] = useState(false);
+  const [onlinePayFailed, setOnlinePayFailed] = useState(false);
   const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
   const [verifyState, setVerifyState] = useState<
     | null
@@ -100,6 +105,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
       }
   >(null);
   const checkedReturnRef = useRef(false);
+  const manualFallbackRef = useRef<HTMLDivElement>(null);
 
   const text = useCallback((a: string, b: string) => (ar ? a : b), [ar]);
 
@@ -135,6 +141,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
           mode: res.mode,
         });
         if (res.activated) {
+          setOnlinePayFailed(false);
           await onPaymentActivated?.();
         }
       } catch (e) {
@@ -184,6 +191,13 @@ export const SubscriptionCheckout: React.FC<Props> = ({
 
   const onlineTotal = totals.monthly * months;
   const chosenThemeMeta = getStoreThemeMeta(selectedTheme);
+
+  // Manual transfer stays strictly hidden while automatic payment works normally;
+  // it appears ONLY when Kashier is unavailable, session creation fails, or returned payment did not complete.
+  const showManualFallback =
+    (kashierConfig.loaded && !kashierConfig.enabled) ||
+    onlinePayFailed ||
+    Boolean(verifyState && !verifyState.activated);
 
   async function saveThemeNow(themeId: StoreThemeId) {
     const saved = await api.updateStoreTheme(themeId);
@@ -239,12 +253,19 @@ export const SubscriptionCheckout: React.FC<Props> = ({
       onThemeSaved?.(selectedTheme);
       window.location.assign(session.sessionUrl);
     } catch (e) {
+      setOnlinePayFailed(true);
       setError(
         e instanceof Error
           ? e.message
-          : text('تعذر فتح صفحة الدفع الإلكتروني. حاول مرة أخرى أو استخدم التحويل اليدوي.', 'Could not start online checkout. Try again or use manual transfer.')
+          : text(
+              'تعذر فتح بوابة الدفع الإلكتروني حاليًا. يمكنك المحاولة مرة أخرى أو استخدام التحويل اليدوي بالأسفل.',
+              'Could not start online checkout right now. You can retry or use manual transfer below.'
+            )
       );
       setStartingOnlinePay(false);
+      window.setTimeout(() => {
+        manualFallbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
     }
   }
 
@@ -276,63 +297,13 @@ export const SubscriptionCheckout: React.FC<Props> = ({
     const url = new URL(support);
     url.searchParams.set(
       'text',
-      `مرحباً، أريد الاستفسار عن اشتراك متجر ${store.name} (${store.id}). إجمالي المبلغ عندي ${totals.monthly} جنيه شهرياً${totals.annual ? ` و${totals.annual} جنيه سنوياً للدومين` : ''}.`
+      `مرحباً، أريد الاستفسار عن اشتراك متجر ${store.name} (${store.id}). إجمالي المبلغ عندي ${totals.monthly} جنيه شهرياً.`
     );
     return url.toString();
   })();
 
-  const row = (f: (typeof features)[number]) => (
-    <div
-      key={f.id}
-      className={`flex items-start gap-3 rounded-2xl border p-4 transition ${
-        selected.includes(f.id) ? 'border-sky-300 bg-sky-50/70' : 'border-slate-200 bg-white'
-      } ${f.id === 'main_store' ? 'cursor-not-allowed' : 'cursor-pointer hover:border-sky-200'}`}
-    >
-      <input
-        type="checkbox"
-        checked={selected.includes(f.id)}
-        disabled={f.id === 'main_store' || sending || sent || startingOnlinePay}
-        onChange={() => toggle(f.id)}
-        aria-label={f.name}
-        className="mt-1 h-5 w-5 accent-sky-600 disabled:opacity-90"
-      />
-      <f.Icon size={20} className="mt-0.5 shrink-0 text-sky-600" />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <strong className="text-sm">
-            {text(
-              f.name,
-              f.id === 'main_store'
-                ? 'Main store'
-                : f.id === 'custom_domain'
-                  ? 'Custom store domain'
-                  : f.id === 'protection_bundle'
-                    ? 'Protection & alerts'
-                    : 'Automatic phone notifications'
-            )}
-          </strong>
-          <b className="text-sm text-sky-700">
-            {format(f.price, ar)} {text(f.period === 'monthly' ? 'شهرياً' : 'سنوياً', f.period === 'monthly' ? '/ month' : '/ year')}
-          </b>
-        </div>
-        <p className="mt-1 text-xs leading-6 text-slate-500">
-          {text(
-            f.description,
-            f.id === 'main_store'
-              ? 'Create and manage your online storefront'
-              : f.id === 'custom_domain'
-                ? 'Use a custom domain for your store'
-                : f.id === 'protection_bundle'
-                  ? 'Backups and automatic phone notifications in one add-on'
-                  : 'Automatic alerts on your phone'
-          )}
-        </p>
-      </div>
-    </div>
-  );
-
   return (
-    <section className="space-y-5" aria-labelledby="subscription-options-title">
+    <section className="space-y-4" aria-labelledby="subscription-options-title">
       {/* Kashier Return Verification Banner */}
       {verifyingOrderId && (
         <div role="status" className="rounded-2xl border border-sky-200 bg-sky-50 p-5 text-sky-950 flex items-center gap-3">
@@ -390,8 +361,8 @@ export const SubscriptionCheckout: React.FC<Props> = ({
                 )
               : verifyState.error ||
                 text(
-                  'يمكنك إعادة التحقق إذا أتممت الدفع للتو، أو إعادة المحاولة أو استخدام التحويل اليدوي أدناه.',
-                  'You can re-check if you just finished paying, try again, or use manual transfer below.'
+                  'يمكنك إعادة التحقق أو المحاولة مرة أخرى، كما أتحنا لك التحويل اليدوي كبديل بالأسفل.',
+                  'You can re-check or retry online payment, or use manual transfer as a fallback below.'
                 )}
           </p>
           {!verifyState.activated && (
@@ -406,13 +377,11 @@ export const SubscriptionCheckout: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setVerifyState(null);
-                  setReview(true);
-                }}
+                onClick={() => manualFallbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-black text-amber-950 cursor-pointer"
               >
-                {text('العودة لخيارات الدفع', 'Back to payment options')}
+                <ChevronDown size={14} />
+                {text('استخدام التحويل اليدوي بالأسفل', 'Use manual transfer below')}
               </button>
             </div>
           )}
@@ -423,12 +392,12 @@ export const SubscriptionCheckout: React.FC<Props> = ({
         <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950">
           <div className="flex items-center gap-2 font-black">
             <Check className="text-emerald-600" />
-            {text('تم إرسال طلب الاشتراك بنجاح', 'Subscription request submitted')}
+            {text('تم إرسال إيصال التحويل بنجاح', 'Transfer receipt submitted')}
           </div>
           <p className="mt-2 text-sm leading-7">
             {text(
-              'وصل إيصال التحويل إلى الإدارة للمراجعة. لا يتم تفعيل الاشتراك إلا بعد تأكيد المبلغ.',
-              'Your transfer receipt was sent to the administration for review. The subscription activates after payment is verified.'
+              'وصل إيصال التحويل إلى الإدارة للمراجعة. يتم تفعيل الاشتراك فور تأكيد المبلغ.',
+              'Your transfer receipt was sent to the administration for review. Your subscription activates once verified.'
             )}
           </p>
           <a
@@ -441,365 +410,317 @@ export const SubscriptionCheckout: React.FC<Props> = ({
             {text('تواصل معنا على واتساب', 'Contact us on WhatsApp')}
           </a>
         </div>
-      ) : null}
-
-      {!review && !sent && (
-        <div className="space-y-5">
-          <StoreThemePicker
-            value={selectedTheme}
-            savedValue={resolveStoreThemeId(store.theme_id)}
-            onChange={setSelectedTheme}
-            onSave={saveThemeNow}
-            isArabic={ar}
-            store={store}
-            products={products}
-            title={text('1. اختر تصميم (ثيم) متجرك', '1. Choose your store theme')}
-            subtitle={text(
-              'اختَر شكل متجرك أثناء الاشتراك وعاينه مباشرة، ويمكنك تغييره لاحقًا في أي وقت من الإعدادات.',
-              'Pick your storefront look while subscribing and preview it live. You can change it anytime in Settings.'
-            )}
-          />
-          <div className="rounded-2xl border bg-white p-5 sm:p-6">
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h2 id="subscription-options-title" className="font-black">
-                  {storePlanName(selected, ar)}
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  {text('المتجر الرئيسي أساسي، واختار أي إضافات تحتاجها.', 'The main store is required. Choose any extras you need.')}
-                </p>
-              </div>
-              <Sparkles className="shrink-0 text-sky-600" />
-            </div>
-
-            <div className="space-y-3">
-              {features.map(row)}
-              {['إدارة المخزون', 'إدارة الحسابات المالية'].map((name, index) => (
-                <div key={name} className="flex items-start gap-3 rounded-2xl border border-dashed bg-slate-50 p-4 text-slate-500">
-                  <input type="checkbox" disabled className="mt-1 h-5 w-5" />
-                  <div className="flex-1">
-                    <strong className="text-sm">{text(name, index === 0 ? 'Inventory management' : 'Financial accounts')}</strong>
-                    <span className="ms-2 rounded-full bg-slate-200 px-2 py-1 text-[10px] font-bold">{text('قريبًا', 'Coming soon')}</span>
-                    <p className="mt-1 text-xs">{text('غير متاح للاشتراك أو التحصيل حاليًا', 'Not available for subscription or payment yet')}</p>
-                  </div>
-                  <b className="text-sm">
-                    {format(100, ar)} {text('شهريًا', '/ month')}
-                  </b>
-                </div>
-              ))}
-              <div className="flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-4 text-sky-950">
-                <CreditCard size={20} className="mt-0.5 shrink-0 text-sky-600" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong className="text-sm">{text('الدفع الإلكتروني الفوري لاشتراكك متاح الآن', 'Instant online subscription payment available')}</strong>
-                    <span className="rounded-full bg-sky-100 border border-sky-200 px-2 py-0.5 text-[10px] font-black text-sky-800">
-                      {text('كارت / محفظة إلكترونية', 'Card / Wallet')}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {text(
-                      'يمكنك الدفع إلكترونيًا عبر بوابة كاشير (بطاقة بنكية أو محفظة إلكترونية) مع تفعيل فوري وتلقائي، أو بالتحويل اليدوي عبر فودافون كاش وإنستا باي.',
-                      'Pay online via Kashier (bank card or e-wallet) for instant automatic activation, or use manual transfer via Vodafone Cash / InstaPay.'
-                    )}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-              <div>
-                <p className="text-xs text-slate-500">
-                  {text('المتكرر شهرياً', 'Monthly recurring')}: <b className="text-slate-900">{format(totals.monthly, ar)}</b>
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {text('ثيم المتجر المختار', 'Selected store theme')}:{' '}
-                  <b className="text-sky-700">{ar ? chosenThemeMeta.nameAr : chosenThemeMeta.nameEn}</b>
-                </p>
-                {totals.annual > 0 && (
-                  <p className="mt-1 text-xs text-slate-500">
-                    {text('الدومين سنوياً', 'Domain yearly')}: <b className="text-slate-900">{format(totals.annual, ar)}</b>
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setError('');
-                  setReview(true);
-                }}
-                className="min-h-11 rounded-xl bg-sky-600 hover:bg-sky-700 px-5 py-3 text-sm font-black text-white shadow-lg shadow-sky-600/20 cursor-pointer"
-              >
-                {text('تم — متابعة للدفع', 'Done — proceed to payment')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {review && !sent && (
-        <div className="space-y-4">
-          {/* Summary Card */}
-          <div className="rounded-2xl border border-sky-200 bg-white p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-black">{storePlanName(selected, ar)}</h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  {store.name} · {text('الثيم', 'Theme')}:{' '}
-                  <b className="text-sky-700">{ar ? chosenThemeMeta.nameAr : chosenThemeMeta.nameEn}</b>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setReview(false);
-                  setError('');
-                }}
-                className="text-sm font-bold text-sky-700 underline cursor-pointer"
-              >
-                {text('تعديل الاختيارات', 'Edit choices')}
-              </button>
-            </div>
-            <ul className="mt-4 space-y-2 border-y py-4 text-sm">
-              {features
-                .filter((f) => selected.includes(f.id))
-                .map((f) => (
-                  <li key={f.id} className="flex justify-between gap-3">
-                    <span>
-                      {text(
-                        f.name,
-                        f.id === 'main_store'
-                          ? 'Main store'
-                          : f.id === 'custom_domain'
-                            ? 'Custom store domain'
-                            : f.id === 'protection_bundle'
-                              ? 'Protection & alerts'
-                              : 'Automatic phone notifications'
-                      )}
-                    </span>
-                    <b>
-                      {format(f.price, ar)} {text(f.period === 'monthly' ? 'شهرياً' : 'سنوياً', f.period === 'monthly' ? '/ month' : '/ year')}
-                    </b>
-                  </li>
-                ))}
-            </ul>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-slate-50 p-3">
-                <span className="text-xs text-slate-500">{text('سعر الشهر الواحد', 'Per month')}</span>
-                <b className="mt-1 block">{format(totals.monthly, ar)}</b>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <span className="text-xs text-slate-500">{text('مدة الاشتراك الإلكتروني', 'Online billing term')}</span>
-                <b className="mt-1 block">
-                  {DURATION_OPTIONS.find((d) => d.months === months)?.[ar ? 'labelAr' : 'labelEn']}
-                </b>
-              </div>
-              <div className="rounded-xl bg-sky-50 p-3">
-                <span className="text-xs font-bold text-sky-700">{text('الإجمالي المستحق', 'Total due')}</span>
-                <b className="mt-1 block text-lg text-sky-800">{format(onlineTotal, ar)}</b>
-              </div>
-            </div>
-          </div>
-
-          {/* Primary Option 1: Kashier Instant Electronic Payment */}
-          <section className="rounded-2xl border-2 border-[#0084d6]/30 bg-gradient-to-br from-[#071B33] via-[#0c294b] to-[#08203d] p-5 sm:p-6 text-white shadow-lg">
+      ) : (
+        <>
+          {/* Unified Simple Checkout Card: Plan + Duration + Instant Online Payment */}
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#38D5FF]/15 text-[#38D5FF] border border-[#38D5FF]/30">
-                  <CreditCard className="w-5 h-5" />
-                </span>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base sm:text-lg font-black">
-                      {text('الدفع الإلكتروني الفوري (كاشير)', 'Instant Online Payment (Kashier)')}
-                    </h3>
-                    <span className="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
-                      {text('تفعيل تلقائي فوري', 'Instant activation')}
-                    </span>
-                    {kashierConfig.enabled && kashierConfig.mode === 'test' && (
-                      <span className="rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[11px] font-black text-amber-200">
-                        {text('وضع الاختبار · Test Mode', 'Test Mode')}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs sm:text-sm text-slate-300 leading-6">
-                    {text(
-                      'ادفع بأمان بالبطاقة البنكية (Visa / Mastercard / ميزة) أو بالمحفظة الإلكترونية، ويُفعّل اشتراك متجرك فورًا دون انتظار مراجعة يدوية.',
-                      'Pay securely via Bank Card (Visa / Mastercard / Meeza) or Mobile Wallet. Your subscription activates automatically right away.'
-                    )}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Duration selector */}
-            <div className="mt-4">
-              <p className="text-xs font-bold text-slate-300 mb-2">{text('اختر مدة الاشتراك:', 'Choose subscription duration:')}</p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {DURATION_OPTIONS.map((opt) => {
-                  const activeOpt = months === opt.months;
-                  return (
-                    <button
-                      key={opt.months}
-                      type="button"
-                      disabled={startingOnlinePay}
-                      onClick={() => setMonths(opt.months)}
-                      className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-black transition cursor-pointer ${
-                        activeOpt
-                          ? 'border-[#38D5FF] bg-[#38D5FF]/15 text-white shadow-sm'
-                          : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
-                      }`}
-                    >
-                      <span className="block">{ar ? opt.labelAr : opt.labelEn}</span>
-                      <span className="block text-[11px] font-bold text-[#38D5FF] mt-0.5">
-                        {format(totals.monthly * opt.months, ar)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {kashierConfig.enabled ? (
-              <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-white/10">
-                <p className="text-xs text-slate-300">
+              <div>
+                <h2 id="subscription-options-title" className="text-lg font-black text-slate-900">
+                  {text('تفعيل أو تجديد اشتراك متجرك', 'Activate or renew your store subscription')}
+                </h2>
+                <p className="mt-1 text-xs sm:text-sm text-slate-500">
                   {text(
-                    'إذا كنت في الفترة التجريبية (14 يومًا)، تبدأ مدتك المدفوعة بعد انتهاء الأيام المتبقية بالكامل.',
-                    'If you are in your 14-day trial, your paid term starts after your remaining trial days end.'
+                    'اختر الباقة والمدة واضغط «ادفع الآن إلكترونيًا» للتفعيل الفوري في خطوة واحدة.',
+                    'Choose your plan and duration, then click Pay Online for instant activation in one step.'
                   )}
                 </p>
-                <button
-                  type="button"
-                  disabled={startingOnlinePay}
-                  onClick={() => void startKashierCheckout()}
-                  className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-[#0084d6] to-[#00a8ff] hover:brightness-110 px-6 py-3 text-sm font-black text-white shadow-lg shadow-sky-500/25 disabled:opacity-60 cursor-pointer"
-                >
-                  {startingOnlinePay ? (
-                    <>
-                      <RefreshCw size={17} className="animate-spin" />
-                      <span>{text('جارٍ التوجيه لبوابة كاشير…', 'Redirecting to Kashier…')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard size={17} />
-                      <span>
-                        {text(`ادفع الآن إلكترونيًا — ${format(onlineTotal, ar)}`, `Pay online now — ${format(onlineTotal, ar)}`)}
-                      </span>
-                      <ExternalLink size={15} />
-                    </>
-                  )}
-                </button>
               </div>
-            ) : (
-              <div className="mt-4 rounded-xl border border-amber-300/30 bg-amber-500/10 p-3.5 text-xs text-amber-100 leading-6">
-                {kashierConfig.loaded
-                  ? text(
-                      'بوابة الدفع الإلكتروني جاهزة برمجيًا وبانتظار إدخال مفاتيح كاشير (Test / Live) في إعدادات Cloudflare. يمكنك إتمام الاشتراك الآن بالتحويل اليدوي أدناه.',
-                      'Online payment is wired and awaiting Kashier API keys in Cloudflare settings. You can subscribe immediately via manual transfer below.'
-                    )
-                  : text('جارٍ التحقق من حالة بوابة الدفع الإلكتروني…', 'Checking online payment gateway availability…')}
-              </div>
-            )}
-          </section>
-
-          {/* Fallback Option 2: Manual Vodafone Cash / InstaPay Transfer */}
-          <section className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-black">
-                {text('أو الدفع بالتحويل اليدوي (فودافون كاش / إنستا باي)', 'Or pay via manual transfer (Vodafone Cash / InstaPay)')}
-              </h3>
-              <span className="rounded-full bg-white border border-emerald-200 px-3 py-1 text-xs font-black text-emerald-800">
-                {text(`لشهر واحد: ${format(totals.monthly, ar)}`, `1 month: ${format(totals.monthly, ar)}`)}
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-black text-sky-800">
+                <Sparkles className="w-3.5 h-3.5 text-sky-600" />
+                {storePlanName(selected, ar)}
               </span>
             </div>
-            <p className="mt-1 text-sm text-slate-600">
-              {text(
-                'حوّل قيمة الاشتراك الشهري إلى أي رقم من التالي، ثم أرفق صورة الإيصال للمراجعة والتفعيل.',
-                'Transfer the monthly subscription amount to either number, then upload your receipt for review.'
+
+            {/* Step 1: Compact Plan & Add-on Selection */}
+            <div className="space-y-2.5">
+              {features.map((f) => {
+                const isSelected = selected.includes(f.id);
+                const isRequired = f.id === 'main_store';
+                return (
+                  <label
+                    key={f.id}
+                    className={`flex items-start gap-3 rounded-2xl border p-3.5 sm:p-4 transition ${
+                      isSelected ? 'border-sky-300 bg-sky-50/70' : 'border-slate-200 bg-white hover:border-sky-200'
+                    } ${isRequired ? 'cursor-default' : 'cursor-pointer'}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      disabled={isRequired || sending || startingOnlinePay}
+                      onChange={() => toggle(f.id)}
+                      aria-label={f.name}
+                      className="mt-1 h-5 w-5 accent-sky-600 disabled:opacity-90"
+                    />
+                    <f.Icon size={20} className="mt-0.5 shrink-0 text-sky-600" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <strong className="text-sm font-black text-slate-900">
+                            {text(f.name, f.id === 'main_store' ? 'Main store' : 'Protection & alerts')}
+                          </strong>
+                          {isRequired && (
+                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-sky-800">
+                              {text('أساسي', 'Required')}
+                            </span>
+                          )}
+                        </div>
+                        <b className="text-sm font-black text-sky-700">
+                          {format(f.price, ar)} {text('/ شهريًا', '/ month')}
+                        </b>
+                      </div>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">
+                        {text(
+                          f.description,
+                          f.id === 'main_store'
+                            ? 'Create and manage your online storefront with 0% order commission'
+                            : 'Backups and automatic phone notifications in one add-on'
+                        )}
+                      </p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            {/* Compact Collapsible Theme Bar (doesn't push payment below the fold) */}
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs sm:text-sm text-slate-700">
+                  <span className="font-bold text-slate-500">{text('تصميم (ثيم) المتجر المختار:', 'Selected storefront theme:')}</span>{' '}
+                  <strong className="font-black text-sky-800">{ar ? chosenThemeMeta.nameAr : chosenThemeMeta.nameEn}</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowThemePicker((v) => !v)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-black text-slate-700 cursor-pointer"
+                >
+                  <span>{showThemePicker ? text('إخفاء التصميمات', 'Hide themes') : text('تغيير التصميم', 'Change theme')}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showThemePicker ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+              {showThemePicker && (
+                <div className="mt-4 pt-4 border-t border-slate-200">
+                  <StoreThemePicker
+                    value={selectedTheme}
+                    savedValue={resolveStoreThemeId(store.theme_id)}
+                    onChange={setSelectedTheme}
+                    onSave={saveThemeNow}
+                    isArabic={ar}
+                    store={store}
+                    products={products}
+                    title={text('اختر تصميم (ثيم) متجرك', 'Choose your store theme')}
+                    subtitle={text(
+                      'يمكنك معاينة أي تصميم وتغييره في أي وقت من الإعدادات.',
+                      'Preview any theme and change it anytime in Settings.'
+                    )}
+                  />
+                </div>
               )}
-            </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {[
-                { id: 'vodafone', ar: 'فودافون كاش', en: 'Vodafone Cash', number: '01061532875' },
-                { id: 'instapay', ar: 'إنستا باي', en: 'InstaPay', number: '01092912431' },
-              ].map((method) => (
-                <div key={method.id} className="flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-white p-4">
+            </div>
+
+            {/* Step 2: Duration + Instant Kashier Electronic Payment */}
+            <div className="rounded-2xl border-2 border-[#0084d6]/30 bg-gradient-to-br from-[#071B33] via-[#0c294b] to-[#08203d] p-5 text-white shadow-lg">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#38D5FF]/15 text-[#38D5FF] border border-[#38D5FF]/30">
+                    <CreditCard className="w-5 h-5" />
+                  </span>
                   <div>
-                    <p className="text-xs text-slate-500">{text(method.ar, method.en)}</p>
-                    <a href={`tel:${method.number}`} dir="ltr" className="mt-1 block text-lg font-black tracking-wide text-slate-900">
-                      {method.number}
-                    </a>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base sm:text-lg font-black">
+                        {text('الدفع الإلكتروني الفوري', 'Instant Online Payment')}
+                      </h3>
+                      <span className="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
+                        {text('تفعيل تلقائي فوري', 'Instant activation')}
+                      </span>
+                      {kashierConfig.enabled && kashierConfig.mode === 'test' && (
+                        <span className="rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[11px] font-black text-amber-200">
+                          {text('وضع الاختبار · Test Mode', 'Test Mode')}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-300 leading-6">
+                      {text(
+                        'بطاقة بنكية (Visa / Mastercard / ميزة) أو محفظة إلكترونية عبر بوابة كاشير الآمنة.',
+                        'Bank Card (Visa / Mastercard / Meeza) or Mobile Wallet via Kashier.'
+                      )}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Duration selector */}
+              <div className="mt-4">
+                <p className="text-xs font-bold text-slate-300 mb-2">{text('اختر مدة الاشتراك:', 'Choose subscription duration:')}</p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {DURATION_OPTIONS.map((opt) => {
+                    const activeOpt = months === opt.months;
+                    return (
+                      <button
+                        key={opt.months}
+                        type="button"
+                        disabled={startingOnlinePay}
+                        onClick={() => setMonths(opt.months)}
+                        className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-black transition cursor-pointer ${
+                          activeOpt
+                            ? 'border-[#38D5FF] bg-[#38D5FF]/20 text-white shadow-sm ring-1 ring-[#38D5FF]/50'
+                            : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                        }`}
+                      >
+                        <span className="block">{ar ? opt.labelAr : opt.labelEn}</span>
+                        <span className="block text-[11px] font-bold text-[#38D5FF] mt-0.5">
+                          {format(totals.monthly * opt.months, ar)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {kashierConfig.enabled ? (
+                <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-white/10">
+                  <div className="flex items-start gap-2 text-xs text-slate-300">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      {text(
+                        'تُضاف المدة المدفوعة بعد انتهاء أي أيام تجريبية متبقية دون خسارة يوم واحد.',
+                        'Your paid term starts after any remaining trial days without losing a single day.'
+                      )}
+                    </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => void copyPayment(method.id, method.number)}
-                    aria-label={copiedPayment === method.id ? text('تم نسخ الرقم', 'Number copied') : text('نسخ رقم الدفع', 'Copy payment number')}
-                    className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-bold text-sky-800 cursor-pointer"
+                    disabled={startingOnlinePay}
+                    onClick={() => void startKashierCheckout()}
+                    className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-[#0084d6] to-[#00a8ff] hover:brightness-110 px-6 py-3 text-sm font-black text-white shadow-lg shadow-sky-500/25 disabled:opacity-60 cursor-pointer"
                   >
-                    {copiedPayment === method.id ? <Check size={16} /> : <Copy size={16} />}
-                    {copiedPayment === method.id ? text('تم النسخ', 'Copied') : text('نسخ الرقم', 'Copy number')}
+                    {startingOnlinePay ? (
+                      <>
+                        <RefreshCw size={17} className="animate-spin" />
+                        <span>{text('جارٍ التوجيه لبوابة الدفع…', 'Redirecting to payment…')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard size={17} />
+                        <span>
+                          {text(`ادفع الآن إلكترونيًا — ${format(onlineTotal, ar)}`, `Pay online now — ${format(onlineTotal, ar)}`)}
+                        </span>
+                        <ExternalLink size={15} />
+                      </>
+                    )}
                   </button>
                 </div>
-              ))}
-            </div>
-            <p className="mt-3 text-xs text-slate-500">
-              {text(
-                'يظهر طلبك للإدارة بعد إرسال صورة التحويل، وتتم مراجعة الدفع يدويًا.',
-                'Your request appears to the admin after you submit the receipt. Payment is reviewed manually.'
+              ) : (
+                <div className="mt-4 rounded-xl border border-amber-300/30 bg-amber-500/10 p-3.5 text-xs text-amber-100 leading-6">
+                  {kashierConfig.loaded
+                    ? text(
+                        'بوابة الدفع الإلكتروني غير متاحة مؤقتًا الآن؛ يمكنك إتمام الاشتراك فورًا بالتحويل اليدوي بالأسفل.',
+                        'Online payment gateway is temporarily unavailable; please use manual transfer below.'
+                      )
+                    : text('جارٍ تجهيز بوابة الدفع الإلكتروني…', 'Preparing online payment gateway…')}
+                </div>
               )}
-            </p>
-          </section>
+            </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border bg-white p-5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-sky-700">1</span>
-              <h3 className="mt-3 font-black">{text('أرفق إيصال التحويل', 'Upload your transfer receipt')}</h3>
-              <label className="mt-4 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-800">
-                <Upload size={17} />
-                {proof ? proof.name : text('اختار صورة إيصال التحويل', 'Choose transfer receipt image')}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="sr-only"
-                  onChange={(e) => chooseProof(e.target.files?.[0])}
-                />
-              </label>
-              <p className="mt-2 text-[11px] text-slate-500">{text('PNG أو JPG أو WEBP — بحد أقصى 1 ميجابايت', 'PNG, JPG, or WEBP — max 1 MB')}</p>
-              <button
-                type="button"
-                onClick={() => void submitProof()}
-                disabled={sending || !proof}
-                className="mt-4 min-h-11 w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-              >
-                {sending ? text('جارٍ إرسال الطلب…', 'Sending request…') : text('إرسال الإيصال للمراجعة', 'Send receipt for review')}
-              </button>
-            </div>
-            <div className="rounded-2xl border border-emerald-200 bg-white p-5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">2</span>
-              <h3 className="mt-3 font-black">{text('تواصل معنا على واتساب', 'Contact us on WhatsApp')}</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-500">
-                {text(
-                  'للاستفسار عن التحويل أو الاشتراك، تواصل معنا مباشرة. هذا الخيار لا يرسل إيصالاً ولا يؤكد الدفع.',
-                  'Ask us about the transfer or subscription. This option does not submit a receipt or verify payment.'
-                )}
+            {error && (
+              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700">
+                {error}
               </p>
-              <a
-                href={waHref}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white"
-              >
-                <MessageCircle size={18} />
-                {text('تواصل معنا على واتساب', 'Contact us on WhatsApp')}
-              </a>
-            </div>
+            )}
           </div>
 
-          {error && (
-            <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
-              {error}
-            </p>
+          {/* Manual Transfer Fallback — ONLY rendered when automatic payment fails or is unavailable */}
+          {showManualFallback && (
+            <div ref={manualFallbackRef} className="space-y-4 scroll-mt-6 animate-fadeIn">
+              <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-black text-emerald-950">
+                    {text('بديل التحويل اليدوي (فودافون كاش / إنستا باي)', 'Manual transfer fallback (Vodafone Cash / InstaPay)')}
+                  </h3>
+                  <span className="rounded-full bg-white border border-emerald-200 px-3 py-1 text-xs font-black text-emerald-800">
+                    {text(`لشهر واحد: ${format(totals.monthly, ar)}`, `1 month: ${format(totals.monthly, ar)}`)}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-slate-700">
+                  {text(
+                    'إذا واجهت أي مشكلة في الدفع الإلكتروني، حوّل قيمة الاشتراك الشهري إلى أحد الرقمين التاليين ثم ارفع صورة الإيصال:',
+                    'If you encountered an issue with online payment, transfer the monthly fee to either number below and upload the receipt:'
+                  )}
+                </p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {[
+                    { id: 'vodafone', ar: 'فودافون كاش', en: 'Vodafone Cash', number: '01061532875' },
+                    { id: 'instapay', ar: 'إنستا باي', en: 'InstaPay', number: '01092912431' },
+                  ].map((method) => (
+                    <div key={method.id} className="flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-white p-4">
+                      <div>
+                        <p className="text-xs text-slate-500">{text(method.ar, method.en)}</p>
+                        <a href={`tel:${method.number}`} dir="ltr" className="mt-1 block text-lg font-black tracking-wide text-slate-900">
+                          {method.number}
+                        </a>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void copyPayment(method.id, method.number)}
+                        aria-label={copiedPayment === method.id ? text('تم نسخ الرقم', 'Number copied') : text('نسخ رقم الدفع', 'Copy payment number')}
+                        className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-bold text-sky-800 cursor-pointer"
+                      >
+                        {copiedPayment === method.id ? <Check size={16} /> : <Copy size={16} />}
+                        {copiedPayment === method.id ? text('تم النسخ', 'Copied') : text('نسخ الرقم', 'Copy number')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-2xl border bg-white p-5">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-sky-700 font-black">1</span>
+                  <h3 className="mt-3 font-black">{text('أرفق إيصال التحويل', 'Upload your transfer receipt')}</h3>
+                  <label className="mt-4 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-800">
+                    <Upload size={17} />
+                    {proof ? proof.name : text('اختار صورة إيصال التحويل', 'Choose transfer receipt image')}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      onChange={(e) => chooseProof(e.target.files?.[0])}
+                    />
+                  </label>
+                  <p className="mt-2 text-[11px] text-slate-500">{text('PNG أو JPG أو WEBP — بحد أقصى 1 ميجابايت', 'PNG, JPG, or WEBP — max 1 MB')}</p>
+                  <button
+                    type="button"
+                    onClick={() => void submitProof()}
+                    disabled={sending || !proof}
+                    className="mt-4 min-h-11 w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                  >
+                    {sending ? text('جارٍ إرسال الطلب…', 'Sending request…') : text('إرسال الإيصال للمراجعة', 'Send receipt for review')}
+                  </button>
+                </div>
+                <div className="rounded-2xl border border-emerald-200 bg-white p-5">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 font-black">2</span>
+                  <h3 className="mt-3 font-black">{text('تواصل معنا على واتساب', 'Contact us on WhatsApp')}</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-500">
+                    {text(
+                      'تحتاج مساعدة في إتمام الدفع؟ تواصل معنا مباشرة عبر واتساب.',
+                      'Need help completing your payment? Message us directly on WhatsApp.'
+                    )}
+                  </p>
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white"
+                  >
+                    <MessageCircle size={18} />
+                    {text('تواصل معنا على واتساب', 'Contact us on WhatsApp')}
+                  </a>
+                </div>
+              </div>
+            </div>
           )}
-        </div>
+        </>
       )}
     </section>
   );

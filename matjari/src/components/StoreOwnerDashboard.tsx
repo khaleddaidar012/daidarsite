@@ -73,6 +73,7 @@ import {
   Sparkles,
   Clock,
   ShieldCheck,
+  ChevronDown,
 } from 'lucide-react';
 
 interface PwaInstallControls {
@@ -1871,21 +1872,31 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                       </button>
                     </div>
                   )}
-                </div>
 
-                <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
-                  <button
-                    type="button"
-                    onClick={() => openTab('domains')}
-                    className="w-full sm:w-auto inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-5 text-sm font-black text-sky-800 cursor-pointer"
-                  >
-                    <Globe className="w-4 h-4" />
-                    <span>
-                      {hasDomain
-                        ? text('تغيير أو شراء دومين آخر', 'Change or buy another domain')
-                        : text('شراء أو ربط دومين خاص للمتجر', 'Buy or connect a custom domain')}
-                    </span>
-                  </button>
+                  {/* Clear scroll-down guidance & compact Domain shortcut */}
+                  <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => upgradeSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#0084d6] hover:bg-[#0070b8] px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-sm cursor-pointer"
+                    >
+                      <ChevronDown className="w-4 h-4 animate-bounce" />
+                      <span>{text('انزل للأسفل لاختيار الباقة والدفع الإلكتروني', 'Scroll down to choose a plan & pay online')}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openTab('domains')}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-4 py-2.5 text-xs sm:text-sm font-black text-sky-800 cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4" />
+                      <span>
+                        {hasDomain
+                          ? text('تغيير أو شراء دومين آخر', 'Change or buy another domain')
+                          : text('شراء أو ربط دومين خاص للمتجر', 'Buy or connect a custom domain')}
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
                 <div ref={upgradeSectionRef} id="subscription-upgrade-section" className="scroll-mt-6">
