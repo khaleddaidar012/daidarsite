@@ -437,7 +437,19 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
               >
                 <div className="flex items-center gap-3">
                   <ShoppingBag className="w-5 h-5 text-slate-400" aria-hidden="true" />
-                  <span>{currentUser ? (isArabic ? 'لوحة تحكم متجري' : 'My Store Dashboard') : isArabic ? 'دخول أصحاب المتاجر (دعيدر هب)' : 'Merchant Sign In (Daidar Hub)'}</span>
+                  <span>
+                    {currentUser
+                      ? currentUser.role === 'super_admin'
+                        ? isArabic
+                          ? 'لوحة الإدارة الموحدة'
+                          : 'Unified Admin Panel'
+                        : isArabic
+                          ? 'لوحة تحكم متجري'
+                          : 'My Store Dashboard'
+                      : isArabic
+                        ? 'دخول أصحاب المتاجر (دعيدر هب)'
+                        : 'Merchant Sign In (Daidar Hub)'}
+                  </span>
                 </div>
                 <span className="text-xs text-slate-300">{isArabic ? '←' : '→'}</span>
               </button>
@@ -531,9 +543,13 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                   <StoreIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <span>
                     {currentUser
-                      ? isArabic
-                        ? 'الانتقال إلى مساحة متجري'
-                        : 'Open my store workspace'
+                      ? currentUser.role === 'super_admin'
+                        ? isArabic
+                          ? 'فتح لوحة الإدارة الموحدة'
+                          : 'Open Unified Admin'
+                        : isArabic
+                          ? 'الانتقال إلى مساحة متجري'
+                          : 'Open my store workspace'
                       : isArabic
                         ? 'ابدأ مجانًا'
                         : 'Start free'}

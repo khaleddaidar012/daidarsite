@@ -1,5 +1,5 @@
 import { currentActor, publicUser, newSession, passwordHash, passwordMatches, digest, token, cookie, rateLimit, type Actor } from '../../lib/auth';
-import { type EcoEnv, type EcoDB } from '../../../shared/ecosystem';
+import { ecoLogout, type EcoEnv, type EcoDB } from '../../../shared/ecosystem';
 import { syncStoreResource } from '../../lib/ecosystem';
 import {
   SOFT_DELETE_RETENTION_DAYS,
@@ -490,8 +490,13 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     }
     if (path === 'auth/logout' && method === 'POST') {
       await db.prepare('DELETE FROM auth_sessions WHERE token_hash=?').bind(await digest(token(request))).run();
-      const out=new Headers(headers);out.append('Set-Cookie',cookie('',0));
-      return new Response(JSON.stringify({ success: true }), { headers:out });
+      const out = new Headers(headers);
+      out.append('Set-Cookie', cookie('', 0));
+      if (env.ECOSYSTEM_DB) {
+        const ecoCleared = await ecoLogout(request, env).catch(() => null);
+        if (ecoCleared) out.append('Set-Cookie', ecoCleared);
+      }
+      return new Response(JSON.stringify({ success: true }), { headers: out });
     }
     const adminPath = path.startsWith('admin/') || path === 'd1-status';
     const privatePath = adminPath || ['stats','reset-stats','simulate-visit','simulate-order'].includes(path) ||

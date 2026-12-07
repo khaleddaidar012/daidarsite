@@ -244,10 +244,18 @@ export const App: React.FC = () => {
           return;
         }
 
+        const urlLang = window.location.pathname.startsWith('/en/') ? 'en' : 'ar';
+        const unifiedAdminUrl = `/${urlLang}/hub/admin/stores`;
+        const unifiedHubUrl = `/${urlLang}/hub`;
+
         // Hub-hosted Matjari always starts from the shared Hub identity. A
         // conflict callback is the one exception: it asks for one-time proof
         // of ownership of the pre-existing Store account.
         if (urlView === 'merchant_login') {
+          if (session?.user.role === 'super_admin' && integratedWithHub) {
+            window.location.replace(unifiedAdminUrl);
+            return;
+          }
           if (session) setView(session.user.role === 'super_admin' ? 'super_admin' : 'store_owner');
           else if (integratedWithHub && !params.has('ecosystem_link') && !params.has('ecosystem_resume')) {
             window.location.assign('/api/store/ecosystem/login?via=hub');
@@ -260,12 +268,15 @@ export const App: React.FC = () => {
         // 3. Direct Store Owner Dashboard (?view=store_owner)
         if (urlView === 'store_owner') {
           if (session?.user.role === 'super_admin') {
+            if (integratedWithHub) {
+              window.location.replace(unifiedAdminUrl);
+              return;
+            }
             setView('super_admin');
           } else if (session) {
             setView('store_owner');
           } else if (integratedWithHub) {
-            const lang = window.location.pathname.startsWith('/en/') ? 'en' : 'ar';
-            const returnTo = `/${lang}/hub/stores/?view=store_owner${urlTab === 'subscription' ? '&tab=subscription' : ''}`;
+            const returnTo = `/${urlLang}/hub/stores/?view=store_owner${urlTab === 'subscription' ? '&tab=subscription' : ''}`;
             window.location.assign(`/api/store/ecosystem/login?via=hub&return_to=${encodeURIComponent(returnTo)}`);
             return;
           } else {
@@ -275,22 +286,30 @@ export const App: React.FC = () => {
           return;
         }
 
-        // 4. Direct Super Admin Dashboard (?view=super_admin)
+        // 4. Direct Super Admin Dashboard (?view=super_admin) -> Always redirect to unified Admin V2 on Hub
         if (urlView === 'super_admin') {
+          if (integratedWithHub) {
+            window.location.replace(session?.user.role === 'super_admin' ? unifiedAdminUrl : unifiedHubUrl);
+            return;
+          }
           setView(session?.user.role === 'super_admin' ? 'super_admin' : 'login');
           setIsLoading(false);
           return;
         }
 
-        // 5. Direct Admin Login Portal (?view=admin_login or ?view=login)
+        // 5. Direct Admin Login Portal (?view=admin_login or ?view=login) -> Always redirect to Hub on integrated site
         if (urlView === 'admin_login' || urlView === 'login') {
+          if (integratedWithHub) {
+            window.location.replace(session?.user.role === 'super_admin' ? unifiedAdminUrl : unifiedHubUrl);
+            return;
+          }
           setView(session?.user.role === 'super_admin' ? 'super_admin' : 'login');
           setIsLoading(false);
           return;
         }
 
-        // 6. DEFAULT ENTRY: The Main Page (landing)
-        if (session?.user.role === 'super_admin') navigateTo('super_admin');
+        // 6. DEFAULT ENTRY: The Main Page (landing) — never hijack Hub /stores into legacy SuperAdminDashboard
+        if (session?.user.role === 'super_admin' && !integratedWithHub) navigateTo('super_admin');
         else setView('landing');
       } catch (err) {
         console.error('Initialization error:', err);
@@ -337,13 +356,21 @@ export const App: React.FC = () => {
     navigateTo(currentUser ? 'store_owner' : 'merchant_login', { tab: 'subscription' });
   };
 
-  // Handle Logout
+  // Handle Logout — always clear BOTH Matjari and unified Hub sessions so refresh never re-logs in.
   const handleLogout = async (targetView: AppView = 'merchant_login') => {
     try { await api.logout(); } catch (error) { window.alert(error instanceof Error ? error.message : 'تعذر تسجيل الخروج'); return; }
+    if (integratedWithHub) {
+      await api.logoutHubSession().catch(() => {});
+    }
     setCurrentUser(null);
     setCurrentStore(null);
     setCurrentSubscription(null);
     localStorage.removeItem('my_store_user');
+    if (integratedWithHub) {
+      const lang = isArabic ? 'ar' : 'en';
+      window.location.assign(`/${lang}/hub/stores/?view=landing`);
+      return;
+    }
     navigateTo(targetView);
   };
 
@@ -351,7 +378,8 @@ export const App: React.FC = () => {
     try { await api.logout(); } catch (error) { window.alert(error instanceof Error ? error.message : 'تعذر تسجيل الخروج'); return; }
     try { await api.logoutHubSession(); } catch (error) { window.alert(error instanceof Error ? error.message : 'تعذر تسجيل الخروج من دعيدر هب'); return; }
     localStorage.removeItem('my_store_user');
-    window.location.assign('/ar/hub');
+    const lang = isArabic ? 'ar' : 'en';
+    window.location.assign(`/${lang}/hub`);
   };
 
   // Preview Store in Public Storefront (Opens in new tab)
@@ -608,8 +636,13 @@ export const App: React.FC = () => {
     );
   }
 
-  // 2. SUPER ADMIN DASHBOARD
+  // 2. SUPER ADMIN DASHBOARD (Deprecated on Hub-integrated site — redirects to unified Admin V2)
   if (view === 'super_admin' && currentUser?.role === 'super_admin') {
+    if (integratedWithHub) {
+      const lang = isArabic ? 'ar' : 'en';
+      window.location.replace(`/${lang}/hub/admin/stores`);
+      return null;
+    }
     return (
       <>
         <InAppBrowserBanner
@@ -733,8 +766,13 @@ export const App: React.FC = () => {
     );
   }
 
-  // 5. SUPER ADMIN LOGIN VIEW
+  // 5. SUPER ADMIN LOGIN VIEW (Deprecated on Hub-integrated site — redirects to unified Hub)
   if (view === 'login') {
+    if (integratedWithHub) {
+      const lang = isArabic ? 'ar' : 'en';
+      window.location.replace(`/${lang}/hub`);
+      return null;
+    }
     return (
       <>
         <LoginView
@@ -778,8 +816,10 @@ export const App: React.FC = () => {
         currentUser={currentUser}
         onOpenDemo={handleOpenDemo}
         onOpenDashboard={() => {
+          const lang = isArabic ? 'ar' : 'en';
           if (currentUser?.role === 'super_admin') {
-            navigateTo('super_admin');
+            if (integratedWithHub) window.location.assign(`/${lang}/hub/admin/stores`);
+            else navigateTo('super_admin');
           } else if (currentUser?.role === 'merchant') {
             navigateTo('store_owner');
           } else {
@@ -787,23 +827,28 @@ export const App: React.FC = () => {
           }
         }}
         onOpenMerchantLogin={() => {
-          if (currentUser) {
-            navigateTo('store_owner');
+          const lang = isArabic ? 'ar' : 'en';
+          if (currentUser?.role === 'super_admin' && integratedWithHub) {
+            window.location.assign(`/${lang}/hub/admin/stores`);
+          } else if (currentUser) {
+            navigateTo(currentUser.role === 'super_admin' ? 'super_admin' : 'store_owner');
           } else {
             openMerchantAccess();
           }
         }}
         onOpenStorefront={handleOpenStorefront}
         onOpenSetup={() => {
+          const lang = isArabic ? 'ar' : 'en';
           if (currentUser?.role === 'merchant') {
             navigateTo('store_owner');
           } else if (currentUser?.role === 'super_admin') {
-            navigateTo('super_admin');
+            if (integratedWithHub) window.location.assign(`/${lang}/hub/admin/stores`);
+            else navigateTo('super_admin');
           } else {
             openMerchantAccess('signup');
           }
         }}
-        onLogout={() => handleLogout('merchant_login')}
+        onLogout={() => handleLogout('landing')}
       />
       <Footer />
     </>
