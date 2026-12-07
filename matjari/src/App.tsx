@@ -849,6 +849,31 @@ export const App: React.FC = () => {
           }
         }}
         onLogout={() => handleLogout('landing')}
+        pwaInstall={{
+          isInstalled: pwa.isInstalled,
+          isMobile: pwa.isMobile,
+          onInstall: () => void pwa.triggerInstall(),
+        }}
+      />
+      <PwaInstallSheet
+        isOpen={pwa.showGuideModal}
+        onClose={() => pwa.setShowGuideModal(false)}
+        isArabic={isArabic}
+        isIOS={pwa.isIOS}
+        isAndroid={pwa.isAndroid}
+        isMobile={pwa.isMobile}
+        isInAppBrowser={pwa.inAppBrowser.isInApp}
+        inAppName={isArabic ? pwa.inAppBrowser.appNameAr : pwa.inAppBrowser.appNameEn}
+        canPromptNatively={pwa.canPromptNatively}
+        externalChromeUrl={pwa.externalChromeUrl}
+        onDirectInstall={() => void pwa.triggerInstall()}
+        appName={isArabic ? 'متجري من دعيدر — إدارة المتاجر' : 'Matjari by Daidar — Store Manager'}
+        appIcon="/matjari/icons/icon-192.png"
+      />
+      <PwaInstallSuccessToast
+        visible={pwa.justInstalled}
+        onDismiss={pwa.dismissJustInstalled}
+        isArabic={isArabic}
       />
       <Footer />
     </>
