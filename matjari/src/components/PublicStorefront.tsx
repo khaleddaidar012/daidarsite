@@ -141,7 +141,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
   const storeStatus = store?.effective_status || (store?.is_active === 1 ? 'active' : 'awaiting_activation');
   const canOrder = embeddedPreview || isDemo ? true : !!store && ['active', 'trial'].includes(storeStatus);
+  // M11 Strict Buyer Privacy: upgrade/subscription banners are strictly owner-only, never visible to public buyers.
   const needsUpgrade =
+    isStoreOwner &&
     !embeddedPreview &&
     !isDemo &&
     !!store &&
@@ -396,7 +398,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     >
       {/* 1. THEME ANNOUNCEMENT RIBBON + NAVBAR */}
       <header className={`${embeddedPreview ? 'relative' : 'sticky top-0'} z-30 backdrop-blur-md transition-colors ${headerClass}`}>
-        {store && needsUpgrade && (
+        {store && needsUpgrade && isStoreOwner && !isDemo && (
           <UpgradeBanner
             compact
             isArabic={isArabic}

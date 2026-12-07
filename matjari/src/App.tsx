@@ -57,7 +57,8 @@ export const App: React.FC = () => {
 
   const pwa = usePwaInstall({
     contextKey: pwaContextKey,
-    autoPromptEnabled: !isLoading && Boolean(pwaContextKey),
+    // M12: Never auto-open PWA install modal on first merchant dashboard visit; keep manual install option available.
+    autoPromptEnabled: !isLoading && view === 'storefront' && Boolean(pwaContextKey),
   });
 
   useEffect(() => {

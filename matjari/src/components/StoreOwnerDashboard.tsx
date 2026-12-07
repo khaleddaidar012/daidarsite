@@ -25,7 +25,15 @@ import EcosystemPanel from '../../../shared/EcosystemPanel';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildDaidarSupportWhatsAppUrl, normalizeWhatsAppPhone } from '../../../shared/whatsapp';
 import { storefrontUrl, preferredStorefrontUrl } from '../services/storefront-url';
-import { displayStorePlan, freeStorePlanName, isPaidStoreSubscription, effectiveStoreStatus } from '../../lib/store-status';
+import {
+  displayStorePlan,
+  freeStorePlanName,
+  isPaidStoreSubscription,
+  isTrialStoreSubscription,
+  effectiveStoreStatus,
+  trialStorePlanName,
+  TRIAL_DURATION_DAYS,
+} from '../../lib/store-status';
 import {
   clearStoreDraft,
   normalizeSlugInput,
@@ -61,6 +69,9 @@ import {
   CheckCircle2,
   QrCode,
   User as UserIcon,
+  Sparkles,
+  Clock,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface PwaInstallControls {
@@ -81,7 +92,7 @@ interface Props {
   pwaInstall?: PwaInstallControls;
 }
 
-type Tab = 'overview' | 'products' | 'inventory' | 'finance' | 'orders' | 'settings' | 'subscription' | 'domains';
+type Tab = 'overview' | 'products' | 'orders' | 'settings' | 'subscription' | 'domains';
 type SeenOrders = { latestCreatedAt: string | null; idsAtLatest: string[] };
 
 function ordersSnapshot(orders: StoreOrder[]): SeenOrders {
@@ -133,6 +144,11 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   const [selectedOrder, setSelectedOrder] = useState<StoreOrder | null>(null);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [publishModalOpen, setPublishModalOpen] = useState(false);
+  const [publishConsent, setPublishConsent] = useState(false);
+  const [publishingTrial, setPublishingTrial] = useState(false);
+  const [publishError, setPublishError] = useState('');
   const [autoOpenAddProduct, setAutoOpenAddProduct] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [newStoreTheme, setNewStoreTheme] = useState<StoreThemeId>(DEFAULT_STORE_THEME);
@@ -288,37 +304,70 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     return () => {window.clearInterval(timer);window.removeEventListener('focus',refreshSubscription)};
   }, [store?.id, syncOrderNotifications]);
 
-  const effectiveStatus=store?effectiveStoreStatus(user.is_active??1,store.is_active,subscription):'awaiting_activation';
+  const effectiveStatus = store ? effectiveStoreStatus(user.is_active ?? 1, store.is_active, subscription) : 'awaiting_activation';
 
   const active = !!store && ['active', 'trial'].includes(effectiveStatus);
+  const isDraftPrep = !!store && !store.is_active && subscription?.status === 'awaiting_activation';
+  const canManageCatalog = active || isDraftPrep;
   const paidSubscription = subscription
     ? typeof subscription.is_paid === 'boolean'
       ? subscription.is_paid
       : isPaidStoreSubscription(subscription)
     : false;
-  const hasActivePaid=!!store&&paidSubscription&&effectiveStatus==='active';
-  const needsUpgrade=!!store&&!hasActivePaid;
-  const currentPlanLabel = hasActivePaid ? displayStorePlan(subscription, ar) : freeStorePlanName(ar);
+  const isTrialSub = !!subscription && !paidSubscription && isTrialStoreSubscription(subscription);
+  const isTrialActive = !!store && effectiveStatus === 'trial';
+  const isTrialExpired = !!store && isTrialSub && effectiveStatus === 'expired';
+  const hasActivePaid = !!store && paidSubscription && effectiveStatus === 'active';
+  const needsUpgrade = !!store && !hasActivePaid;
+  const trialEligible = Boolean(store?.trial_eligible) && !active && !hasActivePaid;
+  const remainingDays = subscription?.remaining_days ?? null;
+  const remainingHours = subscription?.remaining_hours ?? null;
+  const trialWarning = Boolean(subscription?.trial_warning);
+  const currentPlanLabel = hasActivePaid
+    ? displayStorePlan(subscription, ar)
+    : isTrialActive || isTrialExpired
+      ? trialStorePlanName(ar)
+      : freeStorePlanName(ar);
   const ecosystemStatus = hasActivePaid
     ? 'active'
-    : paidSubscription
-      ? effectiveStatus
-      : store?.is_active === 1
-        ? 'free'
-        : effectiveStatus;
+    : isTrialActive
+      ? 'trial'
+      : paidSubscription
+        ? effectiveStatus
+        : store?.is_active === 1
+          ? 'free'
+          : effectiveStatus;
   const status = !store
     ? text('لا يوجد متجر بعد', 'No store yet')
     : hasActivePaid
       ? text('متجرك فعّال', 'Store active')
-      : effectiveStatus === 'expired'
-        ? text('الاشتراك منتهي', 'Subscription expired')
-        : effectiveStatus === 'suspended'
-          ? text('المتجر موقوف', 'Store suspended')
-          : effectiveStatus === 'scheduled'
-            ? text('الاشتراك لم يبدأ بعد', 'Subscription has not started')
-            : !store.is_active
-              ? text('بانتظار التفعيل', 'Pending activation')
-              : freeStorePlanName(ar);
+      : isTrialActive
+        ? text('أنت في الفترة التجريبية', 'Free trial active')
+        : isTrialExpired
+          ? text('انتهت التجربة المجانية', 'Free trial ended')
+          : effectiveStatus === 'expired'
+            ? text('الاشتراك منتهي', 'Subscription expired')
+            : effectiveStatus === 'suspended'
+              ? text('المتجر موقوف', 'Store suspended')
+              : effectiveStatus === 'scheduled'
+                ? text('الاشتراك لم يبدأ بعد', 'Subscription has not started')
+                : isDraftPrep
+                  ? text('قيد التجهيز', 'In setup')
+                  : !store.is_active
+                    ? text('بانتظار التفعيل', 'Pending activation')
+                    : freeStorePlanName(ar);
+
+  const formattedTrialEnd = subscription?.end_date ? subscription.end_date.slice(0, 10) : '';
+  const trialCountdownLabel = isTrialActive
+    ? remainingHours !== null && remainingHours > 0 && remainingHours <= 24
+      ? text(`متبقي ${remainingHours.toLocaleString('ar-EG')} ساعة`, `${remainingHours}h remaining`)
+      : remainingDays !== null
+        ? text(`متبقي ${remainingDays.toLocaleString('ar-EG')} يومًا`, `${remainingDays} days remaining`)
+        : text('تجربة مجانية نشطة', 'Free trial active')
+    : '';
+  const projectedTrialEnd = new Date(Date.now() + TRIAL_DURATION_DAYS * 86400000).toISOString().slice(0, 10);
+  const hasValidWhatsapp = Boolean(store && normalizeWhatsAppPhone(store.whatsapp_number));
+  const readyForTrialPublish = Boolean(store && trialEligible && products.length >= 1 && hasValidWhatsapp);
 
   const [preferredUrl, setPreferredUrl] = useState('');
   useEffect(() => {
@@ -344,15 +393,13 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     [orders]
   );
 
-  const tabs: { id: Tab; label: string; Icon: typeof Home; soon?: boolean }[] = [
+  const tabs: { id: Tab; label: string; Icon: typeof Home }[] = [
     { id: 'overview', label: text('الرئيسية', 'Overview'), Icon: Home },
     { id: 'products', label: text('المنتجات', 'Products'), Icon: Package },
     { id: 'orders', label: text('الطلبات', 'Orders'), Icon: ShoppingBag },
     { id: 'settings', label: text('بيانات المتجر', 'Store details'), Icon: Settings },
     { id: 'subscription', label: text('الاشتراك والدعم', 'Subscription'), Icon: CreditCard },
     { id: 'domains', label: text('الدومين', 'Domain'), Icon: Globe },
-    { id: 'inventory', label: text('المخزون', 'Inventory'), Icon: Boxes, soon: true },
-    { id: 'finance', label: text('الحسابات', 'Finance'), Icon: Wallet, soon: true },
   ];
 
   const normalizeSearch = (value: string) =>
@@ -619,6 +666,29 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     }
   }
 
+  async function handlePublishTrial() {
+    if (!store || publishingTrial) return;
+    if (!publishConsent) {
+      setPublishError(text('يرجى تفعيل خانة الموافقة أولًا قبل بدء الفترة التجريبية.', 'Please confirm your consent first.'));
+      return;
+    }
+    setPublishingTrial(true);
+    setPublishError('');
+    try {
+      const res = await api.publishStoreTrial(true);
+      setStore(res.store);
+      setSubscription(res.subscription);
+      setPublishModalOpen(false);
+      setPublishConsent(false);
+      showToast(text('تم نشر متجرك وبدء التجربة المجانية لمدة 14 يومًا!', 'Your store is live with a 14-day free trial!'));
+      await load();
+    } catch (err) {
+      setPublishError(err instanceof Error ? err.message : text('تعذر نشر المتجر. حاول مرة أخرى.', 'Could not publish store.'));
+    } finally {
+      setPublishingTrial(false);
+    }
+  }
+
   const storeLogo = store?.logo_data || '/matjari/icons/icon-192.png';
   const statusDotColor = hasActivePaid
     ? 'bg-emerald-500'
@@ -628,7 +698,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
         ? 'bg-rose-500'
         : 'bg-amber-500';
 
-  const isMoreTabActive = ['settings', 'domains', 'inventory', 'finance'].includes(tab);
+  const isMoreTabActive = ['settings', 'domains'].includes(tab);
 
   return (
     <div dir={ar ? 'rtl' : 'ltr'} className="min-h-screen bg-[#f4f8fc] text-slate-900 pb-bottom-nav font-cairo">
@@ -758,22 +828,11 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
             {store && (
               <button
                 type="button"
-                onClick={() => onPreviewStore(store.id)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-4 py-2.5 text-xs font-extrabold text-sky-800 cursor-pointer"
-              >
-                <ExternalLink size={15} />
-                <span>{text('معاينة المتجر', 'Preview')}</span>
-              </button>
-            )}
-
-            {store && (
-              <button
-                type="button"
-                onClick={() => void copy()}
+                onClick={() => setIsShareModalOpen(true)}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0084d6] hover:bg-[#0074bd] px-4 py-2.5 text-xs font-extrabold text-white cursor-pointer"
               >
-                {copied ? <Check size={15} /> : <Copy size={15} />}
-                <span>{copied ? text('تم النسخ', 'Copied') : text('نسخ رابط المتجر', 'Copy link')}</span>
+                <Share2 size={15} />
+                <span>{text('مشاركة المتجر', 'Share store')}</span>
               </button>
             )}
 
@@ -791,25 +850,89 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
       {/* ── MAIN WORKSPACE CONTENT ── */}
       <main className="mx-auto max-w-6xl space-y-4 sm:space-y-5 px-3.5 sm:px-6 py-4 sm:py-6">
-        {/* Desktop Unified Ecosystem Panel */}
-        <div className="hidden lg:block">
-          <EcosystemPanel
-            system="store"
-            ar={ar}
-            storePlan={store ? { id: store.id, name: currentPlanLabel, status: ecosystemStatus } : undefined}
-          />
-        </div>
+        {/* M11: Owner-Only Trial Active / Trial Expired / Upgrade Banner */}
+        {store && isTrialActive && (
+          <section
+            aria-label={text('حالة الفترة التجريبية', 'Free trial status')}
+            className={`rounded-3xl border p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+              trialWarning
+                ? 'border-amber-300 bg-amber-50/90 text-amber-950'
+                : 'border-sky-200 bg-sky-50/80 text-[#071B33]'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl ${trialWarning ? 'bg-amber-200/80 text-amber-900' : 'bg-[#0084d6] text-white'}`}>
+                {trialWarning ? <Clock className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
+              </span>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="text-sm sm:text-base font-black">
+                    {text('أنت في الفترة التجريبية', 'You are on your free trial')}
+                  </strong>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-black ${trialWarning ? 'bg-amber-200 text-amber-950' : 'bg-white border border-sky-200 text-[#0084d6]'}`}>
+                    {trialCountdownLabel}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-medium opacity-90">
+                  {text(
+                    `تنتهي التجربة في: ${formattedTrialEnd} — يمكنك الاشتراك في أي وقت وتبدأ مدتك المدفوعة بعد انتهاء الأيام التجريبية المتبقية دون خسارة أي يوم.`,
+                    `Trial ends on: ${formattedTrialEnd} — subscribe anytime and your paid term begins after your remaining trial days end.`
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={goToUpgrade}
+                className="min-h-[44px] rounded-2xl bg-[#0084d6] hover:bg-[#0070b8] px-4 py-2 text-xs sm:text-sm font-black text-white shadow-sm cursor-pointer"
+              >
+                {trialWarning ? text('اشترك الآن', 'Subscribe now') : text('تفاصيل الاشتراك', 'Subscription details')}
+              </button>
+            </div>
+          </section>
+        )}
 
-        {/* Upgrade Banner */}
-        {store && needsUpgrade && (
+        {store && isTrialExpired && (
+          <section
+            aria-label={text('انتهت التجربة المجانية', 'Free trial ended')}
+            className="rounded-3xl border border-rose-200 bg-rose-50/90 p-4 sm:p-5 text-rose-950 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-rose-200/80 text-rose-800">
+                <Clock className="w-5 h-5" />
+              </span>
+              <div className="space-y-1">
+                <strong className="block text-sm sm:text-base font-black">
+                  {text('انتهت التجربة المجانية', 'Your 14-day free trial has ended')}
+                </strong>
+                <p className="text-xs sm:text-sm font-medium text-rose-900">
+                  {text(
+                    'كل منتجاتك وطلباتك وبياناتك محفوظة بأمان. المتجر لا يستقبل طلبات جديدة حاليًا — اشترك الآن لاستعادة نفس المتجر فورًا.',
+                    'All your products and orders are safely preserved. Subscribe now to restore your exact store immediately.'
+                  )}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={goToUpgrade}
+              className="min-h-[44px] rounded-2xl bg-[#071B33] hover:bg-[#0d2d54] px-5 py-2.5 text-xs sm:text-sm font-black text-white shrink-0 cursor-pointer"
+            >
+              {text('اشترك واستعد متجرك', 'Subscribe & restore store')}
+            </button>
+          </section>
+        )}
+
+        {store && needsUpgrade && !isTrialActive && !isTrialExpired && !isDraftPrep && (
           <UpgradeBanner
             isArabic={ar}
             onAction={goToUpgrade}
             subtitle={
               effectiveStatus === 'expired'
                 ? text(
-                  'انتهى اشتراكك المدفوع؛ جدّد اشتراكك لاستعادة جميع المزايا.',
-                  'Your paid subscription expired. Renew to restore full access.'
+                  'انتهى اشتراكك المدفوع؛ بياناتك وطلباتك محفوظة. جدّد اشتراكك لاستعادة استقبال الطلبات.',
+                  'Your paid subscription expired; your data is preserved. Renew to restore orders.'
                 )
                 : text(
                   'متجرك يعمل حاليًا على الباقة المجانية. اشترك لترقية الحساب وتفعيل المزايا.',
@@ -1020,20 +1143,15 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
               aria-label={text('أقسام المتجر', 'Store sections')}
               className="hidden lg:flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm"
             >
-              {tabs.map(({ id, label, Icon, soon }) => (
+              {tabs.map(({ id, label, Icon }) => (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => {
-                    if (!soon) openTab(id);
-                  }}
-                  disabled={soon}
+                  onClick={() => openTab(id)}
                   aria-current={tab === id ? 'page' : undefined}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-extrabold transition-all ${tab === id
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-extrabold transition-all cursor-pointer ${tab === id
                     ? 'bg-[#071B33] text-white shadow-sm'
-                    : soon
-                      ? 'cursor-not-allowed bg-slate-50 text-slate-400'
-                      : 'text-slate-600 hover:bg-slate-100 cursor-pointer'
+                    : 'text-slate-600 hover:bg-slate-100'
                     }`}
                 >
                   <Icon size={17} />
@@ -1043,33 +1161,55 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                       {unreadOrderCount > 99 ? '99+' : unreadOrderCount.toLocaleString(ar ? 'ar-EG' : 'en-US')}
                     </span>
                   )}
-                  {soon && (
-                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-700">
-                      {text('قريبًا', 'Soon')}
-                    </span>
-                  )}
                 </button>
               ))}
             </nav>
 
-            {/* Pending/Expired Store Notice */}
-            {!active && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm leading-relaxed text-amber-900">
-                <strong className="block font-black mb-1">{status}</strong>
-                <p>
-                  {!store.is_active
-                    ? text(
-                      'تقدر تعاين متجرك وتراجع بياناته. لاستكمال التفعيل، افتح «الاشتراك» وأرسل الإيصال للمراجعة.',
-                      'Preview your store while activation is pending. Open Subscription to activate.'
-                    )
-                    : text(
-                      'بياناتك وطلباتك محفوظة. افتح «الاشتراك» لإرسال طلب التجديد.',
-                      'Your data is safe. Open Subscription to renew.'
-                    )}
-                </p>
-                <a href={support} target="_blank" rel="noreferrer" className="inline-block mt-2 font-black underline">
-                  {text('التواصل مع الدعم', 'Contact support')}
-                </a>
+            {/* Pending Store Notice (only for non-trial-expired states) */}
+            {!active && !isTrialExpired && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm leading-relaxed text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <strong className="block font-black mb-1">{status}</strong>
+                  <p>
+                    {isDraftPrep && trialEligible
+                      ? text(
+                        'متجرك الآن في وضع التجهيز: أضف أول منتج وراجع رقم الواتساب، ثم اضغط «نشر المتجر وبدء التجربة (14 يومًا مجانًا)».',
+                        'Your store is in setup mode: add your first product and verify WhatsApp, then click "Publish & start 14-day free trial".'
+                      )
+                      : !store.is_active
+                        ? text(
+                          'تقدر تعاين متجرك وتراجع بياناته. لاستكمال التفعيل، افتح «الاشتراك والدعم» وأرسل طلب التفعيل.',
+                          'Preview your store while activation is pending. Open Subscription to activate.'
+                        )
+                        : text(
+                          'بياناتك وطلباتك محفوظة. افتح «الاشتراك والدعم» لإرسال طلب التجديد.',
+                          'Your data is safe. Open Subscription to renew.'
+                        )}
+                  </p>
+                </div>
+                {trialEligible && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!readyForTrialPublish) {
+                        if (products.length === 0) {
+                          setAutoOpenAddProduct(true);
+                          openTab('products');
+                        } else {
+                          openTab('settings');
+                        }
+                        return;
+                      }
+                      setPublishError('');
+                      setPublishConsent(false);
+                      setPublishModalOpen(true);
+                    }}
+                    className="min-h-[44px] rounded-2xl bg-[#0084d6] hover:bg-[#0070b8] px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>{text('نشر المتجر وبدء التجربة (14 يومًا مجانًا)', 'Publish & start 14-day free trial')}</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -1105,22 +1245,12 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleOwnerPreview(store.id)}
+                        onClick={() => setIsShareModalOpen(true)}
                         className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0099DC] hover:bg-[#14a9ea] px-4 py-2.5 text-xs font-black text-white shadow-md active:scale-95 transition-all cursor-pointer"
                       >
-                        <ExternalLink className="w-4 h-4" />
-                        <span>{text('معاينة المتجر', 'Open store')}</span>
+                        <Share2 className="w-4 h-4" />
+                        <span>{text('مشاركة المتجر', 'Share store')}</span>
                       </button>
-                      {active && (
-                        <button
-                          type="button"
-                          onClick={() => void shareStore()}
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white/15 hover:bg-white/20 border border-white/20 px-4 py-2.5 text-xs font-extrabold text-white active:scale-95 transition-all cursor-pointer"
-                        >
-                          <Share2 className="w-4 h-4" />
-                          <span>{text('مشاركة', 'Share')}</span>
-                        </button>
-                      )}
                     </div>
                   </div>
                 </section>
@@ -1150,11 +1280,11 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                         </p>
                       </div>
 
-                      {products.length === 0 && (
+                      {products.length === 0 ? (
                         <button
                           type="button"
                           onClick={() => {
-                            if (active) {
+                            if (canManageCatalog) {
                               setAutoOpenAddProduct(true);
                               openTab('products');
                             } else {
@@ -1164,9 +1294,26 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                           className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] text-white text-xs sm:text-sm font-black shadow-md flex items-center justify-center gap-2 shrink-0 cursor-pointer"
                         >
                           <Plus className="w-4 h-4" />
-                          <span>{active ? text('أضف أول منتج', 'Add first product') : text('استكمال تفعيل المتجر', 'Activate store')}</span>
+                          <span>{canManageCatalog ? text('أضف أول منتج', 'Add first product') : text('استكمال تفعيل المتجر', 'Activate store')}</span>
                         </button>
-                      )}
+                      ) : trialEligible ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!hasValidWhatsapp) {
+                              openTab('settings');
+                              return;
+                            }
+                            setPublishError('');
+                            setPublishConsent(false);
+                            setPublishModalOpen(true);
+                          }}
+                          className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] text-white text-xs sm:text-sm font-black shadow-md flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+                        >
+                          <Sparkles className="w-4 h-4" />
+                          <span>{text('نشر المتجر وبدء التجربة (14 يومًا مجانًا)', 'Publish & start 14-day trial')}</span>
+                        </button>
+                      ) : null}
                     </div>
 
                     {/* Data-driven checklist (completion comes from actual store data, persisted automatically) */}
@@ -1176,7 +1323,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                           done: products.length > 0,
                           label: text('إضافة أول منتج', 'Add first product'),
                           onClick: () => {
-                            if (active) {
+                            if (canManageCatalog) {
                               setAutoOpenAddProduct(true);
                               openTab('products');
                             } else {
@@ -1185,7 +1332,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                           },
                         },
                         {
-                          done: Boolean(normalizeWhatsAppPhone(store.whatsapp_number)),
+                          done: hasValidWhatsapp,
                           label: text('بيانات استقبال الطلبات', 'Order contact details'),
                           onClick: () => openTab('settings'),
                         },
@@ -1196,8 +1343,18 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                         },
                         {
                           done: active,
-                          label: text('نشر وتفعيل المتجر', 'Publish & activate store'),
-                          onClick: () => openTab('subscription'),
+                          label: trialEligible
+                            ? text('نشر المتجر وبدء التجربة (14 يومًا)', 'Publish & start 14-day trial')
+                            : text('نشر وتفعيل المتجر', 'Publish & activate store'),
+                          onClick: () => {
+                            if (trialEligible && readyForTrialPublish) {
+                              setPublishError('');
+                              setPublishConsent(false);
+                              setPublishModalOpen(true);
+                            } else {
+                              openTab('subscription');
+                            }
+                          },
                         },
                       ].map((step) => (
                         <button
@@ -1284,7 +1441,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     className="rounded-2xl border border-slate-200/90 bg-white p-4 text-start shadow-sm hover:border-sky-300 active:scale-[0.98] transition-all cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-500">{text('ملخص المبيعات', 'Sales total')}</span>
+                      <span className="text-xs font-bold text-slate-500">{text('قيمة الطلبات', 'Orders value')}</span>
                       <span className="grid h-8 w-8 place-items-center rounded-xl bg-amber-50 text-amber-600">
                         <TrendingUp className="w-4 h-4" />
                       </span>
@@ -1294,16 +1451,19 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                         ? '—'
                         : `${totalSalesAmount.toLocaleString(ar ? 'ar-EG' : 'en-US')} ${store.currency}`}
                     </strong>
+                    <span className="block text-[10.5px] font-semibold text-slate-400 mt-0.5">
+                      {text('بدون الطلبات الملغاة', 'Excluding cancelled')}
+                    </span>
                   </button>
                 </section>
                 )}
 
-                {/* Quick Actions Grid (All 7 Requested Actions) */}
+                {/* M12 Focused Quick Actions (No duplicate Copy/Preview/QR cards — consolidated in Share modal) */}
                 <section className="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm">
                   <h3 className="text-sm sm:text-base font-black text-slate-900 mb-3.5">
                     {text('إجراءات سريعة', 'Quick actions')}
                   </h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                     <button
                       type="button"
                       onClick={() => {
@@ -1335,40 +1495,14 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
                     <button
                       type="button"
-                      onClick={() => onPreviewStore(store.id)}
-                      className="min-h-[56px] rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
+                      onClick={() => setIsShareModalOpen(true)}
+                      className="min-h-[56px] rounded-2xl border border-sky-200 bg-sky-50/60 hover:bg-sky-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
                     >
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200 text-sky-600">
-                        <ExternalLink className="w-5 h-5" />
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-sky-200 text-[#0084d6]">
+                        <Share2 className="w-5 h-5" />
                       </span>
                       <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
-                        {text('معاينة المتجر', 'Preview store')}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void copy()}
-                      className="min-h-[56px] rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
-                    >
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200 text-emerald-600">
-                        {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
-                      </span>
-                      <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
-                        {copied ? text('تم النسخ!', 'Copied!') : text('نسخ رابط المتجر', 'Copy store link')}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsQrModalOpen(true)}
-                      className="min-h-[56px] rounded-2xl border border-sky-200 bg-sky-50/70 hover:bg-sky-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
-                    >
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0084d6] text-white shadow-sm">
-                        <QrCode className="w-5 h-5" />
-                      </span>
-                      <span className="text-xs sm:text-sm font-black text-sky-950 leading-snug">
-                        {text('طباعة رابط المتجر QR', 'Print Store QR')}
+                        {text('مشاركة المتجر و QR', 'Share & QR')}
                       </span>
                     </button>
 
@@ -1381,127 +1515,45 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                         <Settings className="w-5 h-5" />
                       </span>
                       <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
-                        {text('تعديل بيانات المتجر', 'Edit store info')}
+                        {text('بيانات المتجر', 'Store details')}
                       </span>
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void shareStore()}
-                      className="min-h-[56px] rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 p-3 text-start flex items-center gap-2.5 active:scale-[0.98] transition-all cursor-pointer"
-                    >
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white border border-slate-200 text-violet-600">
-                        <Share2 className="w-5 h-5" />
-                      </span>
-                      <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
-                        {text('مشاركة المتجر', 'Share store')}
-                      </span>
-                    </button>
-
-                    {pwaInstall && !pwaInstall.isInstalled && (
-                      <button
-                        type="button"
-                        onClick={pwaInstall.onInstall}
-                        className="btn-gold-install col-span-2 sm:col-span-1 lg:col-span-2 min-h-[56px] rounded-2xl p-3 text-start flex items-center gap-3 cursor-pointer"
-                      >
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#1f1500]/15 border border-[#1f1500]/20 text-[#1f1500]">
-                          <Download className="w-5 h-5 gold-icon-bob" />
-                        </span>
-                        <div className="min-w-0">
-                          <span className="block text-xs sm:text-sm font-black leading-snug text-[#1f1500]">
-                            {pwaInstall.isMobile
-                              ? text('إضافة إلى الشاشة الرئيسية', 'Add to Home Screen')
-                              : text('تثبيت التطبيق', 'Install App')}
-                          </span>
-                          <span className="block text-[10.5px] font-bold text-[#3f2c00]">
-                            {text('وصول فوري كتطبيق مستقل', 'Instant standalone app access')}
-                          </span>
-                        </div>
-                      </button>
-                    )}
                   </div>
                 </section>
 
-                {/* Store Link & Custom Domain Card */}
-                <section className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-4">
-                  <div className="flex flex-col gap-4">
-                    <div className="min-w-0">
-                      <h3 className="font-black text-slate-900">{text('رابط متجرك المباشر', 'Your direct store link')}</h3>
-                      <p dir="ltr" className="mt-2 break-all rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs sm:text-sm font-mono font-bold text-sky-800">
-                        {storeUrl}
+                {/* M12 Honest Onboarding & Support Card */}
+                <section className="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                      <Headphones className="w-5 h-5" />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-black text-slate-900">
+                        {text('تحتاج مساعدة في تجهيز متجرك؟', 'Need help setting up your store?')}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-600 font-medium leading-relaxed">
+                        {text(
+                          'فريق دعيدر يساعدك في تجهيز أول 5 منتجات ومراجعة إعدادات استقبال الطلبات عبر واتساب الدعم.',
+                          'Daidar team can help you set up your first 5 products and review your order flow on WhatsApp.'
+                        )}
                       </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => void copy()}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-4 py-2 text-xs sm:text-sm font-black text-slate-800 transition-colors cursor-pointer"
-                      >
-                        {copied ? <Check size={16} className="text-emerald-600" /> : <Copy size={16} className="text-emerald-600" />}
-                        <span>{copied ? text('تم النسخ!', 'Copied!') : text('نسخ الرابط', 'Copy link')}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onPreviewStore(store.id)}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-4 py-2 text-xs sm:text-sm font-black text-slate-800 transition-colors cursor-pointer"
-                      >
-                        <ExternalLink size={16} className="text-sky-600" />
-                        <span>{text('معاينة المتجر', 'Preview store')}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setIsQrModalOpen(true)}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#0084d6] hover:bg-[#0070b8] px-4 py-2 text-xs sm:text-sm font-black text-white shadow-sm transition-colors cursor-pointer"
-                      >
-                        <QrCode size={17} />
-                        <span>{text('طباعة رابط المتجر QR', 'Print Store QR')}</span>
-                      </button>
-
-                      {!hasDomain && (
-                        <button
-                          type="button"
-                          onClick={() => openTab('domains')}
-                          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-4 py-2 text-xs sm:text-sm font-black text-sky-800 cursor-pointer"
-                        >
-                          <Globe size={16} />
-                          <span>{text('ربط دومين خاص لمتجرك', 'Connect custom domain')}</span>
-                        </button>
-                      )}
-                    </div>
                   </div>
-
-                  {!hasDomain && (
-                    <div className="pt-2 border-t border-slate-100">
-                      <button
-                        type="button"
-                        onClick={() => setShowDomainHelp((v) => !v)}
-                        aria-expanded={showDomainHelp}
-                        className="inline-flex items-center gap-2 text-xs font-extrabold text-sky-700 hover:underline cursor-pointer"
-                      >
-                        <span>{text('كيف يعمل الدومين الخاص؟', 'How does a custom domain work?')}</span>
-                        <span>{showDomainHelp ? '−' : '+'}</span>
-                      </button>
-                      {showDomainHelp && (
-                        <div className="mt-3 rounded-2xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600 space-y-2">
-                          <p>
-                            {text(
-                              'بعد ربط دومينك الخاص، يفتح العميل متجرك مباشرة من عنوانك (مثل https://yourshop.com) بدلاً من الرابط الحالي.',
-                              'After connecting your own domain, customers visit your store directly at your brand address.'
-                            )}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <a
+                    href={support}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[42px] rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-4 py-2 text-xs font-black text-emerald-800 inline-flex items-center justify-center gap-1.5 shrink-0"
+                  >
+                    <span>{text('تواصل مع الدعم عبر واتساب', 'Chat on WhatsApp')}</span>
+                  </a>
                 </section>
               </div>
             )}
 
-            {/* ── TAB 2: PRODUCTS ── */}
+            {/* ── TAB 2: PRODUCTS (Available in both active and M09 draft-prep state) ── */}
             {tab === 'products' &&
-              (active ? (
+              (canManageCatalog ? (
                 <ProductsView
                   products={products}
                   store={store}
@@ -1515,7 +1567,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                 />
               ) : (
                 <div className="rounded-3xl border border-slate-200 bg-white p-6 text-sm font-bold text-slate-700">
-                  {text('إدارة المنتجات متاحة بعد تفعيل المتجر والاشتراك.', 'Product editing requires an active store.')}
+                  {text('تعديل المنتجات متاح بعد تجديد الاشتراك، بينما يمكنك مراجعة الطلبات السابقة في أي وقت.', 'Product editing requires an active subscription; past orders remain viewable.')}
                 </div>
               ))}
 
@@ -1704,52 +1756,67 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
               </section>
             )}
 
-            {/* ── TAB 4: SETTINGS ── */}
-            {tab === 'settings' &&
-              (active ? (
-                <SettingsView store={store} products={products} onRefresh={load} />
-              ) : (
-                <div className="space-y-5">
-                  <section className="rounded-3xl border border-slate-200 bg-white p-5 space-y-4">
-                    <div>
-                      <h2 className="font-black text-slate-900">{text('بيانات المتجر', 'Store details')}</h2>
-                      <p className="mt-2 break-words text-sm text-slate-600">
-                        {store.name} · {store.activity_type} · <span dir="ltr">{store.whatsapp_number}</span>
-                      </p>
-                      {!normalizeWhatsAppPhone(store.whatsapp_number) && (
-                        <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
-                          {text(
-                            'تنبيه: رقم الواتساب المحفوظ غير صالح لرابط واتساب، لذلك لن يظهر زر واتساب المتجر حتى يتم تصحيحه.',
-                            'Notice: Saved WhatsApp number is invalid; the store WhatsApp button stays hidden until fixed.'
-                          )}
+            {/* ── TAB 4: SETTINGS (Editable in both active and M09 draft-prep state; EcosystemPanel moved here per M12) ── */}
+            {tab === 'settings' && (
+              <div className="space-y-5">
+                {canManageCatalog ? (
+                  <SettingsView store={store} products={products} onRefresh={load} />
+                ) : (
+                  <div className="space-y-5">
+                    <section className="rounded-3xl border border-slate-200 bg-white p-5 space-y-4">
+                      <div>
+                        <h2 className="font-black text-slate-900">{text('بيانات المتجر', 'Store details')}</h2>
+                        <p className="mt-2 break-words text-sm text-slate-600">
+                          {store.name} · {store.activity_type} · <span dir="ltr">{store.whatsapp_number}</span>
                         </p>
-                      )}
-                    </div>
-                    <StoreLogoUploader
-                      logoData={store.logo_data || ''}
-                      storeName={store.name}
+                        {!normalizeWhatsAppPhone(store.whatsapp_number) && (
+                          <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+                            {text(
+                              'تنبيه: رقم الواتساب المحفوظ غير صالح لرابط واتساب، لذلك لن يظهر زر واتساب المتجر حتى يتم تصحيحه.',
+                              'Notice: Saved WhatsApp number is invalid; the store WhatsApp button stays hidden until fixed.'
+                            )}
+                          </p>
+                        )}
+                      </div>
+                      <StoreLogoUploader
+                        logoData={store.logo_data || ''}
+                        storeName={store.name}
+                        isArabic={ar}
+                        onSaved={(nextLogo) => setStore((current) => (current ? { ...current, logo_data: nextLogo } : current))}
+                      />
+                    </section>
+                    <StoreThemePicker
+                      value={pendingSettingsTheme}
+                      savedValue={resolveStoreThemeId(store.theme_id)}
+                      onChange={setPendingSettingsTheme}
+                      onSave={saveStoreTheme}
                       isArabic={ar}
-                      onSaved={(nextLogo) => setStore((current) => (current ? { ...current, logo_data: nextLogo } : current))}
+                      store={store}
+                      products={products}
+                      title={text('تصميم (ثيم) واجهة المتجر', 'Storefront Theme')}
                     />
-                  </section>
-                  <StoreThemePicker
-                    value={pendingSettingsTheme}
-                    savedValue={resolveStoreThemeId(store.theme_id)}
-                    onChange={setPendingSettingsTheme}
-                    onSave={saveStoreTheme}
-                    isArabic={ar}
-                    store={store}
-                    products={products}
-                    title={text('تصميم (ثيم) واجهة المتجر', 'Storefront Theme')}
-                  />
-                </div>
-              ))}
+                  </div>
+                )}
+                <EcosystemPanel
+                  system="store"
+                  ar={ar}
+                  storePlan={{ id: store.id, name: currentPlanLabel, status: ecosystemStatus }}
+                />
+              </div>
+            )}
 
             {/* ── TAB 5: SUBSCRIPTION ── */}
             {tab === 'subscription' && (
               <section className="space-y-4 animate-fadeIn">
                 <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <h2 className="text-lg font-black text-slate-900">{text('حالة اشتراك المتجر', 'Store subscription status')}</h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-lg font-black text-slate-900">{text('حالة اشتراك المتجر', 'Store subscription status')}</h2>
+                    {isTrialActive && trialCountdownLabel && (
+                      <span className="rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-xs font-black text-[#0084d6]">
+                        {trialCountdownLabel}
+                      </span>
+                    )}
+                  </div>
                   <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                     <div className="rounded-2xl bg-slate-50 p-3.5">
                       <dt className="text-xs font-bold text-slate-500">{text('الخطة الحالية', 'Current plan')}</dt>
@@ -1762,16 +1829,42 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     <div className="rounded-2xl bg-slate-50 p-3.5">
                       <dt className="text-xs font-bold text-slate-500">{text('البداية', 'Starts')}</dt>
                       <dd dir="ltr" className="mt-1 font-black font-mono text-slate-900">
-                        {paidSubscription && subscription?.start_date ? subscription.start_date : '—'}
+                        {(paidSubscription || isTrialSub) && subscription?.start_date ? subscription.start_date.slice(0, 10) : '—'}
                       </dd>
                     </div>
                     <div className="rounded-2xl bg-slate-50 p-3.5">
                       <dt className="text-xs font-bold text-slate-500">{text('الانتهاء', 'Expires')}</dt>
                       <dd dir="ltr" className="mt-1 font-black font-mono text-slate-900">
-                        {paidSubscription && subscription?.end_date ? subscription.end_date : '—'}
+                        {(paidSubscription || isTrialSub) && subscription?.end_date ? subscription.end_date.slice(0, 10) : '—'}
                       </dd>
                     </div>
                   </dl>
+                  {trialEligible && (
+                    <div className="mt-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <p className="text-xs sm:text-sm font-bold text-slate-700">
+                        {text(
+                          'يمكنك بدء فترة تجريبية مجانية لمدة 14 يومًا بدون دفع مقدم بعد إضافة أول منتج.',
+                          'You can start a 14-day free trial with no upfront payment once your first product is added.'
+                        )}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!readyForTrialPublish) {
+                            setAutoOpenAddProduct(true);
+                            openTab('products');
+                            return;
+                          }
+                          setPublishError('');
+                          setPublishConsent(false);
+                          setPublishModalOpen(true);
+                        }}
+                        className="min-h-[42px] rounded-xl bg-[#0084d6] hover:bg-[#0070b8] px-4 py-2 text-xs font-black text-white shrink-0 cursor-pointer"
+                      >
+                        {text('نشر المتجر وبدء التجربة (14 يومًا)', 'Publish & start 14-day trial')}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
@@ -1952,31 +2045,6 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                       <span className="block text-sm font-black text-slate-900">{text('إدارة الدومين', 'Domain management')}</span>
                     </div>
                   </button>
-
-                  {/* Coming soon items preserved honestly */}
-                  <div className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 bg-slate-50/80 opacity-75">
-                    <div className="flex items-center gap-3">
-                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-200/70 text-slate-500 shrink-0">
-                        <Boxes className="w-5 h-5" />
-                      </span>
-                      <span className="text-sm font-bold text-slate-500">{text('إدارة المخزون', 'Inventory management')}</span>
-                    </div>
-                    <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[10px] font-black text-sky-700">
-                      {text('قريبًا', 'Soon')}
-                    </span>
-                  </div>
-
-                  <div className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center justify-between gap-3 bg-slate-50/80 opacity-75">
-                    <div className="flex items-center gap-3">
-                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-200/70 text-slate-500 shrink-0">
-                        <Wallet className="w-5 h-5" />
-                      </span>
-                      <span className="text-sm font-bold text-slate-500">{text('الحسابات المالية', 'Financial accounts')}</span>
-                    </div>
-                    <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[10px] font-black text-sky-700">
-                      {text('قريبًا', 'Soon')}
-                    </span>
-                  </div>
                 </>
               )}
 
@@ -2102,6 +2170,214 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
             </button>
           </div>
         </nav>
+      )}
+
+      {/* M12 Unified Share Store Modal (Preview / Copy / Share / QR / Custom Domain in ONE place) */}
+      {isShareModalOpen && store && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={text('مشاركة المتجر', 'Share store')}
+          onClick={() => setIsShareModalOpen(false)}
+          className="fixed inset-0 z-[72] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 font-cairo"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4 animate-sheetUp"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base sm:text-lg font-black text-[#071B33]">{text('مشاركة المتجر', 'Share your store')}</h3>
+                <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                  {active
+                    ? text('انسخ رابط متجرك أو شاركه مع عملائك أو اطبع رمز QR.', 'Copy your link, share it with customers, or print a QR code.')
+                    : text('متجرك قيد التجهيز — المعاينة متاحة لك الآن، والمشاركة العامة تُفعّل فور النشر.', 'Your store is in setup — preview is open to you, and public sharing unlocks after publishing.')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsShareModalOpen(false)}
+                aria-label={text('إغلاق', 'Close')}
+                className="h-9 w-9 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-slate-50 border border-slate-200 px-3.5 py-3">
+              <span className="block text-[11px] font-bold text-slate-500 mb-1">
+                {text('الرابط المباشر للمتجر', 'Direct store link')}
+              </span>
+              <p dir="ltr" className="break-all font-mono text-xs font-bold text-sky-800">
+                {storeUrl}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsShareModalOpen(false);
+                  handleOwnerPreview(store.id);
+                }}
+                className="min-h-[46px] rounded-2xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-3 py-2.5 text-xs font-black text-sky-900 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>{text('معاينة المتجر', 'Preview store')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void copy()}
+                disabled={!active}
+                className="min-h-[46px] rounded-2xl bg-[#0084d6] hover:bg-[#0070b8] disabled:opacity-50 px-3 py-2.5 text-xs font-black text-white flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                <span>{copied ? text('تم النسخ!', 'Copied!') : text('نسخ الرابط', 'Copy link')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void shareStore()}
+                disabled={!active}
+                className="min-h-[46px] rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 px-3 py-2.5 text-xs font-black text-slate-800 flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Share2 className="w-4 h-4 text-violet-600" />
+                <span>{text('مشاركة مباشرة', 'Native share')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsShareModalOpen(false);
+                  setIsQrModalOpen(true);
+                }}
+                className="min-h-[46px] rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2.5 text-xs font-black text-slate-800 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <QrCode className="w-4 h-4 text-[#0084d6]" />
+                <span>{text('طباعة QR', 'Print QR')}</span>
+              </button>
+            </div>
+
+            {!hasDomain && (
+              <div className="pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsShareModalOpen(false);
+                    openTab('domains');
+                  }}
+                  className="w-full min-h-[42px] rounded-xl border border-sky-200 bg-sky-50/70 hover:bg-sky-100 text-xs font-black text-sky-800 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Globe className="w-4 h-4" />
+                  <span>{text('ربط دومين خاص لمتجرك', 'Connect a custom domain')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* M09 Self-Serve 14-Day Trial Explicit Consent Modal */}
+      {publishModalOpen && store && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={text('نشر المتجر وبدء التجربة المجانية', 'Publish store & start free trial')}
+          onClick={() => !publishingTrial && setPublishModalOpen(false)}
+          className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-0 sm:p-4 font-cairo"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4 animate-sheetUp"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#0084d6] text-white">
+                  <Sparkles className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-[#071B33]">
+                    {text('نشر المتجر وبدء التجربة المجانية', 'Publish store & start 14-day trial')}
+                  </h3>
+                  <p className="text-xs font-semibold text-slate-500">
+                    {text('14 يومًا مجانًا · بدون دفع مقدم · بدون تجديد تلقائي', '14 days free · No upfront payment · No auto-charge')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={publishingTrial}
+                onClick={() => setPublishModalOpen(false)}
+                className="h-9 w-9 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 space-y-2 text-xs sm:text-sm text-slate-700">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-600">{text('مدة التجربة:', 'Trial duration:')}</span>
+                <strong className="font-black text-[#071B33]">{text('14 يومًا كاملة مجانًا', '14 full days free')}</strong>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-600">{text('تاريخ انتهاء التجربة:', 'Trial ends on:')}</span>
+                <strong dir="ltr" className="font-mono font-black text-[#071B33]">{projectedTrialEnd}</strong>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-600">{text('الاشتراك بعد التجربة:', 'After trial:')}</span>
+                <strong className="font-black text-[#0084d6]">{text('200 ج.م / شهريًا (الباقة الأساسية)', '200 EGP / mo (Basic Plan)')}</strong>
+              </div>
+              <p className="pt-2 border-t border-sky-200/80 text-xs leading-relaxed text-slate-600">
+                <ShieldCheck className="w-4 h-4 inline-block text-emerald-600 me-1" />
+                {text(
+                  'لا يُطلب أي دفع مقدم ولا يتم خصم أي مبلغ تلقائيًا عند انتهاء التجربة. تفاصيل التجربة تظهر لك وحدك ولا تظهر لعملائك.',
+                  'No upfront payment and no automatic charges when the trial ends. Trial details are strictly private to you.'
+                )}
+              </p>
+            </div>
+
+            {publishError && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700">
+                {publishError}
+              </div>
+            )}
+
+            <label className="flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={publishConsent}
+                onChange={(e) => setPublishConsent(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0084d6] focus:ring-[#0084d6]"
+              />
+              <span className="text-xs font-bold text-slate-800 leading-relaxed">
+                {text(
+                  'أؤكد رغبتي في نشر متجري للعملاء وبدء الفترة التجريبية المجانية لمدة 14 يومًا الآن.',
+                  'I confirm I want to publish my store to customers and start my 14-day free trial now.'
+                )}
+              </span>
+            </label>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={publishingTrial}
+                onClick={() => setPublishModalOpen(false)}
+                className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-700 cursor-pointer"
+              >
+                {text('لاحقًا', 'Later')}
+              </button>
+              <button
+                type="button"
+                disabled={publishingTrial || !publishConsent}
+                onClick={() => void handlePublishTrial()}
+                className="min-h-[44px] rounded-xl bg-[#0084d6] hover:bg-[#0070b8] disabled:opacity-50 px-5 py-2 text-xs sm:text-sm font-black text-white shadow-sm cursor-pointer"
+              >
+                {publishingTrial ? text('جارٍ النشر…', 'Publishing…') : text('تأكيد النشر وبدء التجربة', 'Confirm & start trial')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Store QR Code Print & A4 PDF Preview Modal */}

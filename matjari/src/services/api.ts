@@ -96,6 +96,7 @@ export function createStoreApi(API_BASE = '/api/store') {
       plan_name?: string;
       duration_months?: number;
       price?: number;
+      activate_trial?: boolean;
     }): Promise<MerchantDetail> {
       const res = await fetch(`${API_BASE}/admin/merchants`, {
         method: 'POST',
@@ -230,6 +231,17 @@ export function createStoreApi(API_BASE = '/api/store') {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تفعيل الاشتراك المجاني. حاول مرة أخرى.');
+    },
+
+    async publishStoreTrial(consent = true): Promise<{ store: Store; subscription: Subscription; already_active?: boolean }> {
+      const res = await fetch(`${API_BASE}/trial/publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ consent }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر نشر المتجر وبدء الفترة التجريبية.');
+      return { store: data.store, subscription: data.subscription, already_active: data.already_active };
     },
 
     async createSubscriptionPaymentRequest(features: SubscriptionFeatureKey[], proof: string, themeId?: StoreThemeId): Promise<{ id: string; status: 'pending'; monthly_total: number; annual_total: number; due_now: number }> {

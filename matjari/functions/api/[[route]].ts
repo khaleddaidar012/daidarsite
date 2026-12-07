@@ -1,13 +1,29 @@
 import { currentActor, publicUser, newSession, passwordHash, passwordMatches, digest, token, cookie, rateLimit, type Actor } from '../../lib/auth';
 import { type EcoEnv, type EcoDB } from '../../../shared/ecosystem';
 import { syncStoreResource } from '../../lib/ecosystem';
-import { displayStorePlan, effectiveStoreStatus, hasActivePaidSubscription, isPaidStoreSubscription, needsStoreUpgrade, serializeStoreSubscription, storeIsAvailable } from '../../lib/store-status';
+import {
+  SOFT_DELETE_RETENTION_DAYS,
+  TRIAL_DURATION_DAYS,
+  addCalendarMonths,
+  computePaidStartFromCurrent,
+  displayStorePlan,
+  effectiveStoreStatus,
+  hasActivePaidSubscription,
+  isPaidStoreSubscription,
+  isTrialStoreSubscription,
+  needsStoreUpgrade,
+  parseSubscriptionTimestamp,
+  serializeStoreSubscription,
+  storeIsAvailable,
+  trialStorePlanName,
+} from '../../lib/store-status';
 import { domainRoutes, type DomainEnv } from '../../lib/domains';
 import {shortLinkRoutes} from '../../lib/short-links';
 import {storePlanName} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
 import { getDemoProducts, getDemoStore, isDemoStoreId } from '../../../shared/demo-store';
 import { validateStoreSlug } from '../../../shared/store-draft';
+import { normalizeWhatsAppPhone } from '../../../shared/whatsapp';
 // Cloudflare Pages Function with Cloudflare D1 Binding
 export interface Env extends EcoEnv, DomainEnv {
   DB: EcoDB;
@@ -110,9 +126,10 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       };
       if(mode!=='admin'&&reqStoreId){
         const storeRow:any=await db.prepare('SELECT id, name, activity_type, logo_data, is_active FROM stores WHERE id=? LIMIT 1').bind(reqStoreId).first();
+        const deletedRow=storeRow?await getSoftDeleteRecord(db,reqStoreId):null;
         const subRow:any=storeRow?await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(reqStoreId).first():null;
         const ownerRow:any=storeRow?await db.prepare("SELECT is_active FROM users WHERE store_id=? AND role='merchant' LIMIT 1").bind(reqStoreId).first():null;
-        const allowedPublic=!!storeRow&&(storeIsAvailable(effectiveStoreStatus(ownerRow?.is_active??1,storeRow.is_active,subRow))||actor?.role==='super_admin'||(actor?.role==='merchant'&&actor.store_id===storeRow.id));
+        const allowedPublic=!!storeRow&&!deletedRow&&(storeIsAvailable(effectiveStoreStatus(ownerRow?.is_active??1,storeRow.is_active,subRow))||actor?.role==='super_admin'||(actor?.role==='merchant'&&actor.store_id===storeRow.id));
         if(allowedPublic&&storeRow){
           const shortRow:any=await db.prepare('SELECT slug FROM store_short_links WHERE store_id=? LIMIT 1').bind(storeRow.id).first().catch(()=>null);
           const themeRow:any=await db.prepare('SELECT theme_id FROM store_themes WHERE store_id=? LIMIT 1').bind(storeRow.id).first().catch(()=>null);
@@ -288,6 +305,81 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if(store.is_active===1&&subscription.status==='active')return new Response(JSON.stringify({success:true,alreadyActive:true}),{headers});
       return fail('أرسل طلب اشتراك؛ يتم التفعيل بعد مراجعة الإدارة والموافقة عليه',403);
     }
+    if(path==='trial/publish'&&method==='POST'){
+      if(!actor)return fail('سجل الدخول أولاً',401);
+      if(actor.role!=='merchant'||!actor.store_id)return fail('هذا الإجراء متاح لصاحب المتجر فقط',403);
+      const body=await request.json().catch(()=>({})) as any;
+      if(body?.consent!==true)return fail('يرجى تأكيد الموافقة على شروط الفترة التجريبية المجانية قبل النشر.',400);
+      await ensureTrialAndSoftDeleteTables(db);
+      const deletedRecord=await getSoftDeleteRecord(db,actor.store_id);
+      if(deletedRecord)return fail('المتجر غير متاح حاليًا.',404);
+      const store=await db.prepare('SELECT * FROM stores WHERE id=?').bind(actor.store_id).first() as any;
+      if(!store)return fail('المتجر غير موجود',404);
+      const existingSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(actor.store_id).first() as any;
+      const themeId=await getStoreThemeId(db,actor.store_id);
+      if(hasActivePaidSubscription(1,store.is_active,existingSub)){
+        return new Response(JSON.stringify({success:false,code:'ALREADY_PAID',error:'المتجر لديه اشتراك مدفوع نشط بالفعل.'}),{status:409,headers});
+      }
+      if(effectiveStoreStatus(1,store.is_active,existingSub)==='trial'){
+        return new Response(JSON.stringify({
+          success:true,
+          already_active:true,
+          store:withStoreStatus(store,1,existingSub,Date.now(),themeId,{trial_eligible:false}),
+          subscription:serializeStoreSubscription(existingSub),
+        }),{headers});
+      }
+      const pCount=await db.prepare('SELECT COUNT(*) AS n FROM products WHERE store_id=? AND is_available=1').bind(actor.store_id).first() as {n?:number}|null;
+      if(!pCount||Number(pCount.n||0)<1){
+        return new Response(JSON.stringify({success:false,code:'NO_PRODUCTS',error:'أضف منتجًا واحدًا على الأقل قبل نشر المتجر وبدء التجربة المجانية.'}),{status:400,headers});
+      }
+      if(!normalizeWhatsAppPhone(store.whatsapp_number)){
+        return new Response(JSON.stringify({success:false,code:'INVALID_WHATSAPP',error:'أضف رقم واتساب صحيح في إعدادات المتجر قبل النشر.'}),{status:400,headers});
+      }
+      const claimKeys=await buildTrialClaimKeys(db,env,actor.id,actor.store_id);
+      if(await hasClaimedTrial(db,claimKeys,actor.store_id)){
+        return new Response(JSON.stringify({success:false,code:'TRIAL_ALREADY_USED',error:'لقد استخدمت الفترة التجريبية المجانية سابقًا. يمكنك الترقية إلى باقة مدفوعة لتفعيل المتجر.'}),{status:409,headers});
+      }
+      const nowMs=Date.now();
+      const startIso=new Date(nowMs).toISOString();
+      const endIso=new Date(nowMs+TRIAL_DURATION_DAYS*86400000).toISOString();
+      const subId='sub-'+crypto.randomUUID();
+      const notes=JSON.stringify({is_trial:true,trial_source:'self_publish',started_by:actor.id,consent_at:startIso});
+      const stmts:any[]=[];
+      for(const key of claimKeys){
+        stmts.push(db.prepare('INSERT INTO trial_claims(claim_key,store_id,user_id,source,actor_id,started_at,ends_at) VALUES(?,?,?,?,?,?,?)').bind(key,actor.store_id,actor.id,'self_publish',actor.id,startIso,endIso));
+      }
+      stmts.push(
+        db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) VALUES(?,?,?,'trial',?,?,0,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now'))").bind(subId,actor.store_id,trialStorePlanName(true),startIso,endIso,notes),
+        db.prepare("UPDATE stores SET is_active=1,updated_at=datetime('now') WHERE id=?").bind(actor.store_id),
+        db.prepare("INSERT INTO trial_audit_logs(id,store_id,action,actor_id,reason,old_end_date,new_end_date) VALUES(?,?,'self_publish_trial',?,'Merchant self-published store for 14-day free trial',?,?)").bind('ta-'+crypto.randomUUID(),actor.store_id,actor.id,existingSub?.end_date||null,endIso),
+      );
+      try{
+        await db.batch(stmts);
+      }catch(err:any){
+        if(/UNIQUE constraint/i.test(err?.message||'')){
+          const latestSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(actor.store_id).first() as any;
+          const latestStore=await db.prepare('SELECT * FROM stores WHERE id=?').bind(actor.store_id).first() as any;
+          if(latestStore&&effectiveStoreStatus(1,latestStore.is_active,latestSub)==='trial'){
+            return new Response(JSON.stringify({
+              success:true,
+              already_active:true,
+              store:withStoreStatus(latestStore,1,latestSub,Date.now(),themeId,{trial_eligible:false}),
+              subscription:serializeStoreSubscription(latestSub),
+            }),{headers});
+          }
+          return new Response(JSON.stringify({success:false,code:'TRIAL_ALREADY_USED',error:'لقد استخدمت الفترة التجريبية المجانية سابقًا.'}),{status:409,headers});
+        }
+        throw err;
+      }
+      await syncStoreResource(env,actor.store_id);
+      const updatedStore=await db.prepare('SELECT * FROM stores WHERE id=?').bind(actor.store_id).first() as any;
+      const updatedSub=await db.prepare('SELECT * FROM subscriptions WHERE id=?').bind(subId).first() as any;
+      return new Response(JSON.stringify({
+        success:true,
+        store:withStoreStatus(updatedStore,1,updatedSub,Date.now(),themeId,{trial_eligible:false}),
+        subscription:serializeStoreSubscription(updatedSub),
+      }),{headers});
+    }
     if(path==='subscription-requests'&&method==='POST'){
       if(!actor)return fail('يرجى تسجيل الدخول',401);
       if(actor.role!=='merchant'||!actor.store_id)return fail('طلب الاشتراك متاح لصاحب المتجر فقط');
@@ -312,11 +404,22 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     }
     if (path === 'auth/session' && method === 'GET') {
       if (!actor) return fail('يرجى تسجيل الدخول', 401);
+      const deletedRecord = actor.store_id ? await getSoftDeleteRecord(db, actor.store_id) : null;
+      if (deletedRecord) {
+        return new Response(JSON.stringify({
+          success: true,
+          user: publicUser(actor),
+          store: null,
+          subscription: null,
+          deleted_store_notice: { deleted_at: deletedRecord.deleted_at, retention_until: deletedRecord.retention_until },
+        }), { headers });
+      }
       const store = actor.store_id ? await db.prepare('SELECT * FROM stores WHERE id=?').bind(actor.store_id).first() : null;
       const subscription = actor.store_id ? await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(actor.store_id).first() : null;
       const userActive = actor.store_id ? await db.prepare('SELECT is_active FROM users WHERE id=?').bind(actor.id).first() : null;
       const themeId = store ? await getStoreThemeId(db, (store as any).id) : DEFAULT_STORE_THEME;
-      return new Response(JSON.stringify({ success: true, user: publicUser(actor), store: store ? withStoreStatus(store, userActive?.is_active, subscription, Date.now(), themeId) : null, subscription: serializeStoreSubscription(subscription) }), { headers });
+      const trialEligible = store ? await computeTrialEligibility(db, env, actor.id, (store as any).id, userActive?.is_active ?? 1, (store as any).is_active, subscription) : false;
+      return new Response(JSON.stringify({ success: true, user: publicUser(actor), store: store ? withStoreStatus(store, userActive?.is_active, subscription, Date.now(), themeId, { trial_eligible: trialEligible }) : null, subscription: serializeStoreSubscription(subscription) }), { headers });
     }
     if (path === 'auth/logout' && method === 'POST') {
       await db.prepare('DELETE FROM auth_sessions WHERE token_hash=?').bind(await digest(token(request))).run();
@@ -374,12 +477,16 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const monthlyTotal=Number(sourcePayment.monthly_total)||0;
         const annualTotal=Number(sourcePayment.annual_total)||0;
         const planName=storePlanName(features);
-        const notes=JSON.stringify({features,annual_domain_fee:annualTotal,annual_domain_until:annualTotal?new Date(Date.now()+365*86400000).toISOString().slice(0,10):null,payment_request_id:sourcePayment.id});
+        const currentSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(renewal.store_id).first() as any;
+        const paidStart=computePaidStartFromCurrent(currentSub);
+        const paidEnd=addCalendarMonths(paidStart.baseMs,1);
+        const preservedTrialEnd=isTrialStoreSubscription(currentSub)&&paidStart.baseMs>Date.now()?currentSub.end_date:null;
+        const notes=JSON.stringify({features,annual_domain_fee:annualTotal,annual_domain_until:annualTotal?new Date(Date.now()+365*86400000).toISOString().slice(0,10):null,payment_request_id:sourcePayment.id,paid_starts_after_trial:preservedTrialEnd});
         const paymentReviewToken=crypto.randomUUID();
         await db.batch([
           db.prepare("UPDATE subscription_payment_requests SET status='approved',review_token=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'").bind(paymentReviewToken,actor!.id,sourcePayment.id),
           db.prepare("UPDATE employee_store_renewal_requests SET status='approved',review_token=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(paymentReviewToken,actor!.id,renewal.id,sourcePayment.id,paymentReviewToken),
-          db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) SELECT ?,?,?,'active',date('now'),date('now','+1 month'),?,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now') WHERE EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind('sub-'+crypto.randomUUID(),renewal.store_id,planName,monthlyTotal+annualTotal,notes,sourcePayment.id,paymentReviewToken,renewal.id,paymentReviewToken),
+          db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) SELECT ?,?,?,'active',?,?,?,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now') WHERE EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind('sub-'+crypto.randomUUID(),renewal.store_id,planName,paidStart.startDate,paidEnd,monthlyTotal+annualTotal,notes,sourcePayment.id,paymentReviewToken,renewal.id,paymentReviewToken),
           db.prepare("UPDATE stores SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,sourcePayment.id,paymentReviewToken,renewal.id,paymentReviewToken),
           db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,sourcePayment.id,paymentReviewToken,renewal.id,paymentReviewToken),
         ]);
@@ -388,12 +495,14 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         await syncStoreResource(env,renewal.store_id);
         return new Response(JSON.stringify({success:true,status:'approved'}),{headers});
       }
-      const existingSub=await db.prepare('SELECT id FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(renewal.store_id).first() as {id:string}|null;
+      const existingSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(renewal.store_id).first() as any;
       const subId=existingSub?.id||'sub-'+crypto.randomUUID();
+      const paidStart=computePaidStartFromCurrent(existingSub);
+      const paidEnd=addCalendarMonths(paidStart.baseMs,months);
       await db.batch([
         db.prepare("UPDATE employee_store_renewal_requests SET status='approved',review_token=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'").bind(reviewToken,actor!.id,renewal.id),
-        db.prepare("UPDATE subscriptions SET start_date=CASE WHEN status='awaiting_activation' OR COALESCE(price,0)<=0 THEN date('now') ELSE start_date END,plan_name=CASE WHEN status='awaiting_activation' OR COALESCE(price,0)<=0 THEN 'الباقة الأساسية' ELSE plan_name END,price=CASE WHEN status='awaiting_activation' OR COALESCE(price,0)<=0 THEN 200*? ELSE price END,end_date=date(CASE WHEN status='active' AND COALESCE(price,0)>0 AND end_date>date('now') THEN end_date ELSE date('now') END,'+'||?||' month'),status='active',updated_at=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(months,months,subId,renewal.id,reviewToken),
-        db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,created_at,updated_at) SELECT ?,?,'الباقة الأساسية','active',date('now'),date('now','+'||?||' month'),200*?,datetime('now'),datetime('now') WHERE NOT EXISTS(SELECT 1 FROM subscriptions WHERE store_id=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(subId,renewal.store_id,months,months,renewal.store_id,renewal.id,reviewToken),
+        db.prepare("UPDATE subscriptions SET start_date=CASE WHEN status='awaiting_activation' OR status='trial' OR COALESCE(price,0)<=0 THEN ? ELSE start_date END,plan_name=CASE WHEN status='awaiting_activation' OR status='trial' OR COALESCE(price,0)<=0 THEN 'الباقة الأساسية' ELSE plan_name END,price=CASE WHEN status='awaiting_activation' OR status='trial' OR COALESCE(price,0)<=0 THEN 200*? ELSE price END,end_date=?,status='active',updated_at=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(paidStart.startDate,months,paidEnd,subId,renewal.id,reviewToken),
+        db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,created_at,updated_at) SELECT ?,?,'الباقة الأساسية','active',?,?,200*?,datetime('now'),datetime('now') WHERE NOT EXISTS(SELECT 1 FROM subscriptions WHERE store_id=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(subId,renewal.store_id,paidStart.startDate,paidEnd,months,renewal.store_id,renewal.id,reviewToken),
         db.prepare("UPDATE stores SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,renewal.id,reviewToken),
         db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,renewal.id,reviewToken),
       ]);
@@ -426,12 +535,16 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const monthlyTotal=features.reduce((sum,feature)=>sum+subscriptionFeatureCatalog[feature].monthly,0);
       const annualTotal=features.reduce((sum,feature)=>sum+subscriptionFeatureCatalog[feature].annual,0);
       const planName=storePlanName(features);
-      const notes=JSON.stringify({features,annual_domain_fee:annualTotal,annual_domain_until:annualTotal?new Date(Date.now()+365*86400000).toISOString().slice(0,10):null,payment_request_id:payRequest.id});
+      const currentSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(payRequest.store_id).first() as any;
+      const paidStart=computePaidStartFromCurrent(currentSub);
+      const paidEnd=addCalendarMonths(paidStart.baseMs,1);
+      const preservedTrialEnd=isTrialStoreSubscription(currentSub)&&paidStart.baseMs>Date.now()?currentSub.end_date:null;
+      const notes=JSON.stringify({features,annual_domain_fee:annualTotal,annual_domain_until:annualTotal?new Date(Date.now()+365*86400000).toISOString().slice(0,10):null,payment_request_id:payRequest.id,paid_starts_after_trial:preservedTrialEnd});
       const subId='sub-'+crypto.randomUUID();
       const reviewToken=crypto.randomUUID();
       await db.batch([
         db.prepare("UPDATE subscription_payment_requests SET status='approved',review_token=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'").bind(reviewToken,actor!.id,payRequest.id),
-        db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) SELECT ?,?,?,'active',date('now'),date('now','+1 month'),?,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now') WHERE EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(subId,payRequest.store_id,planName,monthlyTotal,notes,payRequest.id,reviewToken),
+        db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) SELECT ?,?,?,'active',?,?,?,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now') WHERE EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(subId,payRequest.store_id,planName,paidStart.startDate,paidEnd,monthlyTotal,notes,payRequest.id,reviewToken),
         db.prepare("UPDATE stores SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(payRequest.store_id,payRequest.id,reviewToken),
         db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(payRequest.store_id,payRequest.id,reviewToken),
       ]);
@@ -453,10 +566,16 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if (!storeId || storeId !== actor!.store_id) return fail('لا يمكنك الوصول إلى متجر آخر');
       url.searchParams.set('store_id', storeId);
       const store = await db.prepare('SELECT is_active FROM stores WHERE id=?').bind(storeId).first() as any;
-      if (!store?.is_active && !['orders','stats'].includes(path)) return fail('متجرك بانتظار التفعيل من الإدارة');
-      if(!['GET','HEAD'].includes(method)){
-        const sub=await db.prepare('SELECT status,start_date,end_date FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as any;
-        if(!storeIsAvailable(effectiveStoreStatus(1,store?.is_active,sub)))return fail('الاشتراك غير فعال. تواصل مع الدعم للتجديد.');
+      const deletedRecord = await getSoftDeleteRecord(db, storeId);
+      if (deletedRecord) return fail('المتجر غير متاح', 404);
+      const sub = await db.prepare('SELECT status,start_date,end_date,price,notes FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as any;
+      const currentStatus = effectiveStoreStatus(1, store?.is_active, sub);
+      // M09: allow preparing store details and products while in awaiting_activation draft state before publishing trial.
+      const isDraftPrep = !store?.is_active && sub?.status === 'awaiting_activation';
+      const draftPrepAllowed = isDraftPrep && (path === 'store' || path === 'products' || path.startsWith('products/'));
+      if (!store?.is_active && !['orders', 'stats'].includes(path) && !draftPrepAllowed) return fail('متجرك بانتظار التفعيل من الإدارة');
+      if (!['GET', 'HEAD'].includes(method) && !draftPrepAllowed) {
+        if (!storeIsAvailable(currentStatus)) return fail('الاشتراك غير فعال. تواصل مع الدعم للتجديد.');
       }
     }
     if (path === 'store' && method === 'GET' && isDemoStoreId(url.searchParams.get('id'))) {
@@ -498,9 +617,10 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     }
 
     if (path === 'store' && method === 'GET' && url.searchParams.get('id')) {
-      const id = url.searchParams.get('id');
+      const id = url.searchParams.get('id')!;
       const row = await db.prepare('SELECT is_active FROM stores WHERE id=?').bind(id).first() as any;
-      if (!row || (!row.is_active && actor?.role !== 'super_admin' && actor?.store_id !== id)) return fail('المتجر غير متاح', 404);
+      const deletedRecord = await getSoftDeleteRecord(db, id);
+      if (!row || (deletedRecord && actor?.role !== 'super_admin') || (!row.is_active && actor?.role !== 'super_admin' && actor?.store_id !== id)) return fail('المتجر غير متاح', 404);
     }
     if (path === 'stats' && method === 'GET') {
       const storeId = url.searchParams.get('store_id') || actor?.store_id;
@@ -542,18 +662,26 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
 
         let store: any = null;
         let subscription: any = null;
+        let deletedStoreNotice: any = undefined;
 
         if ((user as any).store_id) {
-          store = await db.prepare('SELECT * FROM stores WHERE id = ?').bind((user as any).store_id).first();
-          subscription = await db.prepare('SELECT * FROM subscriptions WHERE store_id = ? ORDER BY created_at DESC LIMIT 1').bind((user as any).store_id).first();
+          const deletedRecord = await getSoftDeleteRecord(db, (user as any).store_id);
+          if (deletedRecord) {
+            deletedStoreNotice = { deleted_at: deletedRecord.deleted_at, retention_until: deletedRecord.retention_until };
+          } else {
+            store = await db.prepare('SELECT * FROM stores WHERE id = ?').bind((user as any).store_id).first();
+            subscription = await db.prepare('SELECT * FROM subscriptions WHERE store_id = ? ORDER BY created_at DESC LIMIT 1').bind((user as any).store_id).first();
+          }
         }
 
         const themeId = store ? await getStoreThemeId(db, store.id) : DEFAULT_STORE_THEME;
+        const trialEligible = store ? await computeTrialEligibility(db, env, user.id, store.id, user.is_active, store.is_active, subscription) : false;
         return new Response(JSON.stringify({
           success: true,
           user: publicUser(user),
-          store: store ? withStoreStatus(store, user.is_active, subscription, Date.now(), themeId) : null,
+          store: store ? withStoreStatus(store, user.is_active, subscription, Date.now(), themeId, { trial_eligible: trialEligible }) : null,
           subscription: serializeStoreSubscription(subscription),
+          ...(deletedStoreNotice ? { deleted_store_notice: deletedStoreNotice } : {}),
         }), { headers: { ...headers, 'Set-Cookie': await newSession(db, user, env, request, body.link_identity===true) } });
       }
     }
@@ -637,17 +765,39 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     // 2. Super Admin: Merchants Directory
     if (path === 'admin/merchants') {
       if (method === 'GET') {
+        await ensureTrialAndSoftDeleteTables(db);
+        const onlyDeleted = url.searchParams.get('deleted') === '1';
+        const includeDeleted = url.searchParams.get('include_deleted') === '1';
         const stores = await db.prepare('SELECT * FROM stores ORDER BY created_at DESC').all();
+        const deletedRows = await db.prepare('SELECT store_id, deleted_at, deleted_by, reason, retention_until FROM deleted_stores WHERE restored_at IS NULL').all();
+        const deletedMap = new Map<string, any>();
+        for (const d of (deletedRows.results || []) as any[]) deletedMap.set(d.store_id, d);
         const results = [];
         for (const store of (stores.results || [])) {
-          const user = await db.prepare('SELECT id, username, role, is_active FROM users WHERE store_id = ?').bind((store as any).id).first();
-          const sub = await db.prepare('SELECT * FROM subscriptions WHERE store_id = ? ORDER BY created_at DESC LIMIT 1').bind((store as any).id).first();
-          const pCount = await db.prepare('SELECT COUNT(*) as c FROM products WHERE store_id = ?').bind((store as any).id).first();
+          const storeId = (store as any).id;
+          const del = deletedMap.get(storeId) || null;
+          if (onlyDeleted && !del) continue;
+          if (!onlyDeleted && !includeDeleted && del) continue;
+          const user = await db.prepare('SELECT id, username, role, is_active FROM users WHERE store_id = ?').bind(storeId).first() as any;
+          const sub = await db.prepare('SELECT * FROM subscriptions WHERE store_id = ? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as any;
+          const pCount = await db.prepare('SELECT COUNT(*) as c FROM products WHERE store_id = ?').bind(storeId).first();
+          const trialEligible = del ? false : await computeTrialEligibility(db, env, user?.id || null, storeId, user?.is_active ?? 1, (store as any).is_active, sub);
           results.push({
-            store: withStoreStatus(store as any, user?.is_active, sub),
+            store: withStoreStatus(store as any, user?.is_active, sub, Date.now(), DEFAULT_STORE_THEME, {
+              trial_eligible: trialEligible,
+              is_deleted: Boolean(del),
+              deleted_at: del?.deleted_at || null,
+              retention_until: del?.retention_until || null,
+              delete_reason: del?.reason || null,
+            }),
             user: user || { id: '', username: 'غير مرتبط', is_active: (store as any).is_active },
-            subscription: sub ? serializeStoreSubscription(sub as any) : { status: 'unsubscribed', start_date: null, end_date: null, plan_name: displayStorePlan(null), is_paid: false, plan_tier: 'free' },
+            subscription: sub ? serializeStoreSubscription(sub as any) : { status: 'unsubscribed', start_date: null, end_date: null, plan_name: displayStorePlan(null), is_paid: false, is_trial: false, plan_tier: 'free' },
             productCount: (pCount as any)?.c || 0,
+            is_deleted: Boolean(del),
+            deleted_at: del?.deleted_at || null,
+            retention_until: del?.retention_until || null,
+            delete_reason: del?.reason || null,
+            trial_eligible: trialEligible,
           });
         }
         return new Response(JSON.stringify({ success: true, merchants: results }), { headers });
@@ -662,12 +812,14 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
           currency = 'ج.م',
           username,
           password,
+          activate_trial,
         } = body;
 
         const cleanStoreName = typeof store_name === 'string' ? store_name.trim() : '';
         const cleanActivityType = typeof activity_type === 'string' && activity_type.trim() ? activity_type.trim() : 'تجارة عامة';
         const cleanWhatsapp = typeof whatsapp_number === 'string' ? whatsapp_number.trim() : '';
         const cleanUsername = typeof username === 'string' ? username.trim() : '';
+        const shouldActivateTrial = activate_trial === true;
 
         if (!cleanStoreName || cleanStoreName.length > 160 || cleanActivityType.length > 100 || !cleanWhatsapp || cleanWhatsapp.length > 30 || !cleanUsername || cleanUsername.length > 80 || typeof password !== 'string' || password.length < 8 || password.length > 256) {
           return fail('راجع بيانات المتجر واسم المستخدم وكلمة المرور (٨ أحرف على الأقل)', 400);
@@ -682,21 +834,56 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const userId = 'usr-' + crypto.randomUUID();
         const subId = 'sub-' + crypto.randomUUID();
 
-        await db.batch([db.prepare(`
-          INSERT INTO stores (id, name, activity_type, whatsapp_number, currency, bio, is_active)
-          VALUES (?, ?, ?, ?, ?, '', 0)
-        `).bind(storeId, cleanStoreName, cleanActivityType, cleanWhatsapp, currency),
+        if (shouldActivateTrial) {
+          await ensureTrialAndSoftDeleteTables(db);
+          const nowMs = Date.now();
+          const startIso = new Date(nowMs).toISOString();
+          const endIso = new Date(nowMs + TRIAL_DURATION_DAYS * 86400000).toISOString();
+          const notes = JSON.stringify({ is_trial: true, trial_source: 'admin_create', started_by: actor!.id });
+          await db.batch([
+            db.prepare(`
+              INSERT INTO stores (id, name, activity_type, whatsapp_number, currency, bio, is_active)
+              VALUES (?, ?, ?, ?, ?, '', 1)
+            `).bind(storeId, cleanStoreName, cleanActivityType, cleanWhatsapp, currency),
+            db.prepare(`
+              INSERT INTO users (id, username, password, role, store_id, is_active)
+              VALUES (?, ?, ?, 'merchant', ?, 1)
+            `).bind(userId, cleanUsername, hashedPassword, storeId),
+            db.prepare(`
+              INSERT INTO subscriptions (id, store_id, plan_name, status, start_date, end_date, price, notes)
+              VALUES (?, ?, ?, 'trial', ?, ?, 0, ?)
+            `).bind(subId, storeId, trialStorePlanName(true), startIso, endIso, notes),
+            db.prepare(`
+              INSERT INTO trial_claims (claim_key, store_id, user_id, source, actor_id, started_at, ends_at)
+              VALUES (?, ?, ?, 'admin_create', ?, ?, ?)
+            `).bind(`store:${storeId}`, storeId, userId, actor!.id, startIso, endIso),
+            db.prepare(`
+              INSERT INTO trial_claims (claim_key, store_id, user_id, source, actor_id, started_at, ends_at)
+              VALUES (?, ?, ?, 'admin_create', ?, ?, ?)
+            `).bind(`user:${userId}`, storeId, userId, actor!.id, startIso, endIso),
+            db.prepare(`
+              INSERT INTO trial_audit_logs (id, store_id, action, actor_id, reason, old_end_date, new_end_date)
+              VALUES (?, ?, 'admin_create_trial', ?, 'Admin enabled 14-day trial on store creation', NULL, ?)
+            `).bind('ta-' + crypto.randomUUID(), storeId, actor!.id, endIso),
+          ]);
+        } else {
+          await db.batch([db.prepare(`
+            INSERT INTO stores (id, name, activity_type, whatsapp_number, currency, bio, is_active)
+            VALUES (?, ?, ?, ?, ?, '', 0)
+          `).bind(storeId, cleanStoreName, cleanActivityType, cleanWhatsapp, currency),
 
-        db.prepare(`
-          INSERT INTO users (id, username, password, role, store_id, is_active)
-          VALUES (?, ?, ?, 'merchant', ?, 1)
-        `).bind(userId, cleanUsername, hashedPassword, storeId),
+          db.prepare(`
+            INSERT INTO users (id, username, password, role, store_id, is_active)
+            VALUES (?, ?, ?, 'merchant', ?, 1)
+          `).bind(userId, cleanUsername, hashedPassword, storeId),
 
-        db.prepare(`
-          INSERT INTO subscriptions (id, store_id, plan_name, status, start_date, end_date, price)
-          VALUES (?, ?, 'الباقة المجانية', 'awaiting_activation', date('now'), date('now'), 0)
-        `).bind(subId, storeId)]);
+          db.prepare(`
+            INSERT INTO subscriptions (id, store_id, plan_name, status, start_date, end_date, price)
+            VALUES (?, ?, 'الباقة المجانية', 'awaiting_activation', date('now'), date('now'), 0)
+          `).bind(subId, storeId)]);
+        }
 
+        await syncStoreResource(env, storeId);
         const createdStore = await db.prepare('SELECT * FROM stores WHERE id = ?').bind(storeId).first();
         const createdUser = await db.prepare('SELECT id, username, role, is_active FROM users WHERE id = ?').bind(userId).first();
         const createdSub = await db.prepare('SELECT * FROM subscriptions WHERE id = ?').bind(subId).first();
@@ -704,23 +891,174 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         return new Response(JSON.stringify({
           success: true,
           merchant: {
-            store: createdStore ? withStoreStatus(createdStore, (createdUser as any)?.is_active, createdSub) : null,
+            store: createdStore ? withStoreStatus(createdStore, (createdUser as any)?.is_active, createdSub, Date.now(), DEFAULT_STORE_THEME, { trial_eligible: !shouldActivateTrial }) : null,
             user: createdUser,
             subscription: serializeStoreSubscription(createdSub),
             productCount: 0,
+            trial_eligible: !shouldActivateTrial,
           }
         }), { headers });
       }
     }
 
-    // 3. Super Admin: Toggle Store & User Status
+    // 3. Super Admin: Block Permanent Hard Delete + Soft-Delete / Restore / Trial Admin Actions
     if (/^admin\/merchants\/[^/]+$/.test(path) && method === 'DELETE') {
-      const id=path.split('/')[2];
+      return fail('الحذف الدائم غير متاح؛ استخدم الحذف القابل للاستعادة للحفاظ على السجلات.', 405);
+    }
+
+    const activateTrialMatch = path.match(/^admin\/merchants\/([a-zA-Z0-9-]+)\/activate-trial$/);
+    if (activateTrialMatch && method === 'POST') {
+      const storeId = activateTrialMatch[1];
+      await ensureTrialAndSoftDeleteTables(db);
+      const store = await db.prepare('SELECT * FROM stores WHERE id=?').bind(storeId).first() as any;
+      if (!store) return fail('المتجر غير موجود', 404);
+      if (await getSoftDeleteRecord(db, storeId)) return fail('المتجر محذوف حاليًا؛ استعده أولًا قبل تفعيل التجربة.', 409);
+      const owner = await db.prepare('SELECT id, is_active FROM users WHERE store_id=? ORDER BY created_at LIMIT 1').bind(storeId).first() as any;
+      const existingSub = await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as any;
+      if (hasActivePaidSubscription(owner?.is_active ?? 1, store.is_active, existingSub)) {
+        return fail('المتجر لديه اشتراك مدفوع نشط بالفعل ولا يمكن استبداله بتجربة مجانية.', 409);
+      }
+      if (effectiveStoreStatus(owner?.is_active ?? 1, store.is_active, existingSub) === 'trial') {
+        return fail('التجربة المجانية مفعلة بالفعل لهذا المتجر.', 409);
+      }
+      const claimKeys = await buildTrialClaimKeys(db, env, owner?.id || null, storeId);
+      if (await hasClaimedTrial(db, claimKeys, storeId)) {
+        return fail('هذا المتجر أو الحساب استخدم الفترة التجريبية المجانية سابقًا.', 409);
+      }
+      const nowMs = Date.now();
+      const startIso = new Date(nowMs).toISOString();
+      const endIso = new Date(nowMs + TRIAL_DURATION_DAYS * 86400000).toISOString();
+      const subId = 'sub-' + crypto.randomUUID();
+      const notes = JSON.stringify({ is_trial: true, trial_source: 'admin_grant', started_by: actor!.id });
+      const stmts: any[] = [];
+      for (const key of claimKeys) {
+        stmts.push(db.prepare('INSERT INTO trial_claims(claim_key,store_id,user_id,source,actor_id,started_at,ends_at) VALUES(?,?,?,?,?,?,?)').bind(key, storeId, owner?.id || null, 'admin_grant', actor!.id, startIso, endIso));
+      }
+      stmts.push(
+        db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) VALUES(?,?,?,'trial',?,?,0,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now'))").bind(subId, storeId, trialStorePlanName(true), startIso, endIso, notes),
+        db.prepare("UPDATE stores SET is_active=1,updated_at=datetime('now') WHERE id=?").bind(storeId),
+        db.prepare("UPDATE users SET is_active=1,updated_at=datetime('now') WHERE store_id=?").bind(storeId),
+        db.prepare("INSERT INTO trial_audit_logs(id,store_id,action,actor_id,reason,old_end_date,new_end_date) VALUES(?,?,'admin_activate_trial',?,'Admin activated 14-day free trial',?,?)").bind('ta-' + crypto.randomUUID(), storeId, actor!.id, existingSub?.end_date || null, endIso),
+      );
+      await db.batch(stmts);
+      await syncStoreResource(env, storeId);
+      const updatedStore = await db.prepare('SELECT * FROM stores WHERE id=?').bind(storeId).first() as any;
+      const updatedSub = await db.prepare('SELECT * FROM subscriptions WHERE id=?').bind(subId).first() as any;
+      return new Response(JSON.stringify({
+        success: true,
+        store: withStoreStatus(updatedStore, 1, updatedSub, Date.now(), DEFAULT_STORE_THEME, { trial_eligible: false }),
+        subscription: serializeStoreSubscription(updatedSub),
+      }), { headers });
+    }
+
+    const extendTrialMatch = path.match(/^admin\/merchants\/([a-zA-Z0-9-]+)\/extend-trial$/);
+    if (extendTrialMatch && method === 'POST') {
+      const storeId = extendTrialMatch[1];
+      await ensureTrialAndSoftDeleteTables(db);
+      const body = await request.json().catch(() => ({})) as any;
+      const days = Number(body?.days);
+      const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+      if (!Number.isInteger(days) || days < 1 || days > 30) return fail('أدخل عدد أيام تمديد صحيح (من 1 إلى 30 يومًا).', 400);
+      if (reason.length < 3 || reason.length > 300) return fail('يجب كتابة سبب واضح للتمديد الاستثنائي (3 أحرف على الأقل).', 400);
+      const store = await db.prepare('SELECT * FROM stores WHERE id=?').bind(storeId).first() as any;
+      if (!store) return fail('المتجر غير موجود', 404);
+      if (await getSoftDeleteRecord(db, storeId)) return fail('المتجر محذوف حاليًا؛ استعده أولًا.', 409);
+      const existingSub = await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as any;
+      if (!existingSub || isPaidStoreSubscription(existingSub) || !isTrialStoreSubscription(existingSub)) {
+        return fail('التمديد الاستثنائي متاح فقط للمتاجر التي تستخدم الفترة التجريبية وليس الاشتراك المدفوع.', 409);
+      }
+      const existingEndMs = parseSubscriptionTimestamp(existingSub.end_date);
+      const baseMs = Number.isFinite(existingEndMs) && existingEndMs > Date.now() ? existingEndMs : Date.now();
+      const newEndIso = new Date(baseMs + days * 86400000).toISOString();
+      let notesObj: Record<string, any> = {};
+      try { notesObj = existingSub.notes ? JSON.parse(existingSub.notes) : {}; } catch { notesObj = {}; }
+      notesObj = { ...notesObj, is_trial: true, extended_by: actor!.id, last_extend_reason: reason, last_extended_at: new Date().toISOString() };
       await db.batch([
-        db.prepare('DELETE FROM users WHERE store_id=?').bind(id),
-        db.prepare('DELETE FROM stores WHERE id=?').bind(id)
+        db.prepare("UPDATE subscriptions SET status='trial',end_date=?,notes=?,updated_at=datetime('now') WHERE id=?").bind(newEndIso, JSON.stringify(notesObj), existingSub.id),
+        db.prepare("UPDATE stores SET is_active=1,updated_at=datetime('now') WHERE id=?").bind(storeId),
+        db.prepare("UPDATE users SET is_active=1,updated_at=datetime('now') WHERE store_id=?").bind(storeId),
+        db.prepare("INSERT INTO trial_audit_logs(id,store_id,action,actor_id,reason,old_end_date,new_end_date) VALUES(?,?,'admin_extend_trial',?,?,?,?)").bind('ta-' + crypto.randomUUID(), storeId, actor!.id, reason, existingSub.end_date || null, newEndIso),
       ]);
-      return new Response(JSON.stringify({success:true}),{headers});
+      await syncStoreResource(env, storeId);
+      const updatedSub = await db.prepare('SELECT * FROM subscriptions WHERE id=?').bind(existingSub.id).first() as any;
+      return new Response(JSON.stringify({ success: true, subscription: serializeStoreSubscription(updatedSub) }), { headers });
+    }
+
+    const softDeleteMatch = path.match(/^admin\/merchants\/([a-zA-Z0-9-]+)\/soft-delete$/);
+    if (softDeleteMatch && method === 'POST') {
+      const storeId = softDeleteMatch[1];
+      await ensureTrialAndSoftDeleteTables(db);
+      const store = await db.prepare('SELECT * FROM stores WHERE id=?').bind(storeId).first() as any;
+      if (!store) return fail('المتجر غير موجود', 404);
+      const existingDeleted = await getSoftDeleteRecord(db, storeId);
+      if (existingDeleted) {
+        return new Response(JSON.stringify({
+          success: true,
+          already_deleted: true,
+          store_id: storeId,
+          deleted_at: existingDeleted.deleted_at,
+          retention_until: existingDeleted.retention_until,
+        }), { headers });
+      }
+      const body = await request.json().catch(() => ({})) as any;
+      const confirmName = typeof body?.confirm_name === 'string' ? body.confirm_name.trim() : '';
+      const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
+      if (!confirmName || confirmName !== String(store.name || '').trim()) {
+        return fail('يرجى كتابة اسم المتجر بدقة لتأكيد الحذف.', 400);
+      }
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const retentionIso = new Date(nowMs + SOFT_DELETE_RETENTION_DAYS * 86400000).toISOString();
+      await db.batch([
+        db.prepare(`
+          INSERT INTO deleted_stores(store_id,deleted_at,deleted_by,reason,retention_until,previous_is_active,restored_at,restored_by)
+          VALUES(?,?,?,?,?,?,NULL,NULL)
+          ON CONFLICT(store_id) DO UPDATE SET
+            deleted_at=excluded.deleted_at,
+            deleted_by=excluded.deleted_by,
+            reason=excluded.reason,
+            retention_until=excluded.retention_until,
+            previous_is_active=excluded.previous_is_active,
+            restored_at=NULL,
+            restored_by=NULL
+        `).bind(storeId, nowIso, actor!.id, reason || 'حذف قابل للاستعادة من لوحة الإدارة', retentionIso, store.is_active ? 1 : 0),
+        db.prepare("UPDATE stores SET is_active=0,updated_at=datetime('now') WHERE id=?").bind(storeId),
+        db.prepare("INSERT INTO trial_audit_logs(id,store_id,action,actor_id,reason,old_end_date,new_end_date) VALUES(?,?,'admin_soft_delete',?,?,NULL,?)").bind('ta-' + crypto.randomUUID(), storeId, actor!.id, reason || 'Soft delete by admin', retentionIso),
+      ]);
+      await syncStoreResource(env, storeId);
+      return new Response(JSON.stringify({
+        success: true,
+        store_id: storeId,
+        deleted_at: nowIso,
+        retention_until: retentionIso,
+        retention_days: SOFT_DELETE_RETENTION_DAYS,
+      }), { headers });
+    }
+
+    const restoreStoreMatch = path.match(/^admin\/merchants\/([a-zA-Z0-9-]+)\/restore$/);
+    if (restoreStoreMatch && method === 'POST') {
+      const storeId = restoreStoreMatch[1];
+      await ensureTrialAndSoftDeleteTables(db);
+      const store = await db.prepare('SELECT * FROM stores WHERE id=?').bind(storeId).first() as any;
+      if (!store) return fail('المتجر غير موجود', 404);
+      const deletedRecord = await getSoftDeleteRecord(db, storeId);
+      if (!deletedRecord) return fail('هذا المتجر ليس ضمن المتاجر المحذوفة.', 409);
+      const owner = await db.prepare('SELECT id, is_active FROM users WHERE store_id=? ORDER BY created_at LIMIT 1').bind(storeId).first() as any;
+      const sub = await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as any;
+      // Restore reflects REAL current subscription state only — never grants new trial or extends expired subscription.
+      const shouldBeActive = storeIsAvailable(effectiveStoreStatus(owner?.is_active ?? 1, 1, sub)) ? 1 : 0;
+      await db.batch([
+        db.prepare("UPDATE deleted_stores SET restored_at=datetime('now'),restored_by=? WHERE store_id=? AND restored_at IS NULL").bind(actor!.id, storeId),
+        db.prepare("UPDATE stores SET is_active=?,updated_at=datetime('now') WHERE id=?").bind(shouldBeActive, storeId),
+        db.prepare("INSERT INTO trial_audit_logs(id,store_id,action,actor_id,reason,old_end_date,new_end_date) VALUES(?,?,'admin_restore_store',?,'Admin restored soft-deleted store',?,?)").bind('ta-' + crypto.randomUUID(), storeId, actor!.id, sub?.end_date || null, sub?.end_date || null),
+      ]);
+      await syncStoreResource(env, storeId);
+      return new Response(JSON.stringify({
+        success: true,
+        store_id: storeId,
+        is_active: shouldBeActive,
+        effective_status: effectiveStoreStatus(owner?.is_active ?? 1, shouldBeActive, sub),
+      }), { headers });
     }
     if (path === 'd1-status' && method === 'GET') {
       const counts: Record<string,number>={};
@@ -736,6 +1074,9 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         
         if (!store) {
           return new Response(JSON.stringify({ success: false, error: 'المتجر غير موجود' }), { status: 404, headers });
+        }
+        if (await getSoftDeleteRecord(db, storeId)) {
+          return fail('المتجر محذوف حاليًا؛ استعده أولًا قبل تعديل حالته.', 409);
         }
 
         const nextState = (store as any).is_active === 1 ? 0 : 1;
@@ -780,16 +1121,21 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         if (existingSub) {
           const upgradingFromFree = validDelta > 0 && !isPaidStoreSubscription(existingSub);
           if (upgradingFromFree) {
+            const paidStart = computePaidStartFromCurrent(existingSub);
+            const paidEnd = addCalendarMonths(paidStart.baseMs, validDelta);
+            const preservedTrialEnd = isTrialStoreSubscription(existingSub) && paidStart.baseMs > Date.now() ? existingSub.end_date : null;
+            const upgradeNotes = preservedTrialEnd ? JSON.stringify({ features: ['main_store'], paid_starts_after_trial: preservedTrialEnd }) : existingSub.notes || null;
             await db.prepare(`
               UPDATE subscriptions 
               SET plan_name = 'الباقة الأساسية',
                   price = ?,
-                  start_date = date('now'),
-                  end_date = date('now', ?),
+                  start_date = ?,
+                  end_date = ?,
                   status = 'active',
+                  notes = COALESCE(?, notes),
                   updated_at = datetime('now')
               WHERE id = ?
-            `).bind(200 * validDelta, modifier, existingSub.id).run();
+            `).bind(200 * validDelta, paidStart.startDate, paidEnd, upgradeNotes, existingSub.id).run();
           } else {
             const baseDateExpr = validDelta >= 0
               ? "CASE WHEN end_date > date('now') THEN end_date ELSE date('now') END"
@@ -832,22 +1178,40 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     }
     if (path === 'stores') {
       if (method === 'GET') {
-        const allStores = await db.prepare(`SELECT s.* FROM stores s WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) AND EXISTS(SELECT 1 FROM subscriptions b WHERE b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) AND b.status IN ('active','trial') AND b.start_date<=date('now') AND b.end_date>=date('now')) ORDER BY s.created_at DESC`).all();
-        return new Response(JSON.stringify({ success: true, stores: allStores.results || [] }), { headers });
+        await ensureTrialAndSoftDeleteTables(db);
+        const allStores = await db.prepare(`SELECT s.* FROM stores s WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) AND EXISTS(SELECT 1 FROM subscriptions b WHERE b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now')) ORDER BY s.created_at DESC`).all();
+        return new Response(JSON.stringify({ success: true, stores: (allStores.results || []).map((s: any) => withPublicStorePayload(s, DEFAULT_STORE_THEME)) }), { headers });
       }
     }
 
     if (path === 'store') {
       if (method === 'GET') {
+        await ensureTrialAndSoftDeleteTables(db);
         const requestedId = url.searchParams.get('id');
         let record = requestedId ? await getStoreAccess(db, requestedId) : null;
         if (!requestedId) {
-          const fallback = await db.prepare(`SELECT s.id FROM stores s WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) AND EXISTS(SELECT 1 FROM subscriptions b WHERE b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) AND b.status IN ('active','trial') AND b.start_date<=date('now') AND b.end_date>=date('now')) LIMIT 1`).first() as { id?: string } | null;
+          const fallback = await db.prepare(`SELECT s.id FROM stores s WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) AND EXISTS(SELECT 1 FROM subscriptions b WHERE b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now')) LIMIT 1`).first() as { id?: string } | null;
           if (fallback?.id) record = await getStoreAccess(db, fallback.id);
         }
-        if (requestedId && record && !storeIsAvailable(record.status) && actor?.role !== 'super_admin' && actor?.store_id !== requestedId) return fail('المتجر غير متاح حاليًا',404);
+        const isOwnerOrAdmin = Boolean(record?.store && (actor?.role === 'super_admin' || (actor?.role === 'merchant' && actor.store_id === record.store.id)));
+        if (record?.deletedRecord && actor?.role !== 'super_admin') return fail('المتجر غير متاح حاليًا', 404);
+        if (requestedId && record && !storeIsAvailable(record.status) && !isOwnerOrAdmin) return fail('المتجر غير متاح حاليًا', 404);
         const themeId = record?.store ? await getStoreThemeId(db, record.store.id) : DEFAULT_STORE_THEME;
-        return new Response(JSON.stringify({ success: true, store: record?.store ? withStoreStatus(record.store, record.user?.is_active ?? 1, record.subscription, Date.now(), themeId) : null }), { headers });
+        if (!record?.store) {
+          return new Response(JSON.stringify({ success: true, store: null }), { headers });
+        }
+        if (isOwnerOrAdmin) {
+          const trialEligible = await computeTrialEligibility(db, env, actor?.role === 'merchant' ? actor.id : (record.user?.id || null), record.store.id, record.user?.is_active ?? 1, record.store.is_active, record.subscription);
+          return new Response(JSON.stringify({
+            success: true,
+            store: withStoreStatus(record.store, record.user?.is_active ?? 1, record.subscription, Date.now(), themeId, {
+              trial_eligible: trialEligible,
+              is_deleted: Boolean(record.deletedRecord),
+            }),
+          }), { headers });
+        }
+        // Strict buyer privacy (M11): public storefront payload NEVER leaks subscription, trial, upgrade, or plan fields.
+        return new Response(JSON.stringify({ success: true, store: withPublicStorePayload(record.store, themeId) }), { headers });
       }
 
       if (method === 'POST' || method === 'PUT') {
@@ -886,14 +1250,15 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     // 6. Products
     if (path === 'products' || path.startsWith('products/')) {
       if (method === 'GET') {
+        await ensureTrialAndSoftDeleteTables(db);
         const storeId = url.searchParams.get('store_id');
         if (storeId) {
           const access = await getStoreAccess(db,storeId);
-          if (!access || (!storeIsAvailable(access.status) && actor?.role !== 'super_admin' && actor?.store_id !== storeId)) return fail('المتجر غير متاح حاليًا',404);
+          if (!access || (access.deletedRecord && actor?.role !== 'super_admin') || (!storeIsAvailable(access.status) && actor?.role !== 'super_admin' && actor?.store_id !== storeId)) return fail('المتجر غير متاح حاليًا',404);
         }
         const products = storeId
           ? await db.prepare(`SELECT * FROM products WHERE store_id = ? ${actor?.role === 'super_admin' || actor?.store_id === storeId ? '' : 'AND is_available=1'} ORDER BY created_at DESC`).bind(storeId).all()
-          : await db.prepare(`SELECT p.* FROM products p JOIN stores s ON s.id=p.store_id JOIN subscriptions b ON b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) WHERE s.is_active=1 AND p.is_available=1 AND b.status IN ('active','trial') AND b.start_date<=date('now') AND b.end_date>=date('now') AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) ORDER BY p.created_at DESC`).all();
+          : await db.prepare(`SELECT p.* FROM products p JOIN stores s ON s.id=p.store_id JOIN subscriptions b ON b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND p.is_available=1 AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now') AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) ORDER BY p.created_at DESC`).all();
         return new Response(JSON.stringify({ success: true, products: products.results || [] }), { headers });
       }
 
@@ -979,8 +1344,8 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const { store_id, customer_name, customer_phone, customer_address = '', notes = '', items, total_price } = body;
         if(typeof store_id!=='string'||!store_id.trim())return fail('تعذر تحديد المتجر المطلوب',400);
         const storeAccess=await getStoreAccess(db,store_id);
-        if(!storeAccess)return fail('المتجر غير متاح',404);
-        if(!storeIsAvailable(storeAccess.status))return fail('المتجر لا يستقبل طلبات حاليًا',403);
+        if(!storeAccess || storeAccess.deletedRecord)return fail('المتجر غير متاح',404);
+        if(!storeIsAvailable(storeAccess.status))return fail('المتجر غير متاح لاستقبال طلبات جديدة حاليًا',403);
         if (typeof customer_name !== 'string' || !customer_name.trim() || customer_name.length>160 || typeof customer_phone !== 'string' || !customer_phone || customer_phone.length>30 || typeof customer_address !== 'string' || customer_address.length>1000 || typeof notes !== 'string' || notes.length>2000 || !Array.isArray(items) || !items.length || items.length>50) return fail('راجع بيانات الطلب',400);
         let calculatedTotal = 0;
         const verifiedItems = [];
@@ -1029,7 +1394,30 @@ async function saveStoreThemeId(db: any, storeId: string, themeId: StoreThemeId)
   await db.prepare("INSERT INTO store_themes(store_id,theme_id,updated_at) VALUES(?,?,datetime('now')) ON CONFLICT(store_id) DO UPDATE SET theme_id=excluded.theme_id,updated_at=datetime('now')").bind(storeId, themeId).run();
 }
 
-function withStoreStatus(store: any, userActive: number | boolean | null | undefined, subscription: any, now = Date.now(), themeId: StoreThemeId = DEFAULT_STORE_THEME) {
+function withPublicStorePayload(store: any, themeId: StoreThemeId = DEFAULT_STORE_THEME) {
+  return {
+    id: store.id,
+    name: store.name,
+    activity_type: store.activity_type,
+    whatsapp_number: store.whatsapp_number,
+    currency: store.currency,
+    bio: store.bio,
+    logo_data: store.logo_data || '',
+    is_active: store.is_active,
+    theme_id: resolveStoreThemeId(themeId),
+    created_at: store.created_at,
+    updated_at: store.updated_at,
+  };
+}
+
+function withStoreStatus(
+  store: any,
+  userActive: number | boolean | null | undefined,
+  subscription: any,
+  now = Date.now(),
+  themeId: StoreThemeId = DEFAULT_STORE_THEME,
+  extra?: Record<string, any>
+) {
   const effective_status = effectiveStoreStatus(userActive, store.is_active, subscription, now);
   return {
     ...store,
@@ -1038,15 +1426,88 @@ function withStoreStatus(store: any, userActive: number | boolean | null | undef
     needs_upgrade: needsStoreUpgrade(userActive, store.is_active, subscription, now),
     plan_name: displayStorePlan(subscription),
     theme_id: resolveStoreThemeId(themeId),
+    ...(extra || {}),
   };
+}
+
+async function ensureTrialAndSoftDeleteTables(db: any) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS trial_claims (claim_key TEXT PRIMARY KEY, store_id TEXT NOT NULL, user_id TEXT, source TEXT NOT NULL, actor_id TEXT, started_at TEXT NOT NULL, ends_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS trial_audit_logs (id TEXT PRIMARY KEY, store_id TEXT NOT NULL, action TEXT NOT NULL, actor_id TEXT, reason TEXT, old_end_date TEXT, new_end_date TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS deleted_stores (store_id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL DEFAULT (datetime('now')), deleted_by TEXT, reason TEXT, retention_until TEXT NOT NULL, previous_is_active INTEGER NOT NULL DEFAULT 0, restored_at TEXT, restored_by TEXT)`),
+  ]);
+}
+
+async function getSoftDeleteRecord(db: any, storeId: string): Promise<any | null> {
+  try {
+    return await db.prepare('SELECT store_id, deleted_at, deleted_by, reason, retention_until, previous_is_active FROM deleted_stores WHERE store_id=? AND restored_at IS NULL').bind(storeId).first();
+  } catch {
+    return null;
+  }
+}
+
+async function buildTrialClaimKeys(db: any, env: Env, userId: string | null, storeId: string): Promise<string[]> {
+  const keys = new Set<string>();
+  keys.add(`store:${storeId}`);
+  if (userId) {
+    keys.add(`user:${userId}`);
+    try {
+      const userRow = await db.prepare('SELECT email FROM users WHERE id=?').bind(userId).first() as { email?: string } | null;
+      const email = typeof userRow?.email === 'string' ? userRow.email.trim().toLowerCase() : '';
+      if (email) keys.add(`email:${email}`);
+    } catch {
+      // ignore
+    }
+    if (env.ECOSYSTEM_DB) {
+      try {
+        const link = await env.ECOSYSTEM_DB.prepare("SELECT user_id FROM ec_links WHERE system='matjari' AND local_id=?").bind(userId).first() as { user_id?: string } | null;
+        if (link?.user_id) keys.add(`eco:${link.user_id}`);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return [...keys];
+}
+
+async function hasClaimedTrial(db: any, claimKeys: string[], storeId: string): Promise<boolean> {
+  try {
+    if (claimKeys.length) {
+      const placeholders = claimKeys.map(() => '?').join(',');
+      const row = await db.prepare(`SELECT claim_key FROM trial_claims WHERE store_id=? OR claim_key IN (${placeholders}) LIMIT 1`).bind(storeId, ...claimKeys).first();
+      if (row) return true;
+    }
+    const existingTrialSub = await db.prepare("SELECT id FROM subscriptions WHERE store_id=? AND (status='trial' OR notes LIKE '%\"is_trial\":true%') LIMIT 1").bind(storeId).first();
+    return Boolean(existingTrialSub);
+  } catch {
+    return false;
+  }
+}
+
+async function computeTrialEligibility(
+  db: any,
+  env: Env,
+  userId: string | null,
+  storeId: string,
+  userActive: number | boolean | null | undefined,
+  storeActive: number | boolean | null | undefined,
+  subscription: any
+): Promise<boolean> {
+  if (hasActivePaidSubscription(userActive, storeActive, subscription)) return false;
+  const st = effectiveStoreStatus(userActive, storeActive, subscription);
+  if (st === 'trial' || st === 'suspended') return false;
+  const keys = await buildTrialClaimKeys(db, env, userId, storeId);
+  return !(await hasClaimedTrial(db, keys, storeId));
 }
 
 async function getStoreAccess(db:any,storeId:string,now=Date.now()){
   const store=await db.prepare('SELECT * FROM stores WHERE id=?').bind(storeId).first() as any;
   if(!store)return null;
-  const [user,subscription]=await Promise.all([
-    db.prepare('SELECT is_active FROM users WHERE store_id=? ORDER BY created_at LIMIT 1').bind(storeId).first() as Promise<any>,
+  const [user,subscription,deletedRecord]=await Promise.all([
+    db.prepare('SELECT id, is_active FROM users WHERE store_id=? ORDER BY created_at LIMIT 1').bind(storeId).first() as Promise<any>,
     db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as Promise<any>,
+    getSoftDeleteRecord(db,storeId),
   ]);
-  return {store,subscription,user,status:effectiveStoreStatus(user?.is_active ?? 1,store.is_active,subscription,now)};
+  const status = deletedRecord ? 'deleted' : effectiveStoreStatus(user?.is_active ?? 1, store.is_active, subscription, now);
+  return {store,subscription,user,deletedRecord,status};
 }

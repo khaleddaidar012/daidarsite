@@ -25,7 +25,13 @@ export interface Subscription {
   end_date: string | null;
   price: number;
   is_paid?: boolean;
-  plan_tier?: 'free' | 'paid';
+  is_trial?: boolean;
+  trial_source?: string;
+  plan_tier?: 'free' | 'trial' | 'paid';
+  remaining_days?: number | null;
+  remaining_hours?: number | null;
+  trial_expired?: boolean;
+  trial_warning?: boolean;
   notes?: string;
   created_at?: string;
   updated_at?: string;
@@ -80,6 +86,10 @@ export interface Store {
   is_paid_subscription?: boolean;
   needs_upgrade?: boolean;
   plan_name?: string;
+  trial_eligible?: boolean;
+  is_deleted?: boolean;
+  deleted_at?: string | null;
+  retention_until?: string | null;
   theme_id?: StoreThemeId;
   created_at?: string;
   updated_at?: string;

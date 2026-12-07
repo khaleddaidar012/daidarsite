@@ -210,6 +210,11 @@ export interface StoreMerchantDetail {
     is_paid_subscription?: boolean
     needs_upgrade?: boolean
     plan_name?: string
+    trial_eligible?: boolean
+    is_deleted?: boolean
+    deleted_at?: string | null
+    retention_until?: string | null
+    delete_reason?: string | null
     theme_id?: string
     created_at?: string
     updated_at?: string
@@ -232,12 +237,21 @@ export interface StoreMerchantDetail {
     end_date: string | null
     price: number
     is_paid?: boolean
-    plan_tier?: 'free' | 'paid'
+    is_trial?: boolean
+    trial_source?: string
+    remaining_days?: number | null
+    remaining_hours?: number | null
+    plan_tier?: 'free' | 'trial' | 'paid'
     notes?: string
     created_at?: string
   }
   productCount?: number
   effective_status?: string
+  is_deleted?: boolean
+  deleted_at?: string | null
+  retention_until?: string | null
+  delete_reason?: string | null
+  trial_eligible?: boolean
 }
 
 export interface StoreAnalyticsPayload {

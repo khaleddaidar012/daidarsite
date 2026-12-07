@@ -1,5 +1,5 @@
 import { ecoBind, ecoLocalId, ecoPublish, type EcoEnv, type Identity, type EcoAdapter } from '../../shared/ecosystem';
-import { displayStorePlan, effectiveStoreStatus, isPaidStoreSubscription } from './store-status';
+import { displayStorePlan, effectiveStoreStatus, isPaidStoreSubscription, isTrialStoreSubscription, parseSubscriptionTimestamp } from './store-status';
 export type StoreEcoEnv=EcoEnv & {DB:any};
 export const storeAdapter=(env:StoreEcoEnv):EcoAdapter=>({
  system:'store',
@@ -13,10 +13,12 @@ export const storeAdapter=(env:StoreEcoEnv):EcoAdapter=>({
   const row=await env.DB.prepare('SELECT u.store_id,u.is_active AS user_active,s.is_active FROM users u LEFT JOIN stores s ON s.id=u.store_id WHERE u.id=?').bind(localId).first();if(!row?.store_id)return;
   const sub=await env.DB.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(row.store_id).first();
   const paid=isPaidStoreSubscription(sub);
-  const start=paid&&sub?.start_date?Date.parse(sub.start_date+'T00:00:00Z'):null,end=paid&&sub?.end_date?Date.parse(sub.end_date+'T00:00:00Z'):null;
+  const trial=!paid&&isTrialStoreSubscription(sub);
+  const start=(paid||trial)&&sub?.start_date?parseSubscriptionTimestamp(sub.start_date):null;
+  const end=(paid||trial)&&sub?.end_date?parseSubscriptionTimestamp(sub.end_date):null;
   const status=effectiveStoreStatus(row.user_active,row.is_active,sub);
-  const publishedStatus=!paid&&(status==='active'||status==='trial')?'free':status;
-  await ecoPublish(env,'store',user.id,row.store_id,publishedStatus,displayStorePlan(sub),start,end);
+  const publishedStatus=!paid&&!trial&&status==='active'?'free':status;
+  await ecoPublish(env,'store',user.id,row.store_id,publishedStatus,displayStorePlan(sub),Number.isFinite(start as number)?(start as number):null,Number.isFinite(end as number)?(end as number):null);
  }
 });
 export async function syncStoreResource(env:StoreEcoEnv,storeId:string){

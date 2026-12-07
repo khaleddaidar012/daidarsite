@@ -182,49 +182,49 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
 
   const faqItems = isArabic
     ? [
-        {
-          q: 'ماذا يشمل اشتراك 200 جنيه شهريًا؟',
-          a: 'يشمل متجرك الإلكتروني الكامل على منصة متجري، 5 تصميمات احترافية قابلة للتبديل، رابطًا قصيرًا قابلًا للمشاركة، كود QR، ولوحة تحكم لإدارة المنتجات والتصنيفات والطلبات — بدون أي عمولة على المبيعات.',
-        },
-        {
-          q: 'هل توجد أي عمولة على الطلبات؟',
-          a: 'لا. العمولة على الطلبات 0% — كل طلبات عملائك تُسجل مباشرة في لوحة التحكم الخاصة بك دون خصم أي نسبة من مبيعاتك.',
-        },
-        {
-          q: 'هل الدومين المخصص مشمول في الـ 200 جنيه؟',
-          a: 'لا، متجرك يعمل برابط قصير جاهز ضمن الباقة الأساسية. أما الدومين المخصص (مثل yourbrand.com) فهو اختياري وتُعرض تكلفته الفعلية منفصلة من قسم الدومين داخل لوحة التحكم.',
-        },
-        {
-          q: 'هل توجد إضافات اختيارية أخرى؟',
-          a: 'نعم، يمكنك اختياريًا إضافة «باقة الحماية والمتابعة» (نسخ احتياطي وإشعارات) بتكلفة 100 جنيه شهريًا، أو الاكتفاء بالباقة الأساسية بـ 200 جنيه شهريًا.',
-        },
-        {
-          q: 'كيف أبدأ تجهيز متجري؟',
-          a: 'اضغط «ابدأ تجهيز متجرك» لتسجيل الدخول أو إنشاء حسابك الموحد في دعيدر هب، ثم أدخل بيانات متجرك وأضف منتجاتك واختر الباقة المناسبة للتفعيل.',
-        },
-      ]
+      {
+        q: 'ماذا يشمل اشتراك 200 جنيه شهريًا؟',
+        a: 'يشمل متجرك الإلكتروني الكامل على منصة متجري، 5 تصميمات احترافية قابلة للتبديل، رابطًا قصيرًا قابلًا للمشاركة، كود QR، ولوحة تحكم لإدارة المنتجات والتصنيفات والطلبات — بدون أي عمولة على المبيعات.',
+      },
+      {
+        q: 'هل توجد أي عمولة على الطلبات؟',
+        a: 'لا. العمولة على الطلبات 0% — كل طلبات عملائك تُسجل مباشرة في لوحة التحكم الخاصة بك دون خصم أي نسبة من مبيعاتك.',
+      },
+      {
+        q: 'هل الدومين المخصص مشمول في الـ 200 جنيه؟',
+        a: 'لا، متجرك يعمل برابط قصير جاهز ضمن الباقة الأساسية. أما الدومين المخصص (مثل yourbrand.com) فهو اختياري وتُعرض تكلفته الفعلية منفصلة من قسم الدومين داخل لوحة التحكم.',
+      },
+      {
+        q: 'هل توجد إضافات اختيارية أخرى؟',
+        a: 'نعم، يمكنك اختياريًا إضافة «باقة الحماية والمتابعة» (نسخ احتياطي وإشعارات) بتكلفة 100 جنيه شهريًا، أو الاكتفاء بالباقة الأساسية بـ 200 جنيه شهريًا.',
+      },
+      {
+        q: 'كيف تعمل التجربة المجانية لمدة 14 يومًا؟',
+        a: 'اضغط «ابدأ مجانًا» لإنشاء حسابك في دعيدر هب وتجهيز بيانات متجرك وأول منتج، ثم اضغط «نشر المتجر وبدء التجربة (14 يومًا مجانًا)». لا يُطلب أي دفع مقدم ولا يتم تجديد أو خصم تلقائي بعد انتهاء الـ 14 يومًا؛ وبعدها يمكنك الاشتراك في الباقة الأساسية بـ 200 جنيه شهريًا.',
+      },
+    ]
     : [
-        {
-          q: 'What is included in the 200 EGP/month Basic plan?',
-          a: 'Your complete Matjari storefront, 5 switchable themes, shareable short link, QR code, and full dashboard for products, categories, and orders—with 0% commission.',
-        },
-        {
-          q: 'Do you charge any commission on orders?',
-          a: 'No. Order commission is 0%—every order goes directly to your store dashboard without platform sales cuts.',
-        },
-        {
-          q: 'Is a custom domain included in the 200 EGP plan?',
-          a: 'No. Your store includes a ready shareable short link. A custom domain (e.g. yourbrand.com) is optional and quoted separately at actual Cloudflare registration cost inside your dashboard.',
-        },
-        {
-          q: 'Are there optional add-ons?',
-          a: 'Yes. You can optionally add the Protection & Alerts bundle (backups and notifications) for 100 EGP/month, or stay on the 200 EGP/month Basic plan.',
-        },
-        {
-          q: 'How do I start setting up my store?',
-          a: 'Click "Start setting up your store" to sign in or create your unified Daidar Hub account, enter your store info, add products, and request activation.',
-        },
-      ];
+      {
+        q: 'What is included in the 200 EGP/month Basic plan?',
+        a: 'Your complete Matjari storefront, 5 switchable themes, shareable short link, QR code, and full dashboard for products, categories, and orders—with 0% commission.',
+      },
+      {
+        q: 'Do you charge any commission on orders?',
+        a: 'No. Order commission is 0%—every order goes directly to your store dashboard without platform sales cuts.',
+      },
+      {
+        q: 'Is a custom domain included in the 200 EGP plan?',
+        a: 'No. Your store includes a ready shareable short link. A custom domain (e.g. yourbrand.com) is optional and quoted separately at actual Cloudflare registration cost inside your dashboard.',
+      },
+      {
+        q: 'Are there optional add-ons?',
+        a: 'Yes. You can optionally add the Protection & Alerts bundle (backups and notifications) for 100 EGP/month, or stay on the 200 EGP/month Basic plan.',
+      },
+      {
+        q: 'How does the 14-day free trial work?',
+        a: 'Click "Start free" to create your Daidar Hub account, set up your store details and first product, then publish to start 14 full days free. No upfront payment and no automatic billing—after the trial, continue with the 200 EGP/month Basic plan.',
+      },
+    ];
 
   const currentSlide = demoSlides[activeSlide];
   const CurrentSlideIcon = currentSlide.Icon;
@@ -319,22 +319,19 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
       <div
         dir={isArabic ? 'rtl' : 'ltr'}
         aria-hidden={!isSidebarOpen}
-        className={`fixed inset-0 z-50 overflow-hidden font-cairo transition-all duration-300 ease-in-out ${
-          isSidebarOpen ? 'opacity-100 pointer-events-auto visible' : 'opacity-0 pointer-events-none invisible delay-200'
-        }`}
+        className={`fixed inset-0 z-50 overflow-hidden font-cairo transition-all duration-300 ease-in-out ${isSidebarOpen ? 'opacity-100 pointer-events-auto visible' : 'opacity-0 pointer-events-none invisible delay-200'
+          }`}
       >
         <div
-          className={`fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity duration-300 ease-in-out cursor-pointer ${
-            isSidebarOpen ? 'opacity-100' : 'opacity-0'
-          }`}
+          className={`fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity duration-300 ease-in-out cursor-pointer ${isSidebarOpen ? 'opacity-100' : 'opacity-0'
+            }`}
           onClick={() => setIsSidebarOpen(false)}
         />
 
         <div className="fixed inset-y-0 right-0 max-w-full flex">
           <div
-            className={`w-screen max-w-xs sm:max-w-sm bg-white dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 shadow-2xl flex flex-col justify-between overflow-y-auto border-s border-slate-200/80 dark:border-slate-800 transform transition-transform duration-300 ease-in-out ${
-              isSidebarOpen ? 'translate-x-0' : 'translate-x-full'
-            }`}
+            className={`w-screen max-w-xs sm:max-w-sm bg-white dark:bg-[#0b1329] text-slate-800 dark:text-slate-100 shadow-2xl flex flex-col justify-between overflow-y-auto border-s border-slate-200/80 dark:border-slate-800 transform transition-transform duration-300 ease-in-out ${isSidebarOpen ? 'translate-x-0' : 'translate-x-full'
+              }`}
           >
             <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -487,22 +484,22 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
               <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-sky-200 bg-white/95 dark:border-sky-800/70 dark:bg-slate-900/90 px-3.5 py-1.5 shadow-2xs">
                 <span className="inline-flex h-2 w-2 rounded-full bg-[#0084d6]" aria-hidden="true" />
                 <span className="text-xs sm:text-sm font-black text-[#0084d6] dark:text-sky-400">
-                  {isArabic ? 'متجري من دعيدر · عبر حساب دعيدر هب الموحد' : 'Matjari by Daidar · Unified Daidar Hub Account'}
+                  {isArabic ? 'متجرك الإلكتروني مع دعيدر' : 'Your Online Store with Daidar'}
                 </span>
               </div>
 
               <div className="space-y-2.5">
                 <h1 className="text-[1.95rem] sm:text-4xl lg:text-[2.75rem] font-black text-[#071B33] dark:text-white tracking-tight leading-[1.35]">
                   {isArabic
-                    ? 'اعرض منتجاتك واستقبل طلباتك من رابط واحد'
-                    : 'Showcase your products and receive orders from one link'}
+                    ? 'ابدأ مجانًا. وخلّي شغلك أونلاين.'
+                    : 'Start free. Take your business online.'}
                 </h1>
 
                 <p className="inline-flex flex-wrap items-center gap-2 rounded-2xl bg-[#e6f4fe] dark:bg-sky-950/70 border border-sky-200/90 dark:border-sky-800 px-4 py-2 text-sm sm:text-base font-black text-[#071B33] dark:text-sky-200">
                   <span>
                     {isArabic
-                      ? 'من 200 جنيه شهريًا · بدون عمولة على الطلبات'
-                      : 'From 200 EGP/month · Zero commission on orders'}
+                      ? '14 يوم مجانًا • بدون دفع مقدم'
+                      : '14 days free • No upfront payment'}
                   </span>
                 </p>
               </div>
@@ -527,8 +524,8 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                         ? 'الانتقال إلى مساحة متجري'
                         : 'Open my store workspace'
                       : isArabic
-                        ? 'ابدأ تجهيز متجرك'
-                        : 'Start setting up your store'}
+                        ? 'ابدأ مجانًا'
+                        : 'Start free'}
                   </span>
                   <PrimaryArrow className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
@@ -547,8 +544,8 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
 
               <p className="text-xs text-slate-600 dark:text-slate-400 font-medium leading-6 max-w-xl">
                 {isArabic
-                  ? 'الباقة الأساسية 200 جنيه شهريًا بدون عمولة على الطلبات. الدومين المخصص وباقة الحماية والمتابعة اختياريان وتُعرض تكلفتهما منفصلة بشفافية.'
-                  : 'Basic plan is 200 EGP/month with 0% order commission. Custom domain and the Protection bundle are optional and priced transparently.'}
+                  ? 'بعد انتهاء التجربة (14 يومًا مجانًا بدون دفع مقدم أو خصم تلقائي): الباقة الأساسية 200 جنيه شهريًا بدون عمولة على الطلبات. الدومين المخصص وباقة الحماية والمتابعة اختياريان.'
+                  : 'After your 14-day free trial (no upfront payment or auto-charge): Basic plan is 200 EGP/month with 0% order commission. Custom domain and Protection bundle are optional.'}
               </p>
 
               {/* Quick verified highlights */}
@@ -698,11 +695,10 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                           aria-selected={isCurrent}
                           aria-label={slide.title}
                           onClick={() => setActiveSlide(idx)}
-                          className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                            isCurrent
-                              ? 'w-7 bg-[#0084d6]'
-                              : 'w-2.5 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'
-                          }`}
+                          className={`h-2.5 rounded-full transition-all cursor-pointer ${isCurrent
+                            ? 'w-7 bg-[#0084d6]'
+                            : 'w-2.5 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'
+                            }`}
                         />
                       );
                     })}
@@ -816,21 +812,21 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm font-bold text-[#071B33] dark:text-slate-200 my-6">
                   {(isArabic
                     ? [
-                        'واجهة متجر سريعة للموبايل والكمبيوتر',
-                        '5 تصميمات احترافية قابلة للتبديل',
-                        'إدارة المنتجات والصور والتصنيفات',
-                        'استقبال الطلبات ومتابعة حالتها',
-                        'رابط قصير جاهز للمشاركة + كود QR',
-                        'بدون أي عمولة على المبيعات (0%)',
-                      ]
+                      'واجهة متجر سريعة للموبايل والكمبيوتر',
+                      '5 تصميمات احترافية قابلة للتبديل',
+                      'إدارة المنتجات والصور والتصنيفات',
+                      'استقبال الطلبات ومتابعة حالتها',
+                      'رابط قصير جاهز للمشاركة + كود QR',
+                      'بدون أي عمولة على المبيعات (0%)',
+                    ]
                     : [
-                        'Fast mobile & desktop storefront',
-                        '5 switchable curated themes',
-                        'Product, image, and category management',
-                        'Direct order intake & status tracking',
-                        'Shareable short link + printable QR',
-                        '0% commission on sales',
-                      ]
+                      'Fast mobile & desktop storefront',
+                      '5 switchable curated themes',
+                      'Product, image, and category management',
+                      'Direct order intake & status tracking',
+                      'Shareable short link + printable QR',
+                      '0% commission on sales',
+                    ]
                   ).map((item) => (
                     <li key={item} className="flex items-start gap-2">
                       <CheckCircle2 className="w-4 h-4 text-[#0084d6] shrink-0 mt-1" aria-hidden="true" />
@@ -846,7 +842,7 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
                   onClick={handlePrimaryAuthAction}
                   className="min-h-[48px] px-6 py-3 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] text-white font-black text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
-                  <span>{isArabic ? 'ابدأ تجهيز متجرك' : 'Start setting up your store'}</span>
+                  <span>{isArabic ? 'ابدأ مجانًا (14 يومًا)' : 'Start free (14 days)'}</span>
                   <PrimaryArrow className="w-4 h-4" aria-hidden="true" />
                 </button>
                 {onOpenDemo && (
@@ -948,10 +944,10 @@ export const HeroLandingView: React.FC<HeroLandingViewProps> = ({
               {
                 num: isArabic ? '٣' : '3',
                 bg: 'bg-[#0284c7]',
-                title: isArabic ? 'فعّل متجرك وشارك الرابط' : 'Activate & share your link',
+                title: isArabic ? 'انشر متجرك وابدأ التجربة 14 يومًا مجانًا' : 'Publish & start your 14-day free trial',
                 desc: isArabic
-                  ? 'بعد تفعيل الباقة شارك رابط متجرك القصير مع عملائك واستقبل طلباتهم مباشرة.'
-                  : 'Once activated, share your short store link and manage incoming orders directly.',
+                  ? 'اضغط نشر المتجر لتبدأ 14 يومًا مجانًا بدون دفع مقدم، وشارك رابط متجرك القصير مع عملائك فورًا.'
+                  : 'Click publish to start 14 days free with no upfront payment and share your store link right away.',
               },
             ].map((step) => (
               <article

@@ -85,7 +85,13 @@ async function test() {
     assert.equal((await data(await call('auth/session', 'GET', undefined, c1))).user.id, a.user.id);
     assert.equal((await call('admin/merchants', 'GET', undefined, c1)).status, 403);
     assert.equal((await call('store?id=' + a.store.id)).status, 404);
-    assert.equal((await call('products', 'POST', { store_id: a.store.id, name: 'منتج', price: 50, image_data: 'https://example.com/p.png' }, c1)).status, 403);
+    // M09: Merchant in awaiting_activation draft state may prepare products before publishing trial; expired/suspended remain strictly blocked (403).
+    const draftProd = await data(await call('products', 'POST', { store_id: a.store.id, name: 'منتج تجهيز', price: 45, image_data: 'https://example.com/draft.png' }, c1));
+    assert.ok(draftProd.product?.id);
+    assert.equal((await call('products/' + draftProd.product.id, 'DELETE', undefined, c1)).status, 200);
+    sqlite.prepare("UPDATE subscriptions SET status='expired', end_date='2020-01-01' WHERE store_id=?").run(a.store.id);
+    assert.equal((await call('products', 'POST', { store_id: a.store.id, name: 'منتج محظور', price: 50, image_data: 'https://example.com/p.png' }, c1)).status, 403);
+    sqlite.prepare("UPDATE subscriptions SET status='awaiting_activation', end_date=date('now') WHERE store_id=?").run(a.store.id);
     sqlite.prepare('UPDATE subscriptions SET price=1200 WHERE store_id=?').run(a.store.id); assert.equal((await call('auth/activate-free', 'POST', {}, c1)).status, 403); sqlite.prepare('UPDATE subscriptions SET price=0 WHERE store_id=?').run(a.store.id);
     assert.equal((await call('auth/login', 'POST', { username: 'merchant1', password: 'bad' })).status, 401);
     const login = await call('auth/login', 'POST', { username: 'merchant1', password: reg('x').password }); await data(login);
@@ -132,7 +138,9 @@ async function test() {
     await data(await call(`admin/merchants/${a.store.id}/toggle-status`, 'PUT', undefined, ac));
     const activated = await data(await call('auth/session', 'GET', undefined, c1));
     assert.equal(activated.store.effective_status, 'active'); assert.equal(activated.subscription.status, 'active'); assert.equal(activated.store.needs_upgrade, true); assert.equal(activated.store.is_paid_subscription, false); assert.equal(activated.subscription.plan_name, 'الباقة المجانية'); assert.equal(activated.subscription.start_date, null); assert.equal(activated.subscription.end_date, null);
-    const freePublicStore = await data(await call('store?id=' + a.store.id)); assert.equal(freePublicStore.store.needs_upgrade, true); assert.equal(freePublicStore.store.is_paid_subscription, false); assert.equal(freePublicStore.store.plan_name, 'الباقة المجانية'); assert.equal(freePublicStore.store.theme_id, 'minimal');
+    // M11 Buyer privacy: anonymous storefront payload hides subscription/upgrade fields; owner sees them.
+    const freePublicStore = await data(await call('store?id=' + a.store.id)); assert.equal(freePublicStore.store.needs_upgrade, undefined); assert.equal(freePublicStore.store.is_paid_subscription, undefined); assert.equal(freePublicStore.store.plan_name, undefined); assert.equal(freePublicStore.store.theme_id, 'minimal');
+    const freeOwnerStore = await data(await call('store?id=' + a.store.id, 'GET', undefined, c1)); assert.equal(freeOwnerStore.store.needs_upgrade, true); assert.equal(freeOwnerStore.store.is_paid_subscription, false); assert.equal(freeOwnerStore.store.plan_name, 'الباقة المجانية');
     assert.ok((await data(await call('stores'))).stores.some(store => store.id === a.store.id));
     assert.equal((await call('visit', 'POST', { store_id: a.store.id })).status, 200);
     const p = await data(await call('products', 'POST', { store_id: a.store.id, name: 'منتج', price: 50, image_data: 'https://example.com/p.png' }, c1));
@@ -153,7 +161,8 @@ async function test() {
     assert.equal((await call(`admin/subscription-requests/${paymentBody.request.id}/review`, 'POST', { status: 'approved' }, ac)).status, 409);
     const approvedSub = sqlite.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(a.store.id); assert.equal(approvedSub.plan_name, 'الباقة الأساسية'); assert.equal(approvedSub.price, 200); assert.equal(JSON.parse(approvedSub.notes).annual_domain_fee, 0); assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(a.store.id).is_active, 1);
     const paidSession = await data(await call('auth/session', 'GET', undefined, c1)); assert.equal(paidSession.store.needs_upgrade, false); assert.equal(paidSession.store.is_paid_subscription, true); assert.equal(paidSession.subscription.plan_name, 'الباقة الأساسية'); assert.equal(paidSession.subscription.is_paid, true); assert.ok(paidSession.subscription.start_date); assert.ok(paidSession.subscription.end_date);
-    const paidPublicStore = await data(await call('store?id=' + a.store.id)); assert.equal(paidPublicStore.store.needs_upgrade, false); assert.equal(paidPublicStore.store.is_paid_subscription, true); assert.equal(paidPublicStore.store.plan_name, 'الباقة الأساسية');
+    const paidPublicStore = await data(await call('store?id=' + a.store.id)); assert.equal(paidPublicStore.store.needs_upgrade, undefined); assert.equal(paidPublicStore.store.is_paid_subscription, undefined); assert.equal(paidPublicStore.store.plan_name, undefined);
+    const paidOwnerStore = await data(await call('store?id=' + a.store.id, 'GET', undefined, c1)); assert.equal(paidOwnerStore.store.needs_upgrade, false); assert.equal(paidOwnerStore.store.is_paid_subscription, true); assert.equal(paidOwnerStore.store.plan_name, 'الباقة الأساسية');
     const tinyPng = 'data:image/png;base64,iVBORw0KGgo=';
     assert.equal((await call('logo', 'PUT', { logo_data: tinyPng })).status, 401);
     assert.equal((await call('logo', 'PUT', { logo_data: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }, c1)).status, 400);
@@ -194,14 +203,15 @@ async function test() {
     // Regression: Admin renewing a legacy Free Plan (active, price=0, far-future end_date) must upgrade it to a paid Basic Plan and clear needs_upgrade
     sqlite.prepare("UPDATE subscriptions SET plan_name='اشتراك مجاني',status='active',price=0,end_date='2030-01-23' WHERE store_id=?").run(b.store.id);
     sqlite.prepare('UPDATE stores SET is_active=1 WHERE id=?').run(b.store.id);
-    assert.equal((await data(await call('store?id=' + b.store.id))).store.needs_upgrade, true);
+    assert.equal((await data(await call('store?id=' + b.store.id, 'GET', undefined, c2))).store.needs_upgrade, true);
     const upgradedRenew = await data(await call(`admin/merchants/${b.store.id}/renew-subscription`, 'POST', { months: 12 }, ac));
     assert.equal(upgradedRenew.subscription.is_paid, true);
     assert.equal(upgradedRenew.subscription.plan_name, 'الباقة الأساسية');
     assert.equal(Number(upgradedRenew.subscription.price), 2400);
     assert.notEqual(upgradedRenew.subscription.end_date, '2031-01-23');
-    assert.equal((await data(await call('store?id=' + b.store.id))).store.needs_upgrade, false);
-    assert.equal((await data(await call('store?id=' + b.store.id))).store.is_paid_subscription, true);
+    assert.equal((await data(await call('store?id=' + b.store.id))).store.needs_upgrade, undefined);
+    assert.equal((await data(await call('store?id=' + b.store.id, 'GET', undefined, c2))).store.needs_upgrade, false);
+    assert.equal((await data(await call('store?id=' + b.store.id, 'GET', undefined, c2))).store.is_paid_subscription, true);
     assert.equal((await data(await call('auth/session', 'GET', undefined, c2))).store.needs_upgrade, false);
     // PWA Dynamic Manifest & Per-Store Isolation Tests
     const adminManifestRes = await call('manifest?mode=admin&lang=ar');

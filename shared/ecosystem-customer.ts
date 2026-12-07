@@ -1,5 +1,5 @@
 import type {EcoEnv,Identity} from './ecosystem';
-import {displayStorePlan,effectiveStoreStatus,isPaidStoreSubscription,needsStoreUpgrade} from '../matjari/lib/store-status';
+import {displayStorePlan,effectiveStoreStatus,isPaidStoreSubscription,isTrialStoreSubscription,needsStoreUpgrade,parseSubscriptionTimestamp} from '../matjari/lib/store-status';
 export type ServiceState='active'|'trial'|'pending'|'expired'|'cancelled'|'suspended'|'free';
 export function serviceState(status:string,start:number|null,end:number|null,now=Date.now()):ServiceState {
   if(start!==null&&!Number.isFinite(start)||end!==null&&!Number.isFinite(end))return 'pending';
@@ -19,13 +19,15 @@ export async function customerOverview(env:EcoEnv,user:Identity){
       if(!env.ECOSYSTEM_STORE_DB){unavailable.push('store');continue}
       const row=await env.ECOSYSTEM_STORE_DB.prepare('SELECT s.id,s.name,s.is_active,u.is_active AS user_active FROM users u JOIN stores s ON s.id=u.store_id WHERE u.id=?').bind(link.local_id).first();
       if(!row)continue;
+      try{const del=await env.ECOSYSTEM_STORE_DB.prepare('SELECT store_id FROM deleted_stores WHERE store_id=? AND restored_at IS NULL').bind(row.id).first();if(del)continue;}catch{}
       const sub=await env.ECOSYSTEM_STORE_DB.prepare('SELECT id,plan_name,status,start_date,end_date,price,notes FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(row.id).first();
       const paid=isPaidStoreSubscription(sub);
-      const rawStart=sub?.start_date?Date.parse(sub.start_date+'T00:00:00Z'):null,rawEnd=sub?.end_date?Date.parse(sub.end_date+'T00:00:00Z'):null;
-      const start=paid?rawStart:null,end=paid?rawEnd:null;
+      const trial=!paid&&isTrialStoreSubscription(sub);
+      const rawStart=sub?.start_date?parseSubscriptionTimestamp(sub.start_date):null,rawEnd=sub?.end_date?parseSubscriptionTimestamp(sub.end_date):null;
+      const start=(paid||trial)&&Number.isFinite(rawStart as number)?rawStart:null,end=(paid||trial)&&Number.isFinite(rawEnd as number)?rawEnd:null;
       const effectiveStatus=effectiveStoreStatus(row.user_active,row.is_active,sub);
-      const state=serviceState(effectiveStatus,rawStart,rawEnd);
-      const displayState=!paid&&(state==='active'||state==='trial')?'free':state;
+      const state=serviceState(effectiveStatus,Number.isFinite(rawStart as number)?rawStart:null,Number.isFinite(rawEnd as number)?rawEnd:null);
+      const displayState=!paid&&!trial&&state==='active'?'free':state;
       const preview=new URL(storePath,storeOrigin);preview.hostname='daidarsite2.pages.dev';preview.search=new URLSearchParams({view:'storefront',store_id:row.id}).toString();
       const shortLink=await env.ECOSYSTEM_STORE_DB.prepare('SELECT slug FROM store_short_links WHERE store_id=? AND is_primary=1').bind(row.id).first();
       let previewUrl=shortLink?new URL('/s/'+shortLink.slug,storeOrigin).toString():preview.toString();

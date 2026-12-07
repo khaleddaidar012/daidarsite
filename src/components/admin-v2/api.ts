@@ -80,8 +80,9 @@ export const adminApi = {
   },
 
   // ---- Stores & Domains (/api/ecosystem/admin/store/...) ----
-  async getMerchants(): Promise<StoreMerchantDetail[]> {
-    const data = await requestJson<{ merchants?: StoreMerchantDetail[] }>('/api/ecosystem/admin/store/admin/merchants')
+  async getMerchants(opts?: { deleted?: boolean; includeDeleted?: boolean }): Promise<StoreMerchantDetail[]> {
+    const qs = opts?.deleted ? '?deleted=1' : opts?.includeDeleted ? '?include_deleted=1' : ''
+    const data = await requestJson<{ merchants?: StoreMerchantDetail[] }>(`/api/ecosystem/admin/store/admin/merchants${qs}`)
     return data.merchants || []
   },
   async getStoreAnalytics(): Promise<StoreAnalyticsPayload> {
@@ -99,11 +100,36 @@ export const adminApi = {
     plan_name?: string
     duration_months?: number
     price?: number
+    activate_trial?: boolean
   }) {
     return requestJson<{ success: boolean; merchant: StoreMerchantDetail }>('/api/ecosystem/admin/store/admin/merchants', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
+  },
+  activateStoreTrial(storeId: string) {
+    return requestJson<{ success: boolean; subscription: StoreMerchantDetail['subscription'] }>(
+      `/api/ecosystem/admin/store/admin/merchants/${encodeURIComponent(storeId)}/activate-trial`,
+      { method: 'POST', body: '{}' }
+    )
+  },
+  extendStoreTrial(storeId: string, days: number, reason: string) {
+    return requestJson<{ success: boolean; subscription: StoreMerchantDetail['subscription'] }>(
+      `/api/ecosystem/admin/store/admin/merchants/${encodeURIComponent(storeId)}/extend-trial`,
+      { method: 'POST', body: JSON.stringify({ days, reason }) }
+    )
+  },
+  softDeleteStore(storeId: string, confirm_name: string, reason?: string) {
+    return requestJson<{ success: boolean; store_id: string; deleted_at: string; retention_until: string }>(
+      `/api/ecosystem/admin/store/admin/merchants/${encodeURIComponent(storeId)}/soft-delete`,
+      { method: 'POST', body: JSON.stringify({ confirm_name, reason }) }
+    )
+  },
+  restoreStore(storeId: string) {
+    return requestJson<{ success: boolean; store_id: string; is_active: number; effective_status: string }>(
+      `/api/ecosystem/admin/store/admin/merchants/${encodeURIComponent(storeId)}/restore`,
+      { method: 'POST', body: '{}' }
+    )
   },
   toggleStoreStatus(storeId: string) {
     return requestJson<{ success: boolean; is_active: number }>(
