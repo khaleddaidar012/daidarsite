@@ -1,4 +1,4 @@
-﻿param([switch]$TestTunnel)
+﻿param([switch]$TestTunnel, [switch]$Connect)
 $ErrorActionPreference = 'Stop'
 $warp = Join-Path $env:ProgramFiles 'Cloudflare\Cloudflare WARP\warp-cli.exe'
 $family = 'OpenAI.Codex_2p2nqsd0c76g0'
@@ -84,7 +84,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object Windows.Forms.Form
-$form.Text = 'ChatGPT + Codex  |  WARP'
+$form.Text = 'ChatGPT + Codex  |  WARP Auto'
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox = $false
@@ -114,6 +114,9 @@ $start.FlatStyle = 'Flat'
 $stop = Add-PanelControl Button 327 44 'تصغير بجوار الساعة'
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 5000
+$pending = New-Object Windows.Forms.Timer
+$pending.Interval = 1500
+$script:closedChecks = 0
 $tray = New-Object Windows.Forms.NotifyIcon
 $tray.Icon = [Drawing.SystemIcons]::Application
 $tray.Text = 'ChatGPT + Codex | WARP'
@@ -131,6 +134,7 @@ function Confirm-Disconnect {
     return [Windows.Forms.MessageBox]::Show('الفصل قد يقطع الردود الجارية. ستحتاج لإعادة تشغيل التطبيق للاتصال العادي. هل تريد الفصل؟','Codex','YesNo','Warning','Button2') -eq 'Yes'
 }
 function Reset-Client {
+    $pending.Stop()
     $timer.Stop()
     Stop-LocalTunnel
     $start.Enabled = $true
@@ -142,13 +146,25 @@ function Reset-Client {
     $status.Text = 'انتهت جلسة التوجيه. افتح التطبيق من اختصاره المعتاد للاتصال العادي.'
 }
 $start.Add_Click({
+    if ($pending.Enabled) {
+        $pending.Stop()
+        $start.Text = 'اتصال وفتح ChatGPT'
+        $status.Text = 'تم إلغاء الانتظار. التطبيق الحالي لم يتغير.'
+        return
+    }
     if ($relay) {
         if (Confirm-Disconnect) {
             try { Reset-Client } catch { $status.Text = $_.Exception.Message }
         }
         return
     }
-    if (Get-DesktopProcesses) { $status.Text = 'التطبيق مفتوح. اختر خروج من أيقونته بجانب الساعة ثم أعد المحاولة.'; return }
+    if (Get-DesktopProcesses) {
+        $script:closedChecks = 0
+        $start.Text = 'إلغاء الانتظار'
+        $status.Text = 'في انتظار خروجك من ChatGPT بجوار الساعة. هنفتحه تلقائيًا عبر النفق بعد الخروج. احفظ شغلك الأول.'
+        $pending.Start()
+        return
+    }
     $start.Enabled = $false
     $status.Text = 'جارٍ التحقق من وضع البروكسي المحلي…'
     $form.Refresh()
@@ -171,6 +187,20 @@ $start.Add_Click({
         $problem = $_.Exception.Message
         try { Reset-Client; $status.Text = $problem } catch { $status.Text = $_.Exception.Message }
     }
+})
+$pending.Add_Tick({
+    if (Get-DesktopProcesses) { $script:closedChecks = 0; return }
+    $script:closedChecks++
+    if ($script:closedChecks -ge 2) {
+        $pending.Stop()
+        Show-Client
+        $start.PerformClick()
+    }
+})
+$form.Add_Shown({
+    if ($Connect -and (Test-Path -LiteralPath (Join-Path $homeDir '.env'))) {
+        $status.Text = 'يوجد ملف إعدادات Codex بالفعل. لو المشغّل شغال، استخدم نافذته الحالية. لم يتم تغيير الملف.'
+    } elseif ($Connect) { $start.PerformClick() }
 })
 $timer.Add_Tick({
     try {
@@ -200,7 +230,9 @@ $timer.Add_Tick({
             $core.Text = 'Codex    •    اتصال بالوسيط المحلي'
             $core.ForeColor = [Drawing.Color]::DarkGreen
         }
-        if ($direct.Count) {
+        if (!$webLive.Count -and !$engineLive.Count -and $direct.Count) {
+            $status.Text = 'التطبيق يعمل خارج النفق. اخرج منه بالكامل ثم أعد الاتصال من هنا.'
+        } elseif ($direct.Count) {
             $status.Text = "رُصدت اتصالات HTTPS مباشرة من Codex ($($direct.Count)). قد تخص خدمات أخرى. التوجيه الكامل غير مؤكد."
         } elseif ($relay.CodexConnections -gt 0) {
             $status.Text = "اتصالات Codex التي مرّت عبر WARP في الجلسة حتى الآن    $($relay.CodexConnections)"
@@ -211,6 +243,7 @@ $form.Add_FormClosing({
     if ($_.CloseReason -eq 'UserClosing' -and !(Confirm-Disconnect)) { $_.Cancel = $true }
 })
 try { [void]$form.ShowDialog() } finally {
+    $pending.Dispose()
     $tray.Dispose()
     $timer.Dispose()
     try { Stop-LocalTunnel } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message) }
