@@ -50,6 +50,7 @@ export default function RootLayout({
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
+        <meta name="business-profile-verification" content="R4BOvVcl4URSrl4yM7KVTsmb8Kqptmcj9f14pgp6paA" />
         <script
           dangerouslySetInnerHTML={{
             __html: `
