@@ -194,7 +194,7 @@ async function run() {
   assert.equal(badMonths.status, 400);
 
   const badFeature = await callTestCfg('payments/kashier/session', 'POST', { plan_id: 'basic', features: ['main_store', 'protection_bundle'], months: 1 }, cookieA);
-  assert.equal(badFeature.status, 503, 'Kashier availability is checked before reading an unconfigured checkout payload');
+  assert.equal(badFeature.status, 400, 'retired protection add-on attempts are rejected before gateway availability is checked');
 
   // 4. Reject untrusted non-kashier.io sessionUrl & verify 503 protection when Kashier gateway drops connections
   const callDownKashier = makeCaller({
@@ -256,7 +256,7 @@ async function run() {
   const sessResA = await callMockA(
     'payments/kashier/session',
     'POST',
-    { plan_id: 'silver', features: ['main_store', 'protection_bundle'], months: 3, amount: 1, theme_id: 'boutique', locale: 'ar' },
+    { plan_id: 'silver', months: 3, amount: 1, theme_id: 'boutique', locale: 'ar' },
     cookieA,
     { Referer: 'https://daidarsoluations.com/ar/hub/stores/?view=store_owner&tab=subscription' }
   );

@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), ts = require('typescript'), { DatabaseSync } = require('node:sqlite');
 function load(file, deps = {}) { const m = { exports: {} }; new Function('require', 'module', 'exports', ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(n => deps[n] || (n.startsWith('.') && fs.existsSync(require('node:path').resolve(require('node:path').dirname(file), n) + '.ts') ? load(require('node:path').resolve(require('node:path').dirname(file), n) + '.ts') : require(n)), m, m.exports); return m.exports }
 const sqlite = new DatabaseSync(':memory:'); sqlite.exec('PRAGMA foreign_keys=ON');
-for (const file of ['0001_initial_schema.sql', '0002_auth_sessions.sql', '0003_subscription_payment_requests.sql', '0004_employee_store_renewal_requests.sql', '0009_order_notes.sql', '0010_store_theme.sql']) sqlite.exec(fs.readFileSync('matjari/migrations/' + file, 'utf8'));
+for (const file of ['0001_initial_schema.sql', '0002_auth_sessions.sql', '0003_subscription_payment_requests.sql', '0004_employee_store_renewal_requests.sql', '0009_order_notes.sql', '0010_store_theme.sql', '0015_kashier_payment_sessions.sql']) sqlite.exec(fs.readFileSync('matjari/migrations/' + file, 'utf8'));
+assert.doesNotThrow(() => sqlite.prepare(fs.readFileSync('matjari/audits/legacy-subscriptions-readonly.sql', 'utf8')).all(), 'legacy subscription audit SQL must run read-only on an isolated local schema');
 const DB = { prepare(sql) { let args = []; return { bind(...values) { args = values; return this }, async first() { return sqlite.prepare(sql).get(...args) || null }, async all() { return { results: sqlite.prepare(sql).all(...args) } }, async run() { return sqlite.prepare(sql).run(...args) } } }, async batch(statements) { sqlite.exec('BEGIN'); try { const out = []; for (const s of statements) out.push(await s.run()); sqlite.exec('COMMIT'); return out } catch (e) { sqlite.exec('ROLLBACK'); throw e } } };
 const auth = load('matjari/lib/auth.ts'), { onRequest } = load('matjari/functions/api/[[route]].ts', { '../../lib/auth': auth });
 const { effectiveStoreStatus, displayStorePlan, isPaidStoreSubscription, hasActivePaidSubscription, needsStoreUpgrade } = load('matjari/lib/store-status.ts');
@@ -106,6 +107,17 @@ async function test() {
     const inactiveProduct='cap-inactive';sqlite.prepare("INSERT INTO products(id,store_id,name,price,image_data,is_available) VALUES(?,?,?,1,'https://example.com/p.png',0)").run(inactiveProduct,a.store.id,'Inactive');
     assert.equal((await call('products/'+inactiveProduct,'PUT',{name:'Inactive',price:1,is_available:1},c1)).status,409);
     sqlite.prepare('DELETE FROM products WHERE store_id=?').run(a.store.id);
+    sqlite.prepare('UPDATE subscriptions SET status=\'active\',price=300,plan_name=?,notes=? WHERE store_id=?').run('باقة الحماية والمتابعة',JSON.stringify({features:['main_store','protection_bundle']}),a.store.id);
+    const legacyOverLimit=sqlite.prepare("INSERT INTO products(id,store_id,name,price,image_data,is_available) VALUES(?,?,?,1,'https://example.com/p.png',1)");
+    for(let i=0;i<101;i++)legacyOverLimit.run(`legacy-cap-${i}`,a.store.id,`Legacy ${i}`);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM products WHERE store_id=? AND is_available=1').get(a.store.id).n,101);
+    const legacyAdd=await data(await call('products','POST',{store_id:a.store.id,name:'Legacy retains prior quota',price:1,image_data:'https://example.com/p.png'},c1));
+    assert.ok(legacyAdd.product.id,'unmapped paid legacy subscriptions are not silently downgraded to Basic');
+    assert.equal((await call('products/legacy-cap-0','PUT',{name:'Legacy 0',price:1,is_available:0},c1)).status,200,'an over-limit legacy product can be archived/unavailable without deletion');
+    const legacyCatalog=await data(await call('products?store_id='+a.store.id,'GET',undefined,c1));
+    assert.equal(legacyCatalog.products.length,102);
+    assert.equal(legacyCatalog.products.find(p=>p.id==='legacy-cap-0').is_available,0);
+    sqlite.prepare('DELETE FROM products WHERE store_id=?').run(a.store.id);
     sqlite.prepare("UPDATE subscriptions SET status='expired', end_date='2020-01-01' WHERE store_id=?").run(a.store.id);
     assert.equal((await call('products', 'POST', { store_id: a.store.id, name: 'منتج محظور', price: 50, image_data: 'https://example.com/p.png' }, c1)).status, 403);
     sqlite.prepare("UPDATE stores SET is_active=0 WHERE id=?").run(a.store.id);
@@ -122,11 +134,13 @@ async function test() {
     assert.equal(plans.storePlanName(['main_store']), 'الباقة الأساسية'); assert.equal(plans.storePlanName(['main_store', 'protection_bundle']), 'باقة الحماية والمتابعة');
     assert.equal(plans.storePlanName(['main_store','store_plan:silver']), 'فضي');
     assert.equal(displayStorePlan({ price: 300, notes: JSON.stringify({ features: ['main_store', 'protection_bundle'] }) }), 'باقة الحماية والمتابعة');
+    assert.equal(displayStorePlan({ price: 300, plan_name: 'باقة قديمة موثقة', notes: '' }), 'باقة قديمة موثقة');
     assert.equal((await call('subscription-requests', 'POST', { features: ['main_store', 'custom_domain'], proof: 'bad' }, c1)).status, 400);
     assert.equal((await call('subscription-requests', 'POST', { features: ['main_store', 'made_up'], proof: receipt }, c1)).status, 400);
     assert.equal((await call('subscription-requests', 'POST', { features: ['main_store', 'custom_domain'], proof: receipt }, c1)).status, 400);
     assert.equal((await call('subscription-requests', 'POST', { plan_id: 'invalid', proof: receipt }, c1)).status, 400);
-    const paymentResult = await call('subscription-requests', 'POST', { plan_id:'silver', features: ['main_store','protection_bundle'], proof: receipt, monthly_total: 1, due_now: 1, theme_id: 'minimal' }, c1); assert.equal(paymentResult.status, 201); const paymentBody = await paymentResult.json(); assert.equal(paymentBody.request.monthly_total, 350); assert.equal(paymentBody.request.annual_total, 0); assert.equal(paymentBody.request.due_now, 350); assert.equal(paymentBody.request.status, 'pending'); assert.equal(paymentBody.theme_id, 'minimal');
+    const spoofedManualAddon = await call('subscription-requests', 'POST', { plan_id:'silver', features: ['main_store','protection_bundle'], proof: receipt, monthly_total: 1, due_now: 1 }, c1); assert.equal(spoofedManualAddon.status, 400);
+    const paymentResult = await call('subscription-requests', 'POST', { plan_id:'silver', proof: receipt, monthly_total: 1, due_now: 1, theme_id: 'minimal' }, c1); assert.equal(paymentResult.status, 201); const paymentBody = await paymentResult.json(); assert.equal(paymentBody.request.monthly_total, 350); assert.equal(paymentBody.request.annual_total, 0); assert.equal(paymentBody.request.due_now, 350); assert.equal(paymentBody.request.status, 'pending'); assert.equal(paymentBody.theme_id, 'minimal');
     assert.equal((await data(await call('auth/session', 'GET', undefined, c1))).store.theme_id, 'minimal');
     assert.equal((await call('subscription-requests', 'POST', { plan_id:'basic', proof: receipt, theme_id: 'bad-theme' }, c2)).status, 400);
     assert.equal((await call('subscription-requests', 'POST', { plan_id:'gold', proof: receipt, theme_id: 'catalog' }, c2)).status, 201);
@@ -141,15 +155,30 @@ async function test() {
     sqlite.prepare("INSERT INTO employee_store_renewal_requests(id,store_id,employee_id,employee_name,employee_email,months,proof_mime,proof_base64,status) VALUES(?,?,?,?,?,3,'image/png','iVBORw0KGgo=','pending')").run('initial-subscription', created.merchant.store.id, 'employee-test', 'موظف', 'employee@example.com');
     assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(created.merchant.store.id).is_active, 0);
     assert.equal((await call('admin/employee-renewal-requests/initial-subscription/review', 'POST', { status: 'approved' }, ac)).status, 200);
-    const initialSub = sqlite.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(created.merchant.store.id); assert.equal(initialSub.status, 'active'); assert.equal(initialSub.price, 600); assert.equal(initialSub.plan_name, 'الباقة الأساسية'); assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(created.merchant.store.id).is_active, 1);
-    const approvedEnd = initialSub.end_date; assert.equal((await call('admin/employee-renewal-requests/initial-subscription/review', 'POST', { status: 'approved' }, ac)).status, 409); assert.equal(sqlite.prepare('SELECT end_date FROM subscriptions WHERE store_id=?').get(created.merchant.store.id).end_date, approvedEnd);
+    const initialSub = sqlite.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(created.merchant.store.id); assert.equal(initialSub.status, 'active'); assert.equal(initialSub.price, 600); assert.equal(initialSub.plan_name, 'أساسي'); assert.equal(JSON.parse(initialSub.notes).plan_id,'basic'); assert.equal(JSON.parse(initialSub.notes).employee_renewal_request_id,'initial-subscription'); assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(created.merchant.store.id).is_active, 1);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE store_id=?').get(created.merchant.store.id).n,2,'the prior free subscription row remains available as history');
+    assert.equal(sqlite.prepare("SELECT status FROM subscriptions WHERE store_id=? AND id<>?").get(created.merchant.store.id,initialSub.id).status,'awaiting_activation');
+    const approvedEnd = initialSub.end_date; assert.equal((await call('admin/employee-renewal-requests/initial-subscription/review', 'POST', { status: 'approved' }, ac)).status, 409); assert.equal(sqlite.prepare('SELECT end_date FROM subscriptions WHERE id=?').get(initialSub.id).end_date, approvedEnd);
+    sqlite.prepare('UPDATE subscriptions SET plan_name=?,price=300,notes=? WHERE id=?').run('باقة الحماية والمتابعة',JSON.stringify({features:['main_store','protection_bundle']}),initialSub.id);
+    sqlite.prepare("INSERT INTO employee_store_renewal_requests(id,store_id,employee_id,employee_name,employee_email,months,proof_mime,proof_base64,status) VALUES(?,?,?,? ,?,1,'image/png','iVBORw0KGgo=','pending')").run('legacy-direct-renewal',created.merchant.store.id,'employee-test','موظف','employee@example.com');
+    assert.equal((await call('admin/employee-renewal-requests/legacy-direct-renewal/review','POST',{status:'approved'},ac)).status,200);
+    const afterLegacyRenewal=sqlite.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(created.merchant.store.id);
+    assert.notEqual(afterLegacyRenewal.id,initialSub.id,'employee renewal adds a history row instead of rewriting the paid legacy subscription');
+    assert.equal(JSON.parse(afterLegacyRenewal.notes).features.includes('protection_bundle'),true,'paid legacy add-on entitlement carries forward without becoming a new checkout item');
+    assert.equal(JSON.parse(afterLegacyRenewal.notes).employee_renewal_request_id,'legacy-direct-renewal');
+    assert.equal(JSON.parse(afterLegacyRenewal.notes).plan_id,undefined,'do not infer a new plan tier for an unclassified legacy subscription');
+    assert.equal(sqlite.prepare('SELECT end_date FROM subscriptions WHERE id=?').get(initialSub.id).end_date,approvedEnd,'previous subscription duration remains intact');
+    const legacyAuditRow=sqlite.prepare(fs.readFileSync('matjari/audits/legacy-subscriptions-readonly.sql','utf8')).all().find(row=>row.subscription_id===afterLegacyRenewal.id);
+    assert.equal(legacyAuditRow.payment_source,'employee_transfer');
+    assert.equal(legacyAuditRow.recorded_price,300);
+    assert.equal(Object.hasOwn(legacyAuditRow,'proof_base64'),false);
     const cancelPath='admin/merchants/'+created.merchant.store.id+'/cancel-subscription';
     assert.equal((await call(cancelPath,'POST',{},c1)).status,403);
     assert.equal((await call(cancelPath,'POST',{},ac,'https://evil.example')).status,403);
     assert.equal((await call(cancelPath,'POST',{},ac)).status,200);assert.equal((await call(cancelPath,'POST',{},ac)).status,200);
     assert.equal(sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(created.merchant.store.id).is_active,1);
     const cancelled=await data(await call('auth/session','GET',undefined,inactiveCookie));assert.equal(cancelled.store.needs_upgrade,true);assert.equal(cancelled.store.is_paid_subscription,false);assert.equal(cancelled.subscription.status,'cancelled');
-    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE store_id=?').get(created.merchant.store.id).n,1);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE store_id=?').get(created.merchant.store.id).n,3);
     assert.equal((await call('store?id='+created.merchant.store.id)).status,404);
 
 
@@ -185,6 +214,11 @@ async function test() {
     const paidSession = await data(await call('auth/session', 'GET', undefined, c1)); assert.equal(paidSession.store.needs_upgrade, false); assert.equal(paidSession.store.is_paid_subscription, true); assert.equal(paidSession.subscription.plan_name, 'فضي'); assert.equal(paidSession.subscription.is_paid, true); assert.ok(paidSession.subscription.start_date); assert.ok(paidSession.subscription.end_date);
     const paidPublicStore = await data(await call('store?id=' + a.store.id)); assert.equal(paidPublicStore.store.needs_upgrade, undefined); assert.equal(paidPublicStore.store.is_paid_subscription, undefined); assert.equal(paidPublicStore.store.plan_name, undefined);
     const paidOwnerStore = await data(await call('store?id=' + a.store.id, 'GET', undefined, c1)); assert.equal(paidOwnerStore.store.needs_upgrade, false); assert.equal(paidOwnerStore.store.is_paid_subscription, true); assert.equal(paidOwnerStore.store.plan_name, 'فضي');
+    sqlite.prepare("INSERT INTO subscription_payment_requests(id,store_id,user_id,features_json,monthly_total,annual_total,due_now,proof_mime,proof_base64) VALUES(?,?,?,'[\"main_store\",\"protection_bundle\"]',300,0,300,'image/png','iVBORw0KGgo=')").run('legacy-protection-request',a.store.id,a.user.id);
+    const subCountBeforeLegacyReview=sqlite.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE store_id=?').get(a.store.id).n;
+    assert.equal((await call('admin/subscription-requests/legacy-protection-request/review','POST',{status:'approved'},ac)).status,409);
+    assert.equal(sqlite.prepare("SELECT status FROM subscription_payment_requests WHERE id='legacy-protection-request'").get().status,'pending');
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE store_id=?').get(a.store.id).n,subCountBeforeLegacyReview,'rejecting a retired add-on request must not change current paid subscription history');
     const tinyPng = 'data:image/png;base64,iVBORw0KGgo=';
     assert.equal((await call('logo', 'PUT', { logo_data: tinyPng })).status, 401);
     assert.equal((await call('logo', 'PUT', { logo_data: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }, c1)).status, 400);

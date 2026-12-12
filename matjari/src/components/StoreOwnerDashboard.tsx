@@ -1699,6 +1699,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                 <ProductsView
                   products={products}
                   store={store}
+                  subscription={subscription}
                   onRefresh={load}
                   autoOpenAdd={autoOpenAddProduct}
                   onAutoOpenHandled={() => setAutoOpenAddProduct(false)}

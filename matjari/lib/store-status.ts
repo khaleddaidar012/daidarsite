@@ -119,7 +119,7 @@ export function displayStorePlan(subscription: StoreSubscription, ar = true) {
   if (subscription!.plan_name?.includes('نسخ') || subscription!.plan_name?.includes('إشعارات')) {
     return storePlanName(['main_store', 'backups'], ar);
   }
-  return storePlanName(['main_store'], ar);
+  return subscription!.plan_name?.trim() || storePlanName(['main_store'], ar);
 }
 
 export function computeRemainingTime(endDate: string | null | undefined, now = Date.now()) {

@@ -12,6 +12,7 @@ import {
   isPaidStoreSubscription,
   isTrialStoreSubscription,
   needsStoreUpgrade,
+  parseSubscriptionNotes,
   parseSubscriptionTimestamp,
   serializeStoreSubscription,
   storeIsAvailable,
@@ -51,7 +52,9 @@ export interface Env extends EcoEnv, DomainEnv, KashierEnv {
 
 export const onRequest = ({request,env}:{request:Request;env:Env}) => handleStoreRequest(request,env);
 
-const subscriptionFeatureCatalog = {
+// Kept only to read and display historical subscription requests/records. New
+// purchases are defined exclusively by STORE_PLANS below.
+const legacySubscriptionFeatureCatalog = {
   main_store: { label: 'المتجر الرئيسي', monthly: 200, annual: 0 },
   protection_bundle: { label: 'الحماية والمتابعة — نسخ احتياطي وإشعارات', monthly: 100, annual: 0 },
   custom_domain: { label: 'دومين للمتجر', monthly: 0, annual: 600 },
@@ -59,7 +62,17 @@ const subscriptionFeatureCatalog = {
   whatsapp_management: { label: 'إدارة المتجر عن طريق واتساب', monthly: 75, annual: 0 },
   phone_notifications: { label: 'إشعارات تلقائية على هاتفك', monthly: 75, annual: 0 },
 } as const;
-type SubscriptionFeature = keyof typeof subscriptionFeatureCatalog;
+type LegacySubscriptionFeature = keyof typeof legacySubscriptionFeatureCatalog;
+
+function requestsRetiredProtection(body: any): boolean {
+  const features = body?.features;
+  return (
+    (Array.isArray(features) && features.includes('protection_bundle')) ||
+    body?.protection_bundle === true ||
+    body?.protection_bundle === 1 ||
+    body?.protection_fee > 0
+  );
+}
 
 function decodePaymentProof(value: unknown): { mime: string; base64: string } | null {
   if (typeof value !== 'string' || value.length > 1_400_000) return null;
@@ -78,7 +91,7 @@ function decodePaymentProof(value: unknown): { mime: string; base64: string } | 
 }
 
 async function getStorePlanForLimits(db: any, storeId: string) {
-  const row = await db.prepare('SELECT notes FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as {notes?: string|null}|null;
+  const row = await db.prepare('SELECT notes,status,price FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as {notes?: string|null;status?:string;price?:number|string}|null;
   let planId: unknown;
   try {
     const notes=JSON.parse(row?.notes||'{}') as {plan_id?:unknown;features?:unknown[]};
@@ -86,7 +99,14 @@ async function getStorePlanForLimits(db: any, storeId: string) {
   } catch {
     planId=undefined;
   }
-  return getStorePlan(planId) ?? STORE_PLANS.basic;
+  const explicitPlan = getStorePlan(planId);
+  if (explicitPlan) return explicitPlan;
+
+  // Do not silently downgrade a paid legacy subscription to today's Basic
+  // quota. Its original entitlement is unknown until the read-only audit is
+  // reviewed and a deliberate mapping is approved.
+  if (row?.status === 'active' && Number(row.price) > 0) return null;
+  return STORE_PLANS.basic;
 }
 
 function validateStoreLogo(value: unknown): string | null {
@@ -475,6 +495,8 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if(!actor)return fail('يرجى تسجيل الدخول',401);
       if(actor.role!=='merchant'||!actor.store_id)return fail('طلب الاشتراك متاح لصاحب المتجر فقط');
       const body=await request.json() as any;
+      if (requestsRetiredProtection(body)) return fail('إضافة الحماية والمتابعة لم تعد متاحة للشراء. احتفظنا بالاشتراكات المدفوعة السابقة كما هي.',400);
+      if (body.features !== undefined && !Array.isArray(body.features)) return fail('بيانات الباقة غير صالحة',400);
       const planId: unknown=body.plan_id;
       if(body.theme_id!==undefined&&!isValidStoreThemeId(body.theme_id))return fail('ثيم المتجر المختار غير صالح',400);
       if(!isStorePlanId(planId))return fail('اختر باقة متاحة',400);
@@ -506,9 +528,11 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if (!actor) return fail('يرجى تسجيل الدخول', 401);
       if (actor.role !== 'merchant' || !actor.store_id) return fail('الدفع الإلكتروني للاشتراك متاح لصاحب المتجر فقط', 403);
       await rateLimit(db, request, 'kashier_session', 15, 900000);
+      const body = await request.json().catch(() => ({})) as any;
+      if (requestsRetiredProtection(body)) return fail('إضافة الحماية والمتابعة لم تعد متاحة للشراء. احتفظنا بالاشتراكات المدفوعة السابقة كما هي.',400);
+      if (body.features !== undefined && !Array.isArray(body.features)) return fail('بيانات الباقة غير صالحة',400);
       const kashierConfig = getKashierConfig(env);
       if (!kashierConfig.configured) return fail('بوابة الدفع الإلكتروني قيد التجهيز حاليًا؛ يمكنك استخدام التحويل اليدوي.', 503);
-      const body = await request.json().catch(() => ({})) as any;
       const planId: unknown = body.plan_id;
       const months = Number(body.months ?? 1);
       const locale: 'ar' | 'en' = body.locale === 'en' ? 'en' : 'ar';
@@ -764,7 +788,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if(!Number.isInteger(months)||months<1||months>12)return fail('مدة التجديد في الطلب غير صالحة',409);
       if(renewal.source_payment_request_id&&months!==1)return fail('إيصال طلب العميل الحالي يغطي شهرًا واحدًا فقط. ارفض الطلب واطلب إيصالًا مستقلًا للمدة الأطول.',409);
       if(renewal.source_payment_request_id&&sourcePayment){
-        const features=(JSON.parse(sourcePayment.features_json||'[]') as unknown[]).filter((feature):feature is keyof typeof subscriptionFeatureCatalog=>typeof feature==='string'&&feature in subscriptionFeatureCatalog);
+        const features=(JSON.parse(sourcePayment.features_json||'[]') as unknown[]).filter((feature):feature is LegacySubscriptionFeature=>typeof feature==='string'&&feature in legacySubscriptionFeatureCatalog);
         if(!features.length)return fail('مزايا طلب العميل غير صالحة؛ راجع الطلب الأصلي.',409);
         const monthlyTotal=Number(sourcePayment.monthly_total)||0;
         const annualTotal=Number(sourcePayment.annual_total)||0;
@@ -789,13 +813,30 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         return new Response(JSON.stringify({success:true,status:'approved'}),{headers});
       }
       const existingSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(renewal.store_id).first() as any;
-      const subId=existingSub?.id||'sub-'+crypto.randomUUID();
       const paidStart=computePaidStartFromCurrent(existingSub);
       const paidEnd=addCalendarMonths(paidStart.baseMs,months);
+      const assignBasicPlan=!existingSub||existingSub.status==='awaiting_activation'||existingSub.status==='trial'||Number(existingSub.price)<=0;
+      const priorNotes=parseSubscriptionNotes(existingSub?.notes);
+      const priorFeatures=Array.isArray(priorNotes.features)?priorNotes.features.filter((feature:unknown):feature is string=>typeof feature==='string'):[];
+      const features=assignBasicPlan?['main_store','store_plan:basic']:priorFeatures;
+      const planName=assignBasicPlan?storePlanName(features):existingSub.plan_name||storePlanName(features);
+      const price=assignBasicPlan?200*months:Number(existingSub.price)||0;
+      const entitlementNotes=assignBasicPlan?{}:{...priorNotes};
+      for(const key of ['payment_request_id','kashier_order_id','kashier_session_id','kashier_transaction_id','kashier_payment_method','kashier_mode','payment_provider','employee_renewal_request_id','prior_subscription_id','months','paid_starts_after_trial','is_trial','trial_source','started_by'])delete entitlementNotes[key];
+      const notes=JSON.stringify({
+        ...entitlementNotes,
+        features,
+        ...(assignBasicPlan?{plan_id:'basic'}:(priorNotes.plan_id?{plan_id:priorNotes.plan_id}:{})),
+        payment_provider:'employee_manual_transfer',
+        employee_renewal_request_id:renewal.id,
+        prior_subscription_id:existingSub?.id||null,
+        renewal_months:months,
+        paid_starts_after_trial:isTrialStoreSubscription(existingSub)&&paidStart.baseMs>Date.now()?existingSub.end_date:null,
+      });
+      const subId='sub-'+crypto.randomUUID();
       await db.batch([
         db.prepare("UPDATE employee_store_renewal_requests SET status='approved',review_token=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'").bind(reviewToken,actor!.id,renewal.id),
-        db.prepare("UPDATE subscriptions SET start_date=CASE WHEN status='awaiting_activation' OR status='trial' OR COALESCE(price,0)<=0 THEN ? ELSE start_date END,plan_name=CASE WHEN status='awaiting_activation' OR status='trial' OR COALESCE(price,0)<=0 THEN 'الباقة الأساسية' ELSE plan_name END,price=CASE WHEN status='awaiting_activation' OR status='trial' OR COALESCE(price,0)<=0 THEN 200*? ELSE price END,end_date=?,status='active',updated_at=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(paidStart.startDate,months,paidEnd,subId,renewal.id,reviewToken),
-        db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,created_at,updated_at) SELECT ?,?,'الباقة الأساسية','active',?,?,200*?,datetime('now'),datetime('now') WHERE NOT EXISTS(SELECT 1 FROM subscriptions WHERE store_id=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(subId,renewal.store_id,paidStart.startDate,paidEnd,months,renewal.store_id,renewal.id,reviewToken),
+        db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) SELECT ?,?,?,'active',?,?,?,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now') WHERE EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(subId,renewal.store_id,planName,paidStart.startDate,paidEnd,price,notes,renewal.id,reviewToken),
         db.prepare("UPDATE stores SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,renewal.id,reviewToken),
         db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,renewal.id,reviewToken),
       ]);
@@ -825,13 +866,16 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         return new Response(JSON.stringify({success:true,status:'rejected'}),{headers});
       }
       const features=JSON.parse(payRequest.features_json) as string[];
+      if (Array.isArray(features) && features.includes('protection_bundle')) {
+        return fail('هذا الطلب قديم ويتضمن إضافة لم تعد متاحة للشراء؛ لم يُعتمد أو يُحذف الاشتراك المدفوع السابق.',409);
+      }
       const planFeature=features.find(feature=>feature.startsWith('store_plan:'));
       const planId=planFeature?.slice('store_plan:'.length);
       const plan=getStorePlan(planId);
-      const isLegacyFeatures=features.includes('main_store')&&features.every(feature=>Object.prototype.hasOwnProperty.call(subscriptionFeatureCatalog,feature));
+      const isLegacyFeatures=features.includes('main_store')&&features.every(feature=>Object.prototype.hasOwnProperty.call(legacySubscriptionFeatureCatalog,feature));
       if(!Array.isArray(features)||!features.includes('main_store')||(!plan&&!isLegacyFeatures))return fail('خيارات الطلب غير صالحة',409);
-      const monthlyTotal=plan?.monthlyPrice??features.reduce<number>((sum,feature)=>sum+subscriptionFeatureCatalog[feature as SubscriptionFeature].monthly,0);
-      const annualTotal=plan?0:features.reduce<number>((sum,feature)=>sum+subscriptionFeatureCatalog[feature as SubscriptionFeature].annual,0);
+      const monthlyTotal=plan?.monthlyPrice??features.reduce<number>((sum,feature)=>sum+legacySubscriptionFeatureCatalog[feature as LegacySubscriptionFeature].monthly,0);
+      const annualTotal=plan?0:features.reduce<number>((sum,feature)=>sum+legacySubscriptionFeatureCatalog[feature as LegacySubscriptionFeature].annual,0);
       const planName=storePlanName(features);
       const currentSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(payRequest.store_id).first() as any;
       const paidStart=computePaidStartFromCurrent(currentSub);
@@ -1698,12 +1742,13 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
 
         const active = is_available ? 1 : 0;
         const plan = await getStorePlanForLimits(db, store_id);
+        const activeProductLimit = plan?.activeProductLimit ?? null;
         const insert = await db.prepare(`
           INSERT INTO products (id, store_id, name, description, price, category, image_data, is_available)
           SELECT ?, ?, ?, ?, ?, ?, ?, ?
-          WHERE ?=0 OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?
-        `).bind(id, store_id, String(name).trim(), description, Number(price), category, image_data, active, active, store_id, plan.activeProductLimit).run();
-        if (!Number(insert.meta?.changes ?? insert.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${plan.activeProductLimit} منتج نشط).`, 409);
+          WHERE ?=0 OR ? IS NULL OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?
+        `).bind(id, store_id, String(name).trim(), description, Number(price), category, image_data, active, active, activeProductLimit, store_id, activeProductLimit).run();
+        if (!Number(insert.meta?.changes ?? insert.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${activeProductLimit} منتج نشط).`, 409);
 
         const created = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
         await recordConversionEvent(db, { event_name: 'first_product_added', dedupe_key: `first_product_added:${store_id}`, source: 'server', actor_type: actor?.role || 'merchant', store_id, actor_id: actor?.id || null });
@@ -1719,12 +1764,13 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         if (!current) return fail('المنتج غير موجود',404);
         const active = is_available ? 1 : 0;
         const plan = await getStorePlanForLimits(db, current.store_id);
+        const activeProductLimit = plan?.activeProductLimit ?? null;
         const update = await db.prepare(`
           UPDATE products
           SET name=?,description=?,price=?,category=?,image_data=COALESCE(?,image_data),is_available=?,updated_at=datetime('now')
-          WHERE id=? AND (?=0 OR is_available=1 OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?)
-        `).bind(name, description, Number(price), category, image_data || null, active, id, active, current.store_id, plan.activeProductLimit).run();
-        if (!Number(update.meta?.changes ?? update.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${plan.activeProductLimit} منتج نشط).`, 409);
+          WHERE id=? AND (?=0 OR is_available=1 OR ? IS NULL OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?)
+        `).bind(name, description, Number(price), category, image_data || null, active, id, active, activeProductLimit, current.store_id, activeProductLimit).run();
+        if (!Number(update.meta?.changes ?? update.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${activeProductLimit} منتج نشط).`, 409);
 
         const updated = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
         return new Response(JSON.stringify({ success: true, product: updated }), { headers });
@@ -2009,7 +2055,7 @@ async function activateKashierPaidSession(
   const planFeature = rawFeatures.find((feature): feature is string => typeof feature === 'string' && feature.startsWith('store_plan:'));
   const planId = planFeature?.slice('store_plan:'.length);
   const plan = getStorePlan(planId);
-  const features = rawFeatures.filter((f): f is SubscriptionFeature => typeof f === 'string' && f in subscriptionFeatureCatalog);
+  const features = rawFeatures.filter((f): f is LegacySubscriptionFeature => typeof f === 'string' && f in legacySubscriptionFeatureCatalog);
   const safeFeatures: string[] = plan ? ['main_store', `store_plan:${plan.id}`] : features.length ? features : ['main_store'];
   const months = Math.max(1, Math.min(12, Number(sessionRow.months) || 1));
   const planName = storePlanName(safeFeatures);

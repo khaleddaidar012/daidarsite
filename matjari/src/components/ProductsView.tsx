@@ -15,13 +15,15 @@ import {
   ExternalLink,
   Copy,
 } from 'lucide-react';
-import { Product, Store } from '../types';
+import { Product, Store, Subscription } from '../types';
 import { api } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
+import { getStorePlan, STORE_PLANS } from '../../lib/subscription-plans';
 
 interface ProductsViewProps {
   products: Product[];
   store: Store | null;
+  subscription?: Subscription | null;
   onRefresh: () => Promise<void>;
   autoOpenAdd?: boolean;
   onAutoOpenHandled?: () => void;
@@ -34,6 +36,7 @@ interface ProductsViewProps {
 export const ProductsView: React.FC<ProductsViewProps> = ({
   products,
   store,
+  subscription = null,
   onRefresh,
   autoOpenAdd = false,
   onAutoOpenHandled,
@@ -67,6 +70,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const currency = store?.currency || (isArabic ? 'ج.م' : '$');
+  const activeProductCount = products.filter(product => product.is_available === 1).length;
+  let recordedPlanId: unknown;
+  try {
+    const notes = JSON.parse(subscription?.notes || '{}') as { plan_id?: unknown; features?: unknown[] };
+    recordedPlanId = notes.plan_id ?? notes.features?.find((feature): feature is string => typeof feature === 'string' && feature.startsWith('store_plan:'))?.slice('store_plan:'.length);
+  } catch {
+    recordedPlanId = undefined;
+  }
+  const recordedPlan = getStorePlan(recordedPlanId);
+  const quotaPlan = recordedPlan ?? (subscription?.is_paid ? null : STORE_PLANS.basic);
+  const isUnmappedPaidLegacy = subscription?.is_paid === true && subscription.status === 'active' && !recordedPlan;
+  const isOverProductLimit = Boolean(quotaPlan && activeProductCount > quotaPlan.activeProductLimit);
   const defaultCat = isArabic ? 'عام' : 'General';
 
   const showToast = (msg: string) => {
@@ -411,8 +426,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             {isArabic
-              ? `لديك ${products.length.toLocaleString('ar-EG')} منتج مسجل في متجرك`
-              : `${products.length} products in your store`}
+              ? `${products.length.toLocaleString('ar-EG')} منتج مسجل · ${activeProductCount.toLocaleString('ar-EG')} متاح`
+              : `${products.length} products · ${activeProductCount} available`}
           </p>
         </div>
 
@@ -430,6 +445,22 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           <span>{t('add_product')}</span>
         </button>
       </div>
+
+      {isUnmappedPaidLegacy ? (
+        <div role="status" className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-xs font-bold text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+          {isArabic
+            ? 'اشتراكك من الباقات السابقة ولم يُراجع تصنيفه بعد. منتجاتك وحقوقك المحفوظة كما هي، ولن يُطبّق حد الباقة الأساسية الجديدة تلقائيًا.'
+            : 'Your subscription uses a legacy plan that has not been mapped yet. Existing products and recorded benefits are preserved; the new Basic limit is not applied automatically.'}
+        </div>
+      ) : null}
+
+      {isOverProductLimit && quotaPlan ? (
+        <div role="status" aria-live="polite" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs font-bold text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {isArabic
+            ? `لديك ${activeProductCount.toLocaleString('ar-EG')} منتجًا متاحًا، وحد باقتك ${quotaPlan.activeProductLimit}. المنتجات الحالية محفوظة. اجعل المنتجات الزائدة «غير متاحة» لأرشفتها قبل إضافة أو إعادة تفعيل منتجات.`
+            : `You have ${activeProductCount} available products; your plan limit is ${quotaPlan.activeProductLimit}. Existing products are preserved. Mark extra products unavailable to archive them before adding or reactivating products.`}
+        </div>
+      ) : null}
 
       {/* Inactive Notice Banner */}
       {store?.is_active === 0 && (
