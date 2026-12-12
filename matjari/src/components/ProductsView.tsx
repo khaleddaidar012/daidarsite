@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus,
   Edit2,
@@ -54,6 +55,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [lastSavedProduct, setLastSavedProduct] = useState<{ name: string; isNew: boolean } | null>(null);
   const [showOptionalFields, setShowOptionalFields] = useState(false);
   const saveLockRef = useRef(false);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const modalTriggerRef = useRef<HTMLElement | null>(null);
+  const modalWasOpenRef = useRef(false);
+  const initialFormRef = useRef({ name: '', price: '', category: '', description: '', imageData: '', isAvailable: true });
   const { t, isArabic } = useLanguage();
 
   // Form states (preserved intact on network or upload errors)
@@ -89,7 +95,82 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     window.setTimeout(() => setToastMsg((curr) => (curr === msg ? '' : curr)), 2800);
   };
 
+  const rememberModalTrigger = () => {
+    const activeElement = document.activeElement;
+    modalTriggerRef.current = activeElement instanceof HTMLElement && activeElement !== document.body
+      ? activeElement
+      : null;
+  };
+
+  const hasUnsavedChanges = () => {
+    const initial = initialFormRef.current;
+    return name !== initial.name || price !== initial.price || category !== initial.category ||
+      description !== initial.description || imageData !== initial.imageData || isAvailable !== initial.isAvailable || uploadProgress > 0;
+  };
+
+  const requestCloseModal = () => {
+    if (isSaving) return;
+    if (hasUnsavedChanges()) {
+      const confirmed = window.confirm(
+        isArabic
+          ? 'لديك تغييرات غير محفوظة. هل تريد إغلاق النافذة وفقدانها؟'
+          : 'You have unsaved changes. Close this window and discard them?'
+      );
+      if (!confirmed) return;
+    }
+    setIsModalOpen(false);
+  };
+
+  const handleModalKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      requestCloseModal();
+      return;
+    }
+    if (event.key !== 'Tab' || !modalRef.current) return;
+
+    const focusableElements = Array.from(
+      modalRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((element) => element.getAttribute('aria-hidden') !== 'true' && element.getClientRects().length > 0);
+    if (!focusableElements.length) {
+      event.preventDefault();
+      modalRef.current.focus();
+      return;
+    }
+
+    const first = focusableElements[0];
+    const last = focusableElements[focusableElements.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !modalRef.current.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !modalRef.current.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  useEffect(() => {
+    if (isModalOpen) {
+      modalWasOpenRef.current = true;
+      nameInputRef.current?.focus({ preventScroll: true });
+      return;
+    }
+
+    if (modalWasOpenRef.current) {
+      modalWasOpenRef.current = false;
+      const trigger = modalTriggerRef.current;
+      modalTriggerRef.current = null;
+      if (trigger?.isConnected) window.requestAnimationFrame(() => trigger.focus());
+    }
+  }, [isModalOpen]);
+
   const openAddModal = () => {
+    rememberModalTrigger();
+    initialFormRef.current = { name: '', price: '', category: '', description: '', imageData: '', isAvailable: true };
     setEditingProduct(null);
     setName('');
     setPrice('');
@@ -113,6 +194,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   }, [autoOpenAdd]);
 
   const openEditModal = (p: Product) => {
+    rememberModalTrigger();
+    initialFormRef.current = {
+      name: p.name,
+      price: String(p.price),
+      category: p.category || '',
+      description: p.description || '',
+      imageData: p.image_data,
+      isAvailable: Boolean(p.is_available),
+    };
     setEditingProduct(p);
     setName(p.name);
     setPrice(String(p.price));
@@ -660,37 +750,40 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       )}
 
       {/* Mobile Bottom Sheet / Desktop Modal: Add or Edit Product */}
-      {isModalOpen && (
+      {isModalOpen && createPortal(
         <div
           role="dialog"
           aria-modal="true"
-          onClick={() => !isSaving && setIsModalOpen(false)}
-          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:p-4 font-cairo"
+          aria-labelledby="matjari-product-modal-title"
+          aria-describedby="matjari-product-modal-description"
+          tabIndex={-1}
+          ref={modalRef}
+          onKeyDown={handleModalKeyDown}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) requestCloseModal();
+          }}
+          className="fixed inset-0 z-[70] flex items-stretch justify-center bg-slate-950/65 backdrop-blur-sm p-0 sm:items-center sm:p-4 font-cairo"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-xl w-full max-h-[92dvh] flex flex-col overflow-hidden animate-sheetUp"
+            className="min-h-0 h-[100dvh] max-h-[100dvh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl w-full flex flex-col overflow-hidden sm:h-auto sm:max-h-[92dvh] sm:max-w-xl sm:rounded-3xl sm:animate-sheetUp"
           >
-            {/* Mobile drag handle */}
-            <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0">
-              <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" />
-            </div>
-
             {/* Sticky Modal Header */}
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
               <div>
-                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                <h3 id="matjari-product-modal-title" className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
                   {editingProduct ? (isArabic ? 'تعديل بيانات المنتج' : 'Edit Product') : t('add_product')}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p id="matjari-product-modal-description" className="text-xs text-slate-500 mt-0.5">
                   {isArabic ? 'أدخل بيانات المنتج وصورته ليظهر فورًا في متجرك.' : 'Add details and photo to publish.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
+                onClick={requestCloseModal}
+                disabled={isSaving}
                 aria-label={isArabic ? 'إغلاق' : 'Close'}
-                className="h-10 w-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
+                className="h-10 w-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -700,7 +793,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <form
               id="matjari-product-form"
               onSubmit={handleSave}
-              className="flex-1 overflow-y-auto p-5 space-y-4"
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 space-y-4"
             >
               {!isOnline && (
                 <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-2">
@@ -785,6 +878,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </label>
                 <input
                   type="text"
+                  ref={nameInputRef}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={isArabic ? 'مثال: عطر عود فاخر، قميص قطن...' : 'e.g. Classic Cotton Shirt...'}
@@ -880,11 +974,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </form>
 
             {/* Sticky Bottom Action Bar (Always reachable above mobile keyboard) */}
-            <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur flex items-center gap-3 shrink-0 pb-safe">
+            <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur flex items-center gap-3 shrink-0 pb-[max(env(safe-area-inset-bottom),0.875rem)]">
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="min-h-[48px] px-4 rounded-2xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+                onClick={requestCloseModal}
+                disabled={isSaving}
+                className="min-h-[48px] px-4 rounded-2xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
               >
                 {t('cancel')}
               </button>
@@ -892,6 +987,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 type="submit"
                 form="matjari-product-form"
                 disabled={isSaving}
+                aria-busy={isSaving}
                 className="flex-1 min-h-[48px] px-5 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] text-white text-sm font-black shadow-lg shadow-sky-600/20 flex items-center justify-center gap-2 disabled:opacity-70 active:scale-[0.98] transition-all cursor-pointer"
               >
                 {isSaving ? (
@@ -900,24 +996,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <>
                     <Check className="w-4 h-4" />
                     <span>
-                      {editingProduct
+                      {isAvailable
                         ? isArabic
-                          ? 'حفظ التعديلات'
-                          : 'Save changes'
-                        : isAvailable
-                          ? isArabic
-                            ? 'حفظ وإتاحة للطلب'
-                            : 'Save & make available'
-                          : isArabic
-                            ? 'حفظ'
-                            : 'Save'}
+                          ? 'حفظ وإتاحة للطلب'
+                          : 'Save & make available'
+                        : isArabic
+                          ? 'حفظ بدون إتاحة للطلب'
+                          : 'Save without making available'}
                     </span>
                   </>
                 )}
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
