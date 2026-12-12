@@ -81,6 +81,39 @@ public sealed class OpenAIRelay : IDisposable {
         byte[] b = Encoding.ASCII.GetBytes(text);
         return stream.WriteAsync(b,0,b.Length);
     }
+    static async Task<byte[]> ReadBytes(NetworkStream stream, int size) {
+        byte[] data = new byte[size];
+        for (int offset = 0; offset < size;) {
+            int n = await stream.ReadAsync(data, offset, size - offset);
+            if (n == 0) throw new EndOfStreamException();
+            offset += n;
+        }
+        return data;
+    }
+    static async Task ConnectSocks(NetworkStream stream, string host) {
+        byte[] name = Encoding.ASCII.GetBytes(host);
+        if (name.Length > 255) throw new IOException();
+        await stream.WriteAsync(new byte[] {5,1,0},0,3);
+        byte[] hello = await ReadBytes(stream,2);
+        if (hello[0] != 5 || hello[1] != 0) throw new IOException();
+        // Send the hostname to WARP for resolution, followed by port 443.
+        byte[] request = new byte[name.Length + 7];
+        request[0] = 5; request[1] = 1; request[3] = 3; request[4] = (byte)name.Length;
+        name.CopyTo(request,5);
+        request[request.Length-2] = 1;
+        request[request.Length-1] = 187;
+        await stream.WriteAsync(request,0,request.Length);
+        byte[] reply = await ReadBytes(stream,4);
+        if (reply[0] != 5 || reply[1] != 0 || reply[2] != 0) throw new IOException();
+        int length;
+        switch (reply[3]) {
+            case 1: length = 4; break;
+            case 4: length = 16; break;
+            case 3: length = (await ReadBytes(stream,1))[0]; break;
+            default: throw new IOException();
+        }
+        await ReadBytes(stream,length + 2);
+    }
     async void Serve(TcpClient client) {
         try {
             using (client)
@@ -89,6 +122,8 @@ public sealed class OpenAIRelay : IDisposable {
             using (lifetime.Token.Register(client.Close))
             using (lifetime.Token.Register(remote.Close)) {
                 lifetime.CancelAfter(20000);
+                client.NoDelay = true;
+                remote.NoDelay = true;
                 NetworkStream input = client.GetStream();
                 Match m = Regex.Match(await Header(input), @"^CONNECT ([a-zA-Z0-9._-]+|\[[a-fA-F0-9:]+\]):([0-9]{1,5}) HTTP/1\.[01]\r\n");
                 if (!m.Success) return;
@@ -99,8 +134,7 @@ public sealed class OpenAIRelay : IDisposable {
                 await remote.ConnectAsync(warp ? "127.0.0.1" : host.Trim('[',']'),warp ? 40000 : port);
                 NetworkStream output = remote.GetStream();
                 if (warp) {
-                    await Send(output,"CONNECT "+host+":443 HTTP/1.1\r\nHost: "+host+":443\r\n\r\n");
-                    if (!Regex.IsMatch(await Header(output),@"^HTTP/1\.[01] 200\b")) return;
+                    await ConnectSocks(output,host);
                     if (owner == "codex") Interlocked.Increment(ref codexConnections);
                 }
                 lifetime.CancelAfter(Timeout.Infinite);

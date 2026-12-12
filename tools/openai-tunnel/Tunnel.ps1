@@ -1,9 +1,8 @@
 ﻿param([switch]$TestTunnel)
 $ErrorActionPreference = 'Stop'
 $warp = Join-Path $env:ProgramFiles 'Cloudflare\Cloudflare WARP\warp-cli.exe'
-$app = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\OpenAI.Codex_2p2nqsd0c76g0\chatgpt-desktop.exe'
-$pac = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'filter.pac')))
-$launchArg = "--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,$pac"
+$family = 'OpenAI.Codex_2p2nqsd0c76g0'
+$helper = Join-Path $PSScriptRoot 'Launch.ps1'
 $owned = $false
 $restore = $false
 Add-Type -Path (Join-Path $PSScriptRoot 'Relay.cs')
@@ -66,11 +65,10 @@ function Get-DesktopProcesses {
     Get-Process -Name ChatGPT -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq (Get-Process -Id $PID).SessionId }
 }
 if ($TestTunnel) {
-    if (!(Test-Path -LiteralPath $app)) { throw 'ChatGPT app alias missing' }
     try {
         Start-LocalTunnel
-        $code = curl.exe -q -sS --noproxy 'localhost' --proxy http://127.0.0.1:40000 --max-time 12 -o NUL -w '%{http_connect}/%{http_code}' https://chatgpt.com/
-        if ($LASTEXITCODE -ne 0 -or $code -notmatch '^200/[23]\d\d$') { throw "Tunnel test failed $code" }
+        $code = curl.exe -q -sS --noproxy 'localhost' --proxy socks5h://127.0.0.1:40000 --max-time 12 -o NUL -w '%{http_code}' https://chatgpt.com/
+        if ($LASTEXITCODE -ne 0 -or $code -notmatch '^[23]\d\d$') { throw "Tunnel test failed $code" }
         "ChatGPT tunnel $code"
     } finally { Stop-LocalTunnel }
     return
@@ -113,16 +111,13 @@ $start.Add_Click({
     $status.Text = 'جارٍ التحقق من وضع البروكسي المحلي…'
     $form.Refresh()
     try {
-        if (!(Test-Path -LiteralPath $app)) { throw 'لم يتم العثور على اختصار تشغيل ChatGPT.' }
+        if (!(Get-AppxPackage OpenAI.Codex | Where-Object PackageFamilyName -eq $family)) { throw 'لم يتم العثور على حزمة ChatGPT.' }
+        if ($env:HTTPS_PROXY) { throw 'يوجد بروكسي HTTPS مخصص بالفعل. لم يتم تغييره.' }
         Start-LocalTunnel
         $script:relay = New-Object OpenAIRelay
-        $launch = New-Object Diagnostics.ProcessStartInfo($app, $launchArg)
-        $launch.UseShellExecute = $false
-        if ($launch.EnvironmentVariables['HTTPS_PROXY']) { throw 'يوجد بروكسي HTTPS مخصص بالفعل. لم يتم تغييره.' }
-        $launch.EnvironmentVariables['HTTPS_PROXY'] = $relay.Url
-        $launch.EnvironmentVariables['NO_PROXY'] = 'localhost,127.0.0.1,::1,' + $launch.EnvironmentVariables['NO_PROXY']
-        $process = [Diagnostics.Process]::Start($launch)
-        $process.Dispose()
+        $port = ([uri]$relay.Url).Port
+        $options = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$helper`" -Port $port"
+        Invoke-CommandInDesktopPackage -PackageFamilyName $family -AppId App -Command "$PSHOME\powershell.exe" -Args $options
         $status.Text = 'النفق جاهز. بانتظار رصد اتصال من التطبيق…'
         $script:started = Get-Date
         $timer.Start()
