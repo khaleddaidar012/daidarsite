@@ -33,13 +33,13 @@ These are discovery follow-ups only. No feature implementation was started in th
 | 69 — central plan definitions | Done | Passed | Not deployed | Code and plan constants are on `codex/task-69-central-plans` (`c106a55`). |
 | 70 — legacy subscription protections | Done by user direction | Partial | Not deployed | Code/tests passed and were pushed (`bea277a`). The real legacy-row audit was deferred; no production D1 access or migration. |
 | 71 — plan cards, duration, Kashier flow | Done | Passed (mock) | Not deployed | Pushed (`43448cd`, `82dcd10`). No Kashier sandbox configuration was available; this gap is recorded. |
-| 72 — feature readiness gate | In progress | Local audit/tests | Not deployed | Source review is complete for the table above. Authenticated phone/desktop screenshots and live-D1 checks remain unavailable in this environment. |
+| 72 — feature readiness gate | In progress | Local audit/tests; public page visually checked | Not deployed | The public landing layout was reviewed on mobile (319×635) and desktop (1517×754), in Arabic and English. This does not cover the authenticated plan checkout; the Vite local API shim has no working auth/session endpoint. Live-D1 checks remain unavailable. |
 
 ## Validation and limits
 
 - `node scripts/test-matjari.cjs` passed against an in-memory SQLite database with synthetic data. The suite intentionally logs an injected storage-failure case while testing recovery.
 - `npm run build` passed; Vite reported the existing single JavaScript chunk above 500 KB. `git diff --check` passed.
 - Theme and active-product behavior have source-level/API test evidence. Staff seats, CSV import, sales reporting, order export, and multi-image products are not testable as available features because they are absent.
-- No authenticated browser session backed by an isolated seeded D1 store was available for phone/desktop screenshots. Do not infer production readiness or sell gated features from this audit.
+- The local public landing layout was visually checked in Arabic and English at 319×635 and 1517×754. No authenticated dashboard screenshot was captured: Vite's local API shim returns an error for `auth/session`, so it cannot open a merchant session for the plan checkout. Do not infer checkout readiness or sell gated features from the public-page check.
 - The user deferred task 70's restored-backup data audit. Its status does not mean legacy production rows were mapped or verified.
 
