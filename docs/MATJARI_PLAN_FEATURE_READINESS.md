@@ -1,6 +1,6 @@
 # Matjari plan feature readiness
 
-Audit scope: source code and local automated tests only. No production store, D1 binding, merchant account, payment, migration, or deployment was used.
+Audit scope: source code and local automated tests only. The audit did not read a production store or D1 binding, use a merchant account, make a payment, or run a manual migration. At the user's later request, the audited code branch was deployed to the original site; no payment or manual D1 migration was performed.
 
 ## Plan promises and evidence
 
@@ -30,10 +30,10 @@ These are discovery follow-ups only. No feature implementation was started in th
 
 | Task | Status | Validation | Deployment | Notes |
 |---|---|---|---|---|
-| 69 — central plan definitions | Done | Passed | Not deployed | Code and plan constants are on `codex/task-69-central-plans` (`c106a55`). |
-| 70 — legacy subscription protections | Done by user direction | Partial | Not deployed | Code/tests passed and were pushed (`bea277a`). The real legacy-row audit was deferred; no production D1 access or migration. |
-| 71 — plan cards, duration, Kashier flow | Done | Passed (mock) | Not deployed | Pushed (`43448cd`, `82dcd10`). No Kashier sandbox configuration was available; this gap is recorded. |
-| 72 — feature readiness gate | In progress | Local audit/tests; public page visually checked | Not deployed | The public landing layout was reviewed on mobile (319×635) and desktop (1517×754), in Arabic and English. This does not cover the authenticated plan checkout; the Vite local API shim has no working auth/session endpoint. Live-D1 checks remain unavailable. |
+| 69 — central plan definitions | Done | Passed | Deployed | On `main` at `67c8789`; Matjari bundle fingerprint is `c38d0b145c153020`. |
+| 70 — legacy subscription protections | Done by user direction | Partial | Deployed | The real legacy-row audit was deferred; no production D1 read or manual migration. |
+| 71 — plan cards, duration, Kashier flow | Done | Passed (mock) | Deployed | No Kashier sandbox configuration was available; no live payment was made. |
+| 72 — feature readiness gate | In progress | Local audit/tests; public page visually checked | Deployed by user direction | Original site serves bundle fingerprint `c38d0b145c153020`. The public landing was reviewed on mobile (319×635) and desktop (1517×754), Arabic and English. Authenticated checkout remains unverified because the Vite local API shim has no working auth/session endpoint. Five feature gaps remain open. |
 
 ## Validation and limits
 
