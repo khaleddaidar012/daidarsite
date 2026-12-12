@@ -2038,6 +2038,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                 <div ref={upgradeSectionRef} id="subscription-upgrade-section" className="scroll-mt-6">
                   <SubscriptionCheckout
                     store={store}
+                    subscription={subscription}
                     products={products}
                     support={support}
                     isArabic={ar}

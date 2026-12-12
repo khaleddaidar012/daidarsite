@@ -15,12 +15,13 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../services/api';
-import type { Product, Store as StoreType, StoreThemeId } from '../types';
+import type { Product, Store as StoreType, StoreThemeId, Subscription } from '../types';
 import { getStoreThemeMeta, resolveStoreThemeId } from '../../../shared/store-themes';
 import { StoreThemePicker } from './StoreThemePicker';
 
 type Props = {
   store: StoreType;
+  subscription?: Subscription | null;
   products?: Product[];
   support: string;
   isArabic: boolean;
@@ -35,7 +36,11 @@ const DURATION_OPTIONS = [
   { months: 12, labelAr: '12 شهرًا (سنة)', labelEn: '12 months (1 yr)' },
 ] as const;
 
-const format = (n: number, ar: boolean) => `${n.toLocaleString(ar ? 'ar-EG' : 'en-US')} ج.م`;
+const format = (n: number, ar: boolean) => new Intl.NumberFormat(ar ? 'ar-EG' : 'en-EG', {
+  style: 'currency',
+  currency: 'EGP',
+  maximumFractionDigits: 0,
+}).format(n);
 
 function isKashierOrigin(origin: string): boolean {
   try {
@@ -48,6 +53,7 @@ function isKashierOrigin(origin: string): boolean {
 
 export const SubscriptionCheckout: React.FC<Props> = ({
   store,
+  subscription,
   products = [],
   support,
   isArabic: ar,
@@ -573,36 +579,53 @@ export const SubscriptionCheckout: React.FC<Props> = ({
               </span>
             </div>
 
-            {/* Plan selection is driven by the shared server/client catalog. */}
-            <div className="space-y-2.5">
+            {subscription?.plan_name && (
+              <section aria-label={text('بيانات الاشتراك الحالي', 'Current subscription details')} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-slate-800">{text('اشتراكك المسجل حاليًا', 'Subscription on record')}</h3>
+                  <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-600">
+                    {subscription.status === 'active' ? text('نشط', 'Active') : subscription.status === 'trial' ? text('تجريبي', 'Trial') : text('غير نشط', 'Not active')}
+                  </span>
+                </div>
+                <p className="mt-2 font-black text-slate-900">{subscription.plan_name}</p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {text('البداية', 'Starts')}: {subscription.start_date?.slice(0, 10) || '—'} · {text('الانتهاء', 'Ends')}: {subscription.end_date?.slice(0, 10) || '—'}
+                </p>
+                <p className="mt-2 text-xs leading-5 text-slate-600">{text('اختيار بطاقة أدناه لا يغيّر اشتراكك الحالي. لا يتم التفعيل أو الترقية إلا بعد تأكيد الدفع من الخادم.', 'Choosing a plan below does not change your current subscription. No upgrade is applied until the server confirms payment.')}</p>
+              </section>
+            )}
+
+            {/* Plan selection is an explicit purchase choice; silver is only highlighted visually. */}
+            <div role="radiogroup" aria-label={text('اختر باقة الشراء', 'Choose a plan to purchase')} className="grid gap-3 md:grid-cols-3">
               {(Object.values(STORE_PLANS)).map((plan) => {
                 const isSelected = selectedPlan === plan.id;
+                const isSilver = plan.id === 'silver';
                 return (
                   <label
                     key={plan.id}
-                    className={`flex items-start gap-3 rounded-2xl border p-3.5 sm:p-4 transition ${
-                      isSelected ? 'border-sky-300 bg-sky-50/70' : 'border-slate-200 bg-white hover:border-sky-200'
-                    } cursor-pointer`}
+                    className={`relative flex min-h-40 cursor-pointer flex-col rounded-2xl border p-4 transition ${
+                      isSelected ? 'border-sky-500 bg-sky-50 shadow-md ring-2 ring-sky-200' : isSilver ? 'border-amber-300 bg-gradient-to-b from-amber-50 to-white shadow-sm hover:border-amber-400' : 'border-slate-200 bg-white hover:border-sky-200'
+                    }`}
                   >
-                    <input
-                      type="radio"
-                      checked={isSelected}
-                      disabled={sending || startingOnlinePay}
-                      onChange={() => setSelectedPlan(plan.id)}
-                      name="store-plan"
-                      aria-label={ar ? plan.nameAr : plan.nameEn}
-                      className="mt-1 h-5 w-5 accent-sky-600 disabled:opacity-90"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <strong className="text-sm font-black text-slate-900">{ar ? plan.nameAr : plan.nameEn}</strong>
-                        <b className="text-sm font-black text-sky-700">
-                          {format(plan.monthlyPrice, ar)} {text('/ شهريًا', '/ month')}
-                        </b>
+                    {isSilver && <span className="absolute -top-2.5 end-3 rounded-full bg-amber-500 px-3 py-1 text-[10px] font-black text-white">{text('اختيار مميز', 'Featured')}</span>}
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <strong className="text-base font-black text-slate-900">{ar ? plan.nameAr : plan.nameEn}</strong>
+                        <p className="mt-1 text-xs leading-5 text-slate-600">{text(`حتى ${plan.activeProductLimit} منتج نشط · ${plan.nonOwnerStaffLimit} موظف متجر`, `Up to ${plan.activeProductLimit} active products · ${plan.nonOwnerStaffLimit} store staff`)}</p>
                       </div>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">
-                        {text(`حتى ${plan.activeProductLimit} منتج نشط · ${plan.nonOwnerStaffLimit} موظف متجر`, `Up to ${plan.activeProductLimit} active products · ${plan.nonOwnerStaffLimit} store staff`)}
-                      </p>
+                      <input
+                        type="radio"
+                        checked={isSelected}
+                        disabled={sending || startingOnlinePay}
+                        onChange={() => setSelectedPlan(plan.id)}
+                        name="store-plan"
+                        aria-label={ar ? plan.nameAr : plan.nameEn}
+                        className="mt-1 h-5 w-5 accent-sky-600 disabled:opacity-90"
+                      />
+                    </div>
+                    <div className="mt-auto pt-4">
+                      <b className="text-lg font-black text-sky-800">{format(plan.monthlyPrice, ar)}</b>
+                      <span className="ms-1 text-xs font-bold text-slate-500">{text('/ شهريًا', '/ month')}</span>
                     </div>
                   </label>
                 );
@@ -614,42 +637,6 @@ export const SubscriptionCheckout: React.FC<Props> = ({
                 'Technical support is included during the subscription without extra fees or a 24/7 promise. Store orders have no platform commission; domain and shipping costs are separate.'
               )}
             </p>
-
-            {/* Compact Collapsible Theme Bar */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs sm:text-sm text-slate-700">
-                  <span className="font-bold text-slate-500">{text('تصميم (ثيم) المتجر المختار:', 'Selected storefront theme:')}</span>{' '}
-                  <strong className="font-black text-sky-800">{ar ? chosenThemeMeta.nameAr : chosenThemeMeta.nameEn}</strong>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowThemePicker((v) => !v)}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-black text-slate-700 cursor-pointer"
-                >
-                  <span>{showThemePicker ? text('إخفاء التصميمات', 'Hide themes') : text('تغيير التصميم', 'Change theme')}</span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showThemePicker ? 'rotate-180' : ''}`} />
-                </button>
-              </div>
-              {showThemePicker && (
-                <div className="mt-4 pt-4 border-t border-slate-200">
-                  <StoreThemePicker
-                    value={selectedTheme}
-                    savedValue={resolveStoreThemeId(store.theme_id)}
-                    onChange={setSelectedTheme}
-                    onSave={saveThemeNow}
-                    isArabic={ar}
-                    store={store}
-                    products={products}
-                    title={text('اختر تصميم (ثيم) متجرك', 'Choose your store theme')}
-                    subtitle={text(
-                      'يمكنك معاينة أي تصميم وتغييره في أي وقت من الإعدادات.',
-                      'Preview any theme and change it anytime in Settings.'
-                    )}
-                  />
-                </div>
-              )}
-            </div>
 
             {/* Step 2: Duration + Huge Bold Instant Kashier Electronic Payment CTA */}
             <div className="rounded-2xl border-2 border-[#0084d6]/40 bg-gradient-to-br from-[#071B33] via-[#0c294b] to-[#08203d] p-5 sm:p-6 text-white shadow-xl">
@@ -710,6 +697,13 @@ export const SubscriptionCheckout: React.FC<Props> = ({
                 </div>
               </div>
 
+              <dl aria-label={text('ملخص الاشتراك', 'Subscription summary')} className="mt-5 grid gap-3 rounded-2xl border border-white/15 bg-white/5 p-4 sm:grid-cols-2">
+                <div><dt className="text-xs text-slate-300">{text('الباقة', 'Plan')}</dt><dd className="mt-1 font-black">{ar ? STORE_PLANS[selectedPlan].nameAr : STORE_PLANS[selectedPlan].nameEn}</dd></div>
+                <div><dt className="text-xs text-slate-300">{text('المدة', 'Duration')}</dt><dd className="mt-1 font-black">{ar ? DURATION_OPTIONS.find((option) => option.months === months)?.labelAr : DURATION_OPTIONS.find((option) => option.months === months)?.labelEn}</dd></div>
+                <div><dt className="text-xs text-slate-300">{text('السعر الشهري', 'Monthly price')}</dt><dd className="mt-1 font-black">{format(totals.monthly, ar)}</dd></div>
+                <div><dt className="text-xs text-slate-300">{text('الإجمالي المستحق', 'Total due')}</dt><dd className="mt-1 text-xl font-black text-[#38D5FF]">{format(onlineTotal, ar)}</dd></div>
+              </dl>
+
               {kashierConfig.enabled ? (
                 <div className="mt-6 pt-5 border-t border-white/15 space-y-3">
                   {/* BIG, UNMISTAKABLE PRIMARY PAYMENT CTA */}
@@ -759,6 +753,21 @@ export const SubscriptionCheckout: React.FC<Props> = ({
                     : text('جارٍ تجهيز بوابة الدفع الإلكتروني…', 'Preparing online payment gateway…')}
                 </div>
               )}
+            </div>
+
+            {/* Theme choice is optional and kept after the purchase decision steps. */}
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs sm:text-sm text-slate-700">
+                  <span className="font-bold text-slate-500">{text('تصميم (ثيم) المتجر المختار:', 'Selected storefront theme:')}</span>{' '}
+                  <strong className="font-black text-sky-800">{ar ? chosenThemeMeta.nameAr : chosenThemeMeta.nameEn}</strong>
+                </div>
+                <button type="button" onClick={() => setShowThemePicker((v) => !v)} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-black text-slate-700 cursor-pointer">
+                  <span>{showThemePicker ? text('إخفاء التصميمات', 'Hide themes') : text('تغيير التصميم', 'Change theme')}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showThemePicker ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+              {showThemePicker && <div className="mt-4 border-t border-slate-200 pt-4"><StoreThemePicker value={selectedTheme} savedValue={resolveStoreThemeId(store.theme_id)} onChange={setSelectedTheme} onSave={saveThemeNow} isArabic={ar} store={store} products={products} title={text('اختر تصميم (ثيم) متجرك', 'Choose your store theme')} subtitle={text('يمكنك معاينة أي تصميم وتغييره في أي وقت من الإعدادات.', 'Preview any theme and change it anytime in Settings.')} /></div>}
             </div>
 
             {error && (
