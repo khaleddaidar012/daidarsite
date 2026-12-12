@@ -6,6 +6,8 @@ $pac = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoo
 $launchArg = "--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,$pac"
 $owned = $false
 $restore = $false
+Add-Type -Path (Join-Path $PSScriptRoot 'Relay.cs')
+$relay = $null
 
 function Invoke-WarpCli {
     $result = & $warp @args
@@ -24,6 +26,7 @@ function Test-Listener {
         (Get-Process -Id $listeners[0].OwningProcess).ProcessName -eq 'warp-svc'
 }
 function Start-LocalTunnel {
+    if ((Test-LocalMode) -and (Test-Listener) -and (Invoke-WarpCli status) -match '(?m)^Status update: Connected\s*$') { return }
     if (!(Test-Disconnected)) { throw 'افصل WARP أولًا. لن نغيّر اتصالًا قائمًا.' }
     if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 40000) {
         throw 'المنفذ 40000 مستخدم بالفعل.'
@@ -42,6 +45,7 @@ function Start-LocalTunnel {
     throw 'تعذّر تأكيد تشغيل البروكسي المحلي.'
 }
 function Stop-LocalTunnel {
+    if ($relay) { $relay.Dispose(); $script:relay = $null }
     if (!$owned -and !$restore) { return }
     if (!(Test-LocalMode)) { throw 'تغيّر وضع WARP خارجيًا. راجع حالته يدويًا.' }
     if ($owned) {
@@ -94,7 +98,7 @@ function Add-PanelControl($type,$y,$height,$caption) {
 }
 $title = Add-PanelControl Label 10 47 'ChatGPT + Codex'
 $title.Font = New-Object Drawing.Font('Segoe UI',19,[Drawing.FontStyle]::Bold)
-$info = Add-PanelControl Label 61 66 'اخرج تمامًا من التطبيق قبل البدء. التوجيه يشمل اتصالات الواجهة التي تدعم البروكسي فقط. قد يتصل محرك Codex مباشرة.'
+$info = Add-PanelControl Label 61 66 'اخرج من ChatGPT بالكامل قبل البدء. بعد التشغيل أرسل رسالة في Codex وانتظر تأكيد اتصال المحرك. اترك النافذة مفتوحة.'
 $status = Add-PanelControl Label 130 72 'جاهز للتشغيل'
 $status.ForeColor = [Drawing.Color]::FromArgb(18,80,130)
 $start = Add-PanelControl Button 211 50 'تشغيل التطبيق عبر WARP المحلي'
@@ -111,10 +115,16 @@ $start.Add_Click({
     try {
         if (!(Test-Path -LiteralPath $app)) { throw 'لم يتم العثور على اختصار تشغيل ChatGPT.' }
         Start-LocalTunnel
-        Start-Process -FilePath $app -ArgumentList $launchArg
+        $script:relay = New-Object OpenAIRelay
+        $launch = New-Object Diagnostics.ProcessStartInfo($app, $launchArg)
+        $launch.UseShellExecute = $false
+        if ($launch.EnvironmentVariables['HTTPS_PROXY']) { throw 'يوجد بروكسي HTTPS مخصص بالفعل. لم يتم تغييره.' }
+        $launch.EnvironmentVariables['HTTPS_PROXY'] = $relay.Url
+        $launch.EnvironmentVariables['NO_PROXY'] = 'localhost,127.0.0.1,::1,' + $launch.EnvironmentVariables['NO_PROXY']
+        $process = [Diagnostics.Process]::Start($launch)
+        $process.Dispose()
         $status.Text = 'النفق جاهز. بانتظار رصد اتصال من التطبيق…'
         $script:started = Get-Date
-        $script:seen = $false
         $timer.Start()
     } catch {
         $status.Text = $_.Exception.Message
@@ -127,7 +137,7 @@ $timer.Add_Tick({
         if (!$apps.Count -and ((Get-Date) - $started).TotalSeconds -gt 20) {
             $timer.Stop()
             Stop-LocalTunnel
-            $status.Text = 'التطبيق مغلق. تم فصل النفق.'
+            $status.Text = 'التطبيق مغلق. انتهت جلسة التوجيه.'
             $start.Enabled = $true
             return
         }
@@ -135,13 +145,18 @@ $timer.Add_Tick({
             $status.Text = 'تعذر تأكيد الاتصال. راجع WARP.'
             return
         }
-        $clients = Get-NetTCPConnection -RemoteAddress 127.0.0.1 -RemotePort 40000 -State Established -ErrorAction SilentlyContinue
-        if ($clients | Where-Object { $apps.Id -contains $_.OwningProcess }) { $script:seen = $true }
-        if ($seen) { $status.Text = 'رُصد اتصال من التطبيق بالبروكسي المحلي خلال الجلسة. اترك النافذة مفتوحة.' }
-        else { $status.Text = 'WARP جاهز. لم يُرصد اتصال من التطبيق بعد. لا تفترض أن الاتصال محمي.' }
+        $count = $relay.CodexConnections
+        if ($count -gt 0) { $status.Text = "تم تأكيد مرور اتصالات محرك Codex عبر WARP خلال الجلسة. العدد $count" }
+        else { $status.Text = 'لم يتم تأكيد توجيه محرك Codex بعد. افتح شات Codex وأرسل رسالة.' }
     } catch { $status.Text = $_.Exception.Message }
 })
 $stop.Add_Click({ $form.Close() })
+$form.Add_FormClosing({
+    if ($relay -and $_.CloseReason -eq 'UserClosing' -and (Get-DesktopProcesses)) {
+        $answer = [Windows.Forms.MessageBox]::Show('فصل النفق الآن يقطع اتصال التطبيق حتى تعيد تشغيله. هل تريد الفصل؟','Codex','YesNo','Warning','Button2')
+        if ($answer -ne 'Yes') { $_.Cancel = $true }
+    }
+})
 try { [void]$form.ShowDialog() } finally {
     $timer.Dispose()
     try { Stop-LocalTunnel } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message) }
