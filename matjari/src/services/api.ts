@@ -1,4 +1,5 @@
-import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionFeatureKey, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId } from '../types';
+import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId } from '../types';
+import type { StorePlanId } from '../../lib/subscription-plans';
 
 
 
@@ -244,8 +245,8 @@ export function createStoreApi(API_BASE = '/api/store') {
       return { store: data.store, subscription: data.subscription, already_active: data.already_active };
     },
 
-    async createSubscriptionPaymentRequest(features: SubscriptionFeatureKey[], proof: string, themeId?: StoreThemeId): Promise<{ id: string; status: 'pending'; monthly_total: number; annual_total: number; due_now: number }> {
-      const res = await fetch(`${API_BASE}/subscription-requests`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ features, proof, theme_id: themeId }) });
+    async createSubscriptionPaymentRequest(planId: StorePlanId, proof: string, themeId?: StoreThemeId): Promise<{ id: string; status: 'pending'; monthly_total: number; annual_total: number; due_now: number }> {
+      const res = await fetch(`${API_BASE}/subscription-requests`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan_id: planId, proof, theme_id: themeId }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إرسال طلب الاشتراك');
       return data.request;
@@ -265,7 +266,7 @@ export function createStoreApi(API_BASE = '/api/store') {
     },
 
     async createKashierSession(payload: {
-      features: SubscriptionFeatureKey[];
+      plan_id: StorePlanId;
       months: number;
       theme_id?: StoreThemeId;
       locale?: 'ar' | 'en';

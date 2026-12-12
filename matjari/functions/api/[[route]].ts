@@ -19,7 +19,7 @@ import {
 } from '../../lib/store-status';
 import { domainRoutes, type DomainEnv } from '../../lib/domains';
 import {shortLinkRoutes} from '../../lib/short-links';
-import {storePlanName} from '../../lib/subscription-plans';
+import {getStorePlan, isStorePlanId, storePlanName, STORE_PLANS} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
 import { getDemoProducts, getDemoStore, isDemoStoreId } from '../../../shared/demo-store';
 import { validateStoreSlug } from '../../../shared/store-draft';
@@ -75,6 +75,18 @@ function decodePaymentProof(value: unknown): { mime: string; base64: string } | 
   } catch {
     return null;
   }
+}
+
+async function getStorePlanForLimits(db: any, storeId: string) {
+  const row = await db.prepare('SELECT notes FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(storeId).first() as {notes?: string|null}|null;
+  let planId: unknown;
+  try {
+    const notes=JSON.parse(row?.notes||'{}') as {plan_id?:unknown;features?:unknown[]};
+    planId=notes.plan_id ?? notes.features?.find((feature): feature is string => typeof feature==='string'&&feature.startsWith('store_plan:'))?.slice('store_plan:'.length);
+  } catch {
+    planId=undefined;
+  }
+  return getStorePlan(planId) ?? STORE_PLANS.basic;
 }
 
 function validateStoreLogo(value: unknown): string | null {
@@ -463,21 +475,20 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if(!actor)return fail('يرجى تسجيل الدخول',401);
       if(actor.role!=='merchant'||!actor.store_id)return fail('طلب الاشتراك متاح لصاحب المتجر فقط');
       const body=await request.json() as any;
-      const features: unknown=body.features;
+      const planId: unknown=body.plan_id;
       if(body.theme_id!==undefined&&!isValidStoreThemeId(body.theme_id))return fail('ثيم المتجر المختار غير صالح',400);
-      if(Array.isArray(features)&&features.some(f=>!['main_store','protection_bundle'].includes(String(f))))return fail('اختيار غير متاح حاليًا؛ حدّث الصفحة وراجع الباقات',400);
-      if(Array.isArray(features)&&features.includes('custom_domain'))return fail('طلب الدومين متاح الآن من قسم دومين المتجر بسعره الفعلي',400);
-      if(!Array.isArray(features)||features.length>Object.keys(subscriptionFeatureCatalog).length||!features.includes('main_store')||features.some((feature:unknown)=>typeof feature!=='string'||!Object.prototype.hasOwnProperty.call(subscriptionFeatureCatalog,feature)))return fail('راجع اختيارات الاشتراك',400);
-      const uniqueFeatures=[...new Set(features as SubscriptionFeature[])];
+      if(!isStorePlanId(planId))return fail('اختر باقة متاحة',400);
+      const plan=getStorePlan(planId)!;
+      const features=['main_store',`store_plan:${plan.id}`];
       const proof=decodePaymentProof(body.proof);
       if(!proof)return fail('ارفع صورة إيصال صحيحة بصيغة PNG أو JPG أو WEBP وبحجم لا يتجاوز 1 ميجابايت',400);
       const store=await db.prepare('SELECT id FROM stores WHERE id=?').bind(actor.store_id).first();
       if(!store)return fail('المتجر غير موجود',404);
-      const monthlyTotal=uniqueFeatures.reduce((sum,feature)=>sum+subscriptionFeatureCatalog[feature].monthly,0);
-      const annualTotal=uniqueFeatures.reduce((sum,feature)=>sum+subscriptionFeatureCatalog[feature].annual,0);
+      const monthlyTotal=plan.monthlyPrice;
+      const annualTotal=0;
       const id='pay-'+crypto.randomUUID();
       await db.prepare(`INSERT INTO subscription_payment_requests(id,store_id,user_id,features_json,monthly_total,annual_total,due_now,proof_mime,proof_base64)
-        VALUES(?,?,?,?,?,?,?,?,?)`).bind(id,actor.store_id,actor.id,JSON.stringify(uniqueFeatures),monthlyTotal,annualTotal,monthlyTotal+annualTotal,proof.mime,proof.base64).run();
+        VALUES(?,?,?,?,?,?,?,?,?)`).bind(id,actor.store_id,actor.id,JSON.stringify(features),monthlyTotal,annualTotal,monthlyTotal,proof.mime,proof.base64).run();
       if(body.theme_id)await saveStoreThemeId(db,actor.store_id,body.theme_id);
       await recordConversionEvent(db,{event_name:'payment_proof_submitted',dedupe_key:`payment_proof_submitted:${id}`,source:'server',actor_type:'merchant',store_id:actor.store_id,actor_id:actor.id,meta:{plan_tier:'paid'}});
       return new Response(JSON.stringify({success:true,request:{id,status:'pending',monthly_total:monthlyTotal,annual_total:annualTotal,due_now:monthlyTotal+annualTotal},theme_id:body.theme_id?body.theme_id:undefined}),{status:201,headers});
@@ -498,18 +509,17 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const kashierConfig = getKashierConfig(env);
       if (!kashierConfig.configured) return fail('بوابة الدفع الإلكتروني قيد التجهيز حاليًا؛ يمكنك استخدام التحويل اليدوي.', 503);
       const body = await request.json().catch(() => ({})) as any;
-      const features: unknown = body.features;
+      const planId: unknown = body.plan_id;
       const months = Number(body.months ?? 1);
       const locale: 'ar' | 'en' = body.locale === 'en' ? 'en' : 'ar';
       if (![1, 3, 6, 12].includes(months)) return fail('اختر مدة اشتراك صحيحة (1 أو 3 أو 6 أو 12 شهرًا).', 400);
       if (body.theme_id !== undefined && !isValidStoreThemeId(body.theme_id)) return fail('ثيم المتجر المختار غير صالح', 400);
-      if (!Array.isArray(features) || !features.includes('main_store') || features.some((f) => !['main_store', 'protection_bundle'].includes(String(f)))) {
-        return fail('راجع اختيارات الاشتراك المطلوبة', 400);
-      }
-      const uniqueFeatures = [...new Set(features as SubscriptionFeature[])];
+      if (!isStorePlanId(planId)) return fail('اختر باقة متاحة', 400);
+      const plan=getStorePlan(planId)!;
+      const features=['main_store',`store_plan:${plan.id}`];
       const store = await db.prepare('SELECT id, name FROM stores WHERE id=?').bind(actor.store_id).first() as any;
       if (!store || await getSoftDeleteRecord(db, actor.store_id)) return fail('المتجر غير متاح', 404);
-      const monthlyTotal = uniqueFeatures.reduce((sum, feature) => sum + subscriptionFeatureCatalog[feature].monthly, 0);
+      const monthlyTotal = plan.monthlyPrice;
       const totalAmount = monthlyTotal * months;
       if (!Number.isFinite(totalAmount) || totalAmount <= 0) return fail('قيمة الاشتراك غير صالحة', 400);
       if (body.theme_id) await saveStoreThemeId(db, actor.store_id, body.theme_id);
@@ -570,7 +580,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         created.kashierSessionId,
         actor.store_id,
         actor.id,
-        JSON.stringify(uniqueFeatures),
+        JSON.stringify(features),
         months,
         totalAmount,
         kashierConfig.mode,
@@ -814,16 +824,20 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         await db.prepare("UPDATE subscription_payment_requests SET status='rejected',reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'").bind(actor!.id,payRequest.id).run();
         return new Response(JSON.stringify({success:true,status:'rejected'}),{headers});
       }
-      const features=JSON.parse(payRequest.features_json) as SubscriptionFeature[];
-      if(!Array.isArray(features)||!features.includes('main_store')||features.some(feature=>!Object.prototype.hasOwnProperty.call(subscriptionFeatureCatalog,feature)))return fail('خيارات الطلب غير صالحة',409);
-      const monthlyTotal=features.reduce((sum,feature)=>sum+subscriptionFeatureCatalog[feature].monthly,0);
-      const annualTotal=features.reduce((sum,feature)=>sum+subscriptionFeatureCatalog[feature].annual,0);
+      const features=JSON.parse(payRequest.features_json) as string[];
+      const planFeature=features.find(feature=>feature.startsWith('store_plan:'));
+      const planId=planFeature?.slice('store_plan:'.length);
+      const plan=getStorePlan(planId);
+      const isLegacyFeatures=features.includes('main_store')&&features.every(feature=>Object.prototype.hasOwnProperty.call(subscriptionFeatureCatalog,feature));
+      if(!Array.isArray(features)||!features.includes('main_store')||(!plan&&!isLegacyFeatures))return fail('خيارات الطلب غير صالحة',409);
+      const monthlyTotal=plan?.monthlyPrice??features.reduce<number>((sum,feature)=>sum+subscriptionFeatureCatalog[feature as SubscriptionFeature].monthly,0);
+      const annualTotal=plan?0:features.reduce<number>((sum,feature)=>sum+subscriptionFeatureCatalog[feature as SubscriptionFeature].annual,0);
       const planName=storePlanName(features);
       const currentSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(payRequest.store_id).first() as any;
       const paidStart=computePaidStartFromCurrent(currentSub);
       const paidEnd=addCalendarMonths(paidStart.baseMs,1);
       const preservedTrialEnd=isTrialStoreSubscription(currentSub)&&paidStart.baseMs>Date.now()?currentSub.end_date:null;
-      const notes=JSON.stringify({features,annual_domain_fee:annualTotal,annual_domain_until:annualTotal?new Date(Date.now()+365*86400000).toISOString().slice(0,10):null,payment_request_id:payRequest.id,paid_starts_after_trial:preservedTrialEnd});
+      const notes=JSON.stringify({features,plan_id:plan?.id,annual_domain_fee:annualTotal,annual_domain_until:annualTotal?new Date(Date.now()+365*86400000).toISOString().slice(0,10):null,payment_request_id:payRequest.id,paid_starts_after_trial:preservedTrialEnd});
       const subId='sub-'+crypto.randomUUID();
       const reviewToken=crypto.randomUUID();
       await db.batch([
@@ -1682,10 +1696,14 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
           }
         }
 
-        await db.prepare(`
+        const active = is_available ? 1 : 0;
+        const plan = await getStorePlanForLimits(db, store_id);
+        const insert = await db.prepare(`
           INSERT INTO products (id, store_id, name, description, price, category, image_data, is_available)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(id, store_id, String(name).trim(), description, Number(price), category, image_data, is_available ? 1 : 0).run();
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?
+          WHERE ?=0 OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?
+        `).bind(id, store_id, String(name).trim(), description, Number(price), category, image_data, active, active, store_id, plan.activeProductLimit).run();
+        if (!Number(insert.meta?.changes ?? insert.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${plan.activeProductLimit} منتج نشط).`, 409);
 
         const created = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
         await recordConversionEvent(db, { event_name: 'first_product_added', dedupe_key: `first_product_added:${store_id}`, source: 'server', actor_type: actor?.role || 'merchant', store_id, actor_id: actor?.id || null });
@@ -1697,20 +1715,16 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const body = await request.json() as any;
         const { name, description = '', price, category = 'عام', image_data, is_available = 1 } = body;
         if (!name || String(name).length > 200 || !Number.isFinite(Number(price)) || Number(price) < 0 || (image_data && (typeof image_data !== 'string' || image_data.length > 1000000 || !/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/.test(image_data)))) return fail('راجع بيانات المنتج',400);
-
-        if (image_data) {
-          await db.prepare(`
-            UPDATE products 
-            SET name = ?, description = ?, price = ?, category = ?, image_data = ?, is_available = ?, updated_at = datetime('now')
-            WHERE id = ?
-          `).bind(name, description, Number(price), category, image_data, is_available ? 1 : 0, id).run();
-        } else {
-          await db.prepare(`
-            UPDATE products 
-            SET name = ?, description = ?, price = ?, category = ?, is_available = ?, updated_at = datetime('now')
-            WHERE id = ?
-          `).bind(name, description, Number(price), category, is_available ? 1 : 0, id).run();
-        }
+        const current = await db.prepare('SELECT store_id,is_available FROM products WHERE id=?').bind(id).first() as {store_id:string;is_available:number}|null;
+        if (!current) return fail('المنتج غير موجود',404);
+        const active = is_available ? 1 : 0;
+        const plan = await getStorePlanForLimits(db, current.store_id);
+        const update = await db.prepare(`
+          UPDATE products
+          SET name=?,description=?,price=?,category=?,image_data=COALESCE(?,image_data),is_available=?,updated_at=datetime('now')
+          WHERE id=? AND (?=0 OR is_available=1 OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?)
+        `).bind(name, description, Number(price), category, image_data || null, active, id, active, current.store_id, plan.activeProductLimit).run();
+        if (!Number(update.meta?.changes ?? update.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${plan.activeProductLimit} منتج نشط).`, 409);
 
         const updated = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
         return new Response(JSON.stringify({ success: true, product: updated }), { headers });
@@ -1991,10 +2005,12 @@ async function activateKashierPaidSession(
   if (sessionRow.activated_subscription_id) {
     return { activated: true, already_activated: true, subscription_id: sessionRow.activated_subscription_id };
   }
-  const features = (JSON.parse(sessionRow.features_json || '["main_store"]') as unknown[]).filter(
-    (f): f is SubscriptionFeature => typeof f === 'string' && f in subscriptionFeatureCatalog
-  );
-  const safeFeatures: SubscriptionFeature[] = features.length ? features : ['main_store'];
+  const rawFeatures = JSON.parse(sessionRow.features_json || '["main_store"]') as unknown[];
+  const planFeature = rawFeatures.find((feature): feature is string => typeof feature === 'string' && feature.startsWith('store_plan:'));
+  const planId = planFeature?.slice('store_plan:'.length);
+  const plan = getStorePlan(planId);
+  const features = rawFeatures.filter((f): f is SubscriptionFeature => typeof f === 'string' && f in subscriptionFeatureCatalog);
+  const safeFeatures: string[] = plan ? ['main_store', `store_plan:${plan.id}`] : features.length ? features : ['main_store'];
   const months = Math.max(1, Math.min(12, Number(sessionRow.months) || 1));
   const planName = storePlanName(safeFeatures);
   const currentSub = await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(sessionRow.store_id).first() as any;
@@ -2004,6 +2020,7 @@ async function activateKashierPaidSession(
   const subId = 'sub-' + crypto.randomUUID();
   const notes = JSON.stringify({
     features: safeFeatures,
+    plan_id: plan?.id,
     payment_provider: 'kashier',
     kashier_order_id: sessionRow.id,
     kashier_session_id: sessionRow.kashier_session_id || null,

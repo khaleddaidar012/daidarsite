@@ -1,4 +1,4 @@
-import { storePlanName } from '../../lib/subscription-plans';
+import { STORE_PLANS, type StorePlanId } from '../../lib/subscription-plans';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -6,18 +6,16 @@ import {
   Clock,
   Copy,
   CreditCard,
-  Database,
   ExternalLink,
   MessageCircle,
   RefreshCw,
   ShieldCheck,
   Sparkles,
-  Store,
   Upload,
   X,
 } from 'lucide-react';
 import { api } from '../services/api';
-import type { Product, Store as StoreType, StoreThemeId, SubscriptionFeatureKey } from '../types';
+import type { Product, Store as StoreType, StoreThemeId } from '../types';
 import { getStoreThemeMeta, resolveStoreThemeId } from '../../../shared/store-themes';
 import { StoreThemePicker } from './StoreThemePicker';
 
@@ -29,32 +27,6 @@ type Props = {
   onThemeSaved?: (themeId: StoreThemeId) => void;
   onPaymentActivated?: () => void | Promise<void>;
 };
-
-const features: {
-  id: SubscriptionFeatureKey;
-  name: string;
-  price: number;
-  period: 'monthly' | 'annual';
-  description: string;
-  Icon: typeof Store;
-}[] = [
-  {
-    id: 'main_store',
-    name: 'المتجر الرئيسي',
-    price: 200,
-    period: 'monthly',
-    description: 'إنشاء وإدارة واجهة متجرك على الإنترنت بدون عمولة على الطلبات',
-    Icon: Store,
-  },
-  {
-    id: 'protection_bundle',
-    name: 'الحماية والمتابعة',
-    price: 100,
-    period: 'monthly',
-    description: 'نسخ احتياطي لبيانات متجرك وإشعارات تلقائية على هاتفك في إضافة واحدة',
-    Icon: Database,
-  },
-];
 
 const DURATION_OPTIONS = [
   { months: 1, labelAr: 'شهر واحد', labelEn: '1 month' },
@@ -82,7 +54,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
   onThemeSaved,
   onPaymentActivated,
 }) => {
-  const [selected, setSelected] = useState<SubscriptionFeatureKey[]>(['main_store']);
+  const [selectedPlan, setSelectedPlan] = useState<StorePlanId>('basic');
   const [months, setMonths] = useState<number>(1);
   const [selectedTheme, setSelectedTheme] = useState<StoreThemeId>(() => resolveStoreThemeId(store.theme_id));
   const [showThemePicker, setShowThemePicker] = useState(false);
@@ -232,18 +204,8 @@ export const SubscriptionCheckout: React.FC<Props> = ({
 
   const totals = useMemo(
     () =>
-      features.reduce(
-        (acc, f) =>
-          selected.includes(f.id)
-            ? {
-                ...acc,
-                monthly: acc.monthly + (f.period === 'monthly' ? f.price : 0),
-                annual: acc.annual + (f.period === 'annual' ? f.price : 0),
-              }
-            : acc,
-        { monthly: 0, annual: 0 }
-      ),
-    [selected]
+      ({ monthly: STORE_PLANS[selectedPlan].monthlyPrice, annual: 0 }),
+    [selectedPlan]
   );
 
   const onlineTotal = totals.monthly * months;
@@ -260,11 +222,6 @@ export const SubscriptionCheckout: React.FC<Props> = ({
     const saved = await api.updateStoreTheme(themeId);
     setSelectedTheme(saved);
     onThemeSaved?.(saved);
-  }
-
-  function toggle(id: SubscriptionFeatureKey) {
-    if (id === 'main_store') return;
-    setSelected((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
   }
 
   async function copyPayment(id: string, value: string) {
@@ -302,7 +259,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
     setError('');
     try {
       const session = await api.createKashierSession({
-        features: selected,
+        plan_id: selectedPlan,
         months,
         theme_id: selectedTheme,
         locale: ar ? 'ar' : 'en',
@@ -352,7 +309,7 @@ export const SubscriptionCheckout: React.FC<Props> = ({
         reader.onerror = () => reject(new Error('تعذر قراءة الصورة'));
         reader.readAsDataURL(proof);
       });
-      await api.createSubscriptionPaymentRequest(selected, dataUrl, selectedTheme);
+      await api.createSubscriptionPaymentRequest(selectedPlan, dataUrl, selectedTheme);
       onThemeSaved?.(selectedTheme);
       setSent(true);
     } catch (e) {
@@ -612,60 +569,51 @@ export const SubscriptionCheckout: React.FC<Props> = ({
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-black text-sky-800">
                 <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-                {storePlanName(selected, ar)}
+                {ar ? STORE_PLANS[selectedPlan].nameAr : STORE_PLANS[selectedPlan].nameEn}
               </span>
             </div>
 
-            {/* Step 1: Compact Plan & Add-on Selection */}
+            {/* Plan selection is driven by the shared server/client catalog. */}
             <div className="space-y-2.5">
-              {features.map((f) => {
-                const isSelected = selected.includes(f.id);
-                const isRequired = f.id === 'main_store';
+              {(Object.values(STORE_PLANS)).map((plan) => {
+                const isSelected = selectedPlan === plan.id;
                 return (
                   <label
-                    key={f.id}
+                    key={plan.id}
                     className={`flex items-start gap-3 rounded-2xl border p-3.5 sm:p-4 transition ${
                       isSelected ? 'border-sky-300 bg-sky-50/70' : 'border-slate-200 bg-white hover:border-sky-200'
-                    } ${isRequired ? 'cursor-default' : 'cursor-pointer'}`}
+                    } cursor-pointer`}
                   >
                     <input
-                      type="checkbox"
+                      type="radio"
                       checked={isSelected}
-                      disabled={isRequired || sending || startingOnlinePay}
-                      onChange={() => toggle(f.id)}
-                      aria-label={f.name}
+                      disabled={sending || startingOnlinePay}
+                      onChange={() => setSelectedPlan(plan.id)}
+                      name="store-plan"
+                      aria-label={ar ? plan.nameAr : plan.nameEn}
                       className="mt-1 h-5 w-5 accent-sky-600 disabled:opacity-90"
                     />
-                    <f.Icon size={20} className="mt-0.5 shrink-0 text-sky-600" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <strong className="text-sm font-black text-slate-900">
-                            {text(f.name, f.id === 'main_store' ? 'Main store' : 'Protection & alerts')}
-                          </strong>
-                          {isRequired && (
-                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-sky-800">
-                              {text('أساسي', 'Required')}
-                            </span>
-                          )}
-                        </div>
+                        <strong className="text-sm font-black text-slate-900">{ar ? plan.nameAr : plan.nameEn}</strong>
                         <b className="text-sm font-black text-sky-700">
-                          {format(f.price, ar)} {text('/ شهريًا', '/ month')}
+                          {format(plan.monthlyPrice, ar)} {text('/ شهريًا', '/ month')}
                         </b>
                       </div>
                       <p className="mt-1 text-xs leading-5 text-slate-500">
-                        {text(
-                          f.description,
-                          f.id === 'main_store'
-                            ? 'Create and manage your online storefront with 0% order commission'
-                            : 'Backups and automatic phone notifications in one add-on'
-                        )}
+                        {text(`حتى ${plan.activeProductLimit} منتج نشط · ${plan.nonOwnerStaffLimit} موظف متجر`, `Up to ${plan.activeProductLimit} active products · ${plan.nonOwnerStaffLimit} store staff`)}
                       </p>
                     </div>
                   </label>
                 );
               })}
             </div>
+            <p className="text-[11px] leading-5 text-slate-500">
+              {text(
+                'الدعم الفني مشمول طوال الاشتراك دون رسوم إضافية أو وعد بخدمة 24/7. لا توجد عمولة على طلبات متجرك؛ الدومين والشحن خارج سعر الباقة.',
+                'Technical support is included during the subscription without extra fees or a 24/7 promise. Store orders have no platform commission; domain and shipping costs are separate.'
+              )}
+            </p>
 
             {/* Compact Collapsible Theme Bar */}
             <div className="rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3">

@@ -187,14 +187,14 @@ async function run() {
   assert.equal(pubData.subscription.status, 'trial');
 
   // 3. Session creation validation & auth guards
-  const unauthRes = await callTestCfg('payments/kashier/session', 'POST', { features: ['main_store'], months: 1 });
+  const unauthRes = await callTestCfg('payments/kashier/session', 'POST', { plan_id: 'basic', months: 1 });
   assert.equal(unauthRes.status, 401);
 
-  const badMonths = await callTestCfg('payments/kashier/session', 'POST', { features: ['main_store'], months: 2 }, cookieA);
+  const badMonths = await callTestCfg('payments/kashier/session', 'POST', { plan_id: 'basic', months: 2 }, cookieA);
   assert.equal(badMonths.status, 400);
 
-  const badFeature = await callTestCfg('payments/kashier/session', 'POST', { features: ['main_store', 'custom_domain'], months: 1 }, cookieA);
-  assert.equal(badFeature.status, 400);
+  const badFeature = await callTestCfg('payments/kashier/session', 'POST', { plan_id: 'basic', features: ['main_store', 'protection_bundle'], months: 1 }, cookieA);
+  assert.equal(badFeature.status, 503, 'Kashier availability is checked before reading an unconfigured checkout payload');
 
   // 4. Reject untrusted non-kashier.io sessionUrl & verify 503 protection when Kashier gateway drops connections
   const callDownKashier = makeCaller({
@@ -203,7 +203,7 @@ async function run() {
       throw new Error('ECONNRESET');
     },
   });
-  const downRes = await callDownKashier('payments/kashier/session', 'POST', { features: ['main_store'], months: 1 }, cookieA);
+  const downRes = await callDownKashier('payments/kashier/session', 'POST', { plan_id: 'basic', months: 1 }, cookieA);
   assert.equal(downRes.status, 503, 'Downstream Kashier ECONNRESET must return clean 503 so frontend unlocks manual fallback');
 
   const callEvilKashier = makeCaller({
@@ -221,10 +221,10 @@ async function run() {
       });
     },
   });
-  const evilRes = await callEvilKashier('payments/kashier/session', 'POST', { features: ['main_store'], months: 1 }, cookieA);
+  const evilRes = await callEvilKashier('payments/kashier/session', 'POST', { plan_id: 'basic', months: 1 }, cookieA);
   assert.equal(evilRes.status, 500);
 
-  // 5. Create real Test-mode Kashier session for Merchant A (main_store + protection_bundle = 300 * 3 = 900 EGP; ignore client amount)
+  // 5. Create real Test-mode Kashier session for Merchant A (Silver = 350 * 3 = 1050 EGP; ignore client amount)
   // Also simulate a transient ECONNRESET on attempt 1 of paymentMethods preflight to verify auto-retry recovery!
   const capturedCalls = [];
   let preflightAttempts = 0;
@@ -256,14 +256,14 @@ async function run() {
   const sessResA = await callMockA(
     'payments/kashier/session',
     'POST',
-    { features: ['main_store', 'protection_bundle'], months: 3, amount: 1, theme_id: 'boutique', locale: 'ar' },
+    { plan_id: 'silver', features: ['main_store', 'protection_bundle'], months: 3, amount: 1, theme_id: 'boutique', locale: 'ar' },
     cookieA,
     { Referer: 'https://daidarsoluations.com/ar/hub/stores/?view=store_owner&tab=subscription' }
   );
   assert.equal(sessResA.status, 201);
   assert.equal(preflightAttempts, 2, 'Preflight must auto-retry transient ECONNRESET and recover');
   const sessDataA = await sessResA.json();
-  assert.equal(sessDataA.amount, 900);
+  assert.equal(sessDataA.amount, 1050);
   assert.equal(sessDataA.currency, 'EGP');
   assert.equal(sessDataA.months, 3);
   assert.equal(sessDataA.mode, 'test');
@@ -273,7 +273,7 @@ async function run() {
   assert.equal(capturedCalls[0].url, 'https://test-api.kashier.io/v3/payment/sessions');
   assert.equal(capturedCalls[0].headers.Authorization, TEST_ENV_KEYS.KASHIER_SECRET_KEY);
   assert.equal(capturedCalls[0].headers['api-key'], TEST_ENV_KEYS.KASHIER_API_KEY);
-  assert.equal(capturedCalls[0].body.amount, '900.00');
+  assert.equal(capturedCalls[0].body.amount, '1050.00');
   assert.equal(capturedCalls[0].body.currency, 'EGP');
   assert.equal(capturedCalls[0].body.allowedMethods, 'card,wallet');
   assert.equal(capturedCalls[0].body.paymentType, 'credit');
@@ -290,7 +290,7 @@ async function run() {
     kashierOrderId: 'KASH-ORD-999',
     transactionId: 'TX-999',
     status: 'SUCCESS',
-    amount: 900,
+    amount: 1050,
     currency: 'EGP',
     method: 'card',
     signatureKeys: ['amount', 'currency', 'kashierOrderId', 'merchantOrderId', 'status'],
@@ -307,7 +307,7 @@ async function run() {
   });
   assert.equal(whBadSig.status, 401);
 
-  // Valid signature, underpayment (500 instead of 900)
+  // Valid signature, underpayment (500 instead of 1050)
   const underpayData = { ...webhookBaseData, amount: 500 };
   const whUnderpay = await callMockA('payments/kashier/webhook', 'POST', { event: 'pay', data: underpayData }, '', {
     Origin: null,
@@ -338,13 +338,14 @@ async function run() {
 
   const subA = sqlite.prepare('SELECT * FROM subscriptions WHERE id=?').get(activatedSubId);
   assert.equal(subA.status, 'active');
-  assert.equal(Number(subA.price), 900);
+  assert.equal(Number(subA.price), 1050);
   // start_date is today so the store remains active immediately; end_date preserves all 14 trial days + 3 paid months
   const trialEndMs = Date.parse(trialEndIso);
   const subEndMs = Date.parse(subA.end_date);
   assert(subEndMs >= trialEndMs + 85 * 86400000, `Paid end_date (${subA.end_date}) must preserve remaining trial days (${trialEndIso}) + 3 months`);
   const notesA = JSON.parse(subA.notes);
   assert.equal(notesA.payment_provider, 'kashier');
+  assert.equal(notesA.plan_id, 'silver');
   assert.equal(notesA.kashier_order_id, sessDataA.orderId);
   assert.equal(notesA.months, 3);
   assert.equal(notesA.paid_starts_after_trial, trialEndIso);
@@ -422,7 +423,7 @@ async function run() {
     },
   });
 
-  const sessResB = await callLiveB('payments/kashier/session', 'POST', { features: ['main_store'], months: 1 }, cookieB);
+  const sessResB = await callLiveB('payments/kashier/session', 'POST', { plan_id: 'basic', months: 1 }, cookieB);
   assert.equal(sessResB.status, 201);
   const sessDataB = await sessResB.json();
   assert.equal(sessDataB.mode, 'live');
