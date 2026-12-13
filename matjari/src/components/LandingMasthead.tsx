@@ -105,16 +105,16 @@ export function LandingHero({ isArabic, signedIn, trialDays, onStart, onDemo }: 
           )}
         </div>
       </div>
-      <figure className="ml-device-showcase" aria-label={text('معاينة فعلية لمتجر متجري التجريبي على الكمبيوتر والموبايل', 'Real Matjari demo on desktop and mobile')}>
+      <figure className="ml-device-showcase" aria-label={text('معاينة فعلية لمتجر سِمت التجريبي على الكمبيوتر والموبايل', 'Real SIMT storefront on desktop and mobile')}>
         <div className="ml-device-glow" />
         <div className="ml-laptop">
           <div className="ml-laptop-screen">
-            <img src={preview + 'platform-demo-desktop-' + locale + '.jpg'} alt={text('واجهة المتجر التجريبي على الكمبيوتر', 'Demo storefront on desktop')} width="1080" height="675" fetchPriority="high" />
+            <img src={preview + 'platform-demo-desktop-' + locale + '.jpg'} alt={text('واجهة متجر سِمت على الكمبيوتر', 'SIMT storefront on desktop')} width="1350" height="844" fetchPriority="high" />
           </div>
           <div className="ml-laptop-keyboard" aria-hidden="true" />
         </div>
         <div className="ml-phone">
-          <img src={preview + 'platform-demo-phone-' + locale + '.jpg'} alt={text('واجهة المتجر التجريبي على الموبايل', 'Demo storefront on mobile')} width="390" height="760" />
+          <img src={preview + 'platform-demo-phone-' + locale + '.jpg'} alt={text('واجهة متجر سِمت على الموبايل', 'SIMT storefront on mobile')} width="390" height="760" />
         </div>
       </figure>
     </section>

@@ -29,6 +29,26 @@ import { trackMatjariEvent } from './services/analytics';
 export type AppView = 'landing' | 'login' | 'merchant_login' | 'super_admin' | 'store_owner' | 'storefront' | 'explore_stores';
 const integratedWithHub = import.meta.env.VITE_MATJARI_HUB_INTEGRATED === '1';
 
+const SIMT_STOREFRONT_ID = 'store-55c04c47-a228-4e26-96cd-d6b1f616998e';
+const SIMT_DEMO_ID = 'demo-matjari-simt';
+
+async function loadPublicDemo(isArabic: boolean): Promise<{ store: Store; products: Product[] }> {
+  if (!integratedWithHub) {
+    return { store: getDemoStore(isArabic), products: getDemoProducts(isArabic) };
+  }
+
+  const [store, products] = await Promise.all([
+    api.getStore(SIMT_STOREFRONT_ID),
+    api.getProducts(SIMT_STOREFRONT_ID),
+  ]);
+  if (!store) throw new Error('SIMT storefront is unavailable');
+
+  return {
+    store: { ...store, id: SIMT_DEMO_ID, is_demo: true, whatsapp_number: '' },
+    products: products.map(product => ({ ...product, store_id: SIMT_DEMO_ID })),
+  };
+}
+
 export const App: React.FC = () => {
   const { isArabic } = useLanguage();
 
@@ -192,8 +212,9 @@ export const App: React.FC = () => {
         if (urlView === 'demo' || (urlView === 'storefront' && isDemoStoreId(urlStoreId))) {
           const demoLangIsAr = !window.location.pathname.startsWith('/en/');
           setStorefrontPreview(false);
-          setStorefrontStore(getDemoStore(demoLangIsAr));
-          setStorefrontProducts(getDemoProducts(demoLangIsAr));
+          const demo = await loadPublicDemo(demoLangIsAr);
+          setStorefrontStore(demo.store);
+          setStorefrontProducts(demo.products);
           setView('storefront');
           setIsLoading(false);
           return;
@@ -395,16 +416,23 @@ export const App: React.FC = () => {
   };
 
   // Open safe public demo storefront (no login, no real orders/reports)
-  const handleOpenDemo = () => {
-    setStorefrontPreview(false);
-    setStorefrontStore(getDemoStore(isArabic));
-    setStorefrontProducts(getDemoProducts(isArabic));
-    navigateTo('storefront', { storeId: DEMO_STORE_ID });
+  const handleOpenDemo = async () => {
+    setIsLoading(true);
+    try {
+      const demo = await loadPublicDemo(isArabic);
+      setStorefrontPreview(false);
+      setStorefrontStore(demo.store);
+      setStorefrontProducts(demo.products);
+      navigateTo('storefront', { storeId: DEMO_STORE_ID });
+    } catch {
+      window.alert(isArabic ? 'متجر سِمت التجريبي غير متاح حاليًا. جرّب مرة أخرى.' : 'The SIMT demo store is currently unavailable. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  // Keep demo store copy synchronized when user toggles language
   useEffect(() => {
-    if (view === 'storefront' && storefrontStore?.is_demo) {
+    if (!integratedWithHub && view === 'storefront' && storefrontStore?.is_demo) {
       setStorefrontStore(getDemoStore(isArabic));
       setStorefrontProducts(getDemoProducts(isArabic));
     }
@@ -818,8 +846,6 @@ export const App: React.FC = () => {
   return (
     <>
       <HeroLandingView
-        store={currentStore}
-        products={storefrontProducts}
         currentUser={currentUser}
         onOpenDemo={handleOpenDemo}
         onOpenDashboard={() => {
@@ -843,7 +869,6 @@ export const App: React.FC = () => {
             openMerchantAccess();
           }
         }}
-        onOpenStorefront={handleOpenStorefront}
         onOpenSetup={() => {
           const lang = isArabic ? 'ar' : 'en';
           if (currentUser?.role === 'merchant') {
