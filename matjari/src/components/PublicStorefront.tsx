@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { Store, Product, CartItem, StoreThemeId } from '../types';
 import { UpgradeBanner } from './UpgradeBanner';
+import { DesktopStoreHeader } from './DesktopStoreHeader';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildStoreWhatsAppUrl } from '../../../shared/whatsapp';
 import { resolveStoreThemeId } from '../../../shared/store-themes';
@@ -173,6 +174,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
   const defaultLogo = `${import.meta.env.BASE_URL}store-mark.svg`;
   const logoSrc = store?.logo_data || defaultLogo;
+  const useDesktopHeader = isCatalog && !embeddedPreview;
   const fallbackCategory = isArabic ? 'عام' : 'General';
   const rawCategories = useMemo(
     () => Array.from(new Set(products.map((p) => p.category || fallbackCategory))),
@@ -591,7 +593,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         ) : (
           /* Classic / Boutique / Tech / Catalog Header */
-          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          <div className={`max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3 ${useDesktopHeader ? 'lg:hidden' : ''}`}>
             <div className="flex items-center gap-3 min-w-0">
               <img
                 src={logoSrc}
@@ -712,6 +714,35 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
               </button>
             </div>
           </div>
+        )}
+        {useDesktopHeader && (
+          <DesktopStoreHeader
+            isArabic={isArabic}
+            name={store?.name || (isArabic ? 'المتجر' : 'Store')}
+            subtitle={store?.activity_type}
+            logo={logoSrc}
+            query={searchTerm}
+            categories={rawCategories.filter((category) => category !== t('all'))}
+            allCategory={t('all')}
+            selectedCategory={selectedCategory}
+            cartCount={totalCartCount}
+            canOrder={canOrder}
+            onQueryChange={setSearchTerm}
+            onBrowse={scrollToCatalog}
+            onHome={() => {
+              setSearchTerm('');
+              setSelectedCategory(t('all'));
+              setSortBy('default');
+              window.scrollTo({ top: 0 });
+            }}
+            onCategory={(category) => {
+              setSelectedCategory(category);
+              scrollToCatalog();
+            }}
+            onToggleLanguage={toggleLang}
+            onOpenCart={onOpenCart}
+            onInstall={pwaInstall && !pwaInstall.isInstalled ? pwaInstall.onInstall : undefined}
+          />
         )}
       </header>
 
@@ -1235,7 +1266,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       {/* 3. MAIN CATALOG SECTION */}
       <main
         id="store-catalog-section"
-        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full flex-1 space-y-6 ${isCatalog ? 'py-5' : 'py-8 sm:py-10'}`}
+        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full flex-1 space-y-6 ${useDesktopHeader ? 'lg:scroll-mt-48' : ''} ${isCatalog ? 'py-5' : 'py-8 sm:py-10'}`}
       >
         {/* Filter + Search + Sort + View Mode Toolbar */}
         <div
