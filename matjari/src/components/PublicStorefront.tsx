@@ -28,6 +28,7 @@ import { Store, Product, CartItem, StoreThemeId } from '../types';
 import { UpgradeBanner } from './UpgradeBanner';
 import { DesktopStoreHeader } from './DesktopStoreHeader';
 import { DesktopStoreHero } from './DesktopStoreHero';
+import { DesktopCatalogTools } from './DesktopCatalogTools';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildStoreWhatsAppUrl } from '../../../shared/whatsapp';
 import { resolveStoreThemeId } from '../../../shared/store-themes';
@@ -214,6 +215,28 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     }
     return list;
   }, [products, selectedCategory, searchTerm, sortBy, t, fallbackCategory]);
+
+  const desktopCategories = useMemo(() => {
+    if (!useDesktopHeader) return [];
+    const thumbnails = new Map<string, string>();
+    for (const product of products) {
+      const category = product.category || fallbackCategory;
+      if (product.is_available === 1 && product.image_data && !thumbnails.has(category)) {
+        thumbnails.set(category, product.image_data);
+      }
+    }
+    return rawCategories.filter((name) => name !== t('all')).map((name) => ({
+      name,
+      count: categoryCounts[name] || 0,
+      image: thumbnails.get(name),
+    }));
+  }, [useDesktopHeader, products, fallbackCategory, rawCategories, t, categoryCounts]);
+  const hasCatalogFilters = Boolean(searchTerm || selectedCategory !== t('all') || sortBy !== 'default');
+  const resetCatalogFilters = () => {
+    setSearchTerm('');
+    setSelectedCategory(t('all'));
+    setSortBy('default');
+  };
 
   const showDesktopHero = useDesktopHeader && store?.hero_enabled !== 0;
   const heroProduct = store?.hero_product_id
@@ -1289,9 +1312,26 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         id="store-catalog-section"
         className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full flex-1 space-y-6 ${useDesktopHeader ? 'lg:scroll-mt-48' : ''} ${isCatalog ? 'py-5' : 'py-8 sm:py-10'}`}
       >
+        {useDesktopHeader && (
+          <DesktopCatalogTools
+            isArabic={isArabic}
+            all={t('all')}
+            categories={desktopCategories}
+            selected={selectedCategory}
+            total={products.length}
+            shown={filteredProducts.length}
+            sortBy={sortBy}
+            view={catalogViewMode}
+            hasFilters={hasCatalogFilters}
+            onCategory={setSelectedCategory}
+            onSort={setSortBy}
+            onView={setCatalogViewMode}
+            onReset={resetCatalogFilters}
+          />
+        )}
         {/* Filter + Search + Sort + View Mode Toolbar */}
         <div
-          className={`space-y-4 ${isMinimal
+          className={`${useDesktopHeader ? 'lg:hidden' : ''} space-y-4 ${isMinimal
             ? 'border-b border-zinc-200 pb-5'
             : isTech
               ? 'rounded-2xl bg-[#0d1424] border border-slate-800 p-4'
@@ -1443,14 +1483,10 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                 ? `عرض ${formatCount(filteredProducts.length)} من أصل ${formatCount(products.length)} منتج`
                 : `Showing ${formatCount(filteredProducts.length)} of ${formatCount(products.length)} products`}
             </span>
-            {(searchTerm || selectedCategory !== t('all') || sortBy !== 'default') && (
+            {hasCatalogFilters && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchTerm('');
-                  setSelectedCategory(t('all'));
-                  setSortBy('default');
-                }}
+                onClick={resetCatalogFilters}
                 className={`underline cursor-pointer ${isTech ? 'text-cyan-400' : isBoutique ? 'text-[#8c2f13]' : isCatalog ? 'text-emerald-700' : 'text-[#0084d6]'
                   }`}
               >

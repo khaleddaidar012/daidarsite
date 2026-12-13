@@ -1,0 +1,145 @@
+import { Check, ChevronDown, LayoutGrid, Package } from 'lucide-react';
+
+type SortOption = 'default' | 'price_asc' | 'price_desc';
+type ViewMode = 'grid' | 'list';
+
+interface Category {
+  name: string;
+  count: number;
+  image?: string;
+}
+
+interface DesktopCatalogToolsProps {
+  isArabic: boolean;
+  all: string;
+  categories: Category[];
+  selected: string;
+  total: number;
+  shown: number;
+  sortBy: SortOption;
+  view: ViewMode;
+  hasFilters: boolean;
+  onCategory: (category: string) => void;
+  onSort: (sort: SortOption) => void;
+  onView: (view: ViewMode) => void;
+  onReset: () => void;
+}
+
+export function DesktopCatalogTools({
+  isArabic, all, categories, selected, total, shown, sortBy, view, hasFilters,
+  onCategory, onSort, onView, onReset,
+}: DesktopCatalogToolsProps) {
+  const text = (ar: string, en: string) => isArabic ? ar : en;
+  const count = (value: number) => value.toLocaleString(isArabic ? 'ar-EG' : 'en-US');
+  const tiles: Category[] = [{ name: all, count: total }, ...categories];
+  const control = 'inline-flex min-h-10 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-[#153b30] hover:border-emerald-400';
+  const filterLabel = text('تصفية المنتجات', 'Filter products');
+
+  return (
+    <div data-desktop-catalog-tools className="hidden space-y-5 text-[#102d26] lg:block [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-emerald-700">
+      <section aria-labelledby="desktop-categories-title">
+        <h2 id="desktop-categories-title" className="mb-3 text-2xl font-black">{text('تسوّق حسب التصنيف', 'Shop by category')}</h2>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2.5">
+          {tiles.map((tile) => {
+            const active = selected === tile.name;
+            return (
+              <button
+                key={tile.name}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onCategory(tile.name)}
+                className={[
+                  'flex min-h-[91px] min-w-0 items-center gap-3 rounded-2xl border px-3 py-2.5 text-start transition-colors',
+                  active
+                    ? 'border-[#12543e] bg-[#12543e] text-white shadow-sm'
+                    : 'border-slate-200 bg-white text-[#102d26] hover:border-emerald-400 hover:bg-emerald-50/50',
+                ].join(' ')}
+              >
+                <span className={['grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl', active ? 'bg-white/15' : 'bg-[#edf4f1] text-[#1e654e]'].join(' ')}>
+                  {tile.name === all ? <LayoutGrid size={23} aria-hidden="true" /> : (
+                    <span className="relative grid h-full w-full place-items-center">
+                      <Package size={22} aria-hidden="true" />
+                      {tile.image && <img src={tile.image} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full bg-[#f7f5f0] object-contain" onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />}
+                    </span>
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className="block break-words text-sm font-black leading-snug">{tile.name}</span>
+                  <span className={['mt-0.5 block text-xs font-medium', active ? 'text-emerald-50' : 'text-slate-600'].join(' ')}>
+                    {isArabic ? count(tile.count) + ' منتج' : count(tile.count) + ' products'}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section aria-labelledby="desktop-products-title" className="flex flex-wrap items-end justify-between gap-3 border-b border-emerald-900/10 pb-3">
+        <div>
+          <h2 id="desktop-products-title" className="text-2xl font-black">{text('المنتجات', 'Products')}</h2>
+          <p role="status" className="mt-1 text-sm text-slate-600">
+            {isArabic ? 'عرض ' + count(shown) + ' من ' + count(total) + ' منتج' : 'Showing ' + count(shown) + ' of ' + count(total) + ' products'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <details
+            className="relative"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && event.currentTarget.open) {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              }
+            }}
+          >
+            <summary className={control + ' cursor-pointer list-none [&::-webkit-details-marker]:hidden'}>
+              {filterLabel}
+              <ChevronDown size={17} aria-hidden="true" />
+            </summary>
+            <ul aria-label={filterLabel} className="absolute end-0 top-full z-20 mt-2 max-h-72 w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-lg">
+              {tiles.map((tile) => (
+                <li key={tile.name}>
+                  <button
+                    type="button"
+                    aria-pressed={tile.name === selected}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-bold hover:bg-emerald-50"
+                    onClick={(event) => {
+                      onCategory(tile.name);
+                      const panel = event.currentTarget.closest('details');
+                      if (panel) {
+                        panel.open = false;
+                        panel.querySelector('summary')?.focus();
+                      }
+                    }}
+                  >
+                    <span className="break-words">{tile.name}</span>
+                    {tile.name === selected && <Check size={16} aria-hidden="true" className="shrink-0 text-emerald-700" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+          <select aria-label={text('ترتيب المنتجات', 'Sort products')} value={sortBy} onChange={(event) => onSort(event.currentTarget.value as SortOption)} className={control}>
+            <option value="default">{text('الترتيب الافتراضي', 'Default order')}</option>
+            <option value="price_asc">{text('السعر: الأقل أولًا', 'Price: Low to high')}</option>
+            <option value="price_desc">{text('السعر: الأعلى أولًا', 'Price: High to low')}</option>
+          </select>
+          <div role="group" aria-label={text('طريقة عرض المنتجات', 'Product layout')} className="inline-flex rounded-full border border-slate-200 bg-white p-0.5">
+            <button type="button" aria-label={text('عرض شبكة', 'Grid view')} aria-pressed={view === 'grid'} onClick={() => onView('grid')} className={'grid h-9 w-9 place-items-center rounded-full ' + (view === 'grid' ? 'bg-emerald-100 text-[#12543e]' : 'hover:bg-slate-100')}>
+              <LayoutGrid size={17} aria-hidden="true" />
+            </button>
+            <button type="button" aria-label={text('عرض قائمة سريعة', 'Quick list view')} aria-pressed={view === 'list'} onClick={() => onView('list')} className={'grid h-9 w-9 place-items-center rounded-full ' + (view === 'list' ? 'bg-emerald-100 text-[#12543e]' : 'hover:bg-slate-100')}>
+              <span aria-hidden="true" className="grid w-4 gap-1">
+                <span className="h-0.5 rounded bg-current" /><span className="h-0.5 rounded bg-current" /><span className="h-0.5 rounded bg-current" />
+              </span>
+            </button>
+          </div>
+          {hasFilters && <button type="button" onClick={onReset} className="rounded-full px-2 text-sm font-bold text-[#12543e] underline underline-offset-4">{text('مسح الفلاتر', 'Clear filters')}</button>}
+        </div>
+      </section>
+    </div>
+  );
+}
