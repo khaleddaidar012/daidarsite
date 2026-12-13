@@ -10,6 +10,8 @@ export function safeHubReturn(value: unknown, locale='ar') {
     ...['ar','en'].flatMap(lang=>[
       `/${lang}/hub/stores/?view=store_owner&tab=subscription`,
       `/${lang}/hub/stores?view=store_owner&tab=subscription`,
+      `/${lang}/hub/stores/?view=store_owner&onboarding=1`,
+      `/${lang}/hub/stores?view=store_owner&onboarding=1`,
       `/${lang}/hub/stores/?view=store_owner`,
       `/${lang}/hub/stores?view=store_owner`,
     ]),

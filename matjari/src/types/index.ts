@@ -80,6 +80,9 @@ export interface Store {
   bio: string;
   facebook_url: string;
   logo_data?: string;
+  hero_enabled?: 0 | 1;
+  hero_title?: string;
+  hero_product_id?: string | null;
   is_active: number;
   is_demo?: boolean;
   effective_status?: string;

@@ -253,9 +253,15 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('ecosystem_link')
   )
   useEffect(() => { const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; if (reduce) return; const timer = setInterval(() => setTag(v => (v + 1) % 2), 4200); return () => clearInterval(timer) }, [])
-  const googleHref = process.env.NEXT_PUBLIC_ECOSYSTEM_ENABLED === '1'
-    ? `/api/ecosystem/google?locale=${locale}&return_to=${encodeURIComponent(safeHubReturn(typeof window !== 'undefined' ? new URLSearchParams(location.search).get('return_to') : null) || `/${locale}/hub/dashboard`)}`
-    : `/api/hub/google?locale=${locale}`
+  const [googleHref, setGoogleHref] = useState<string>()
+  useEffect(() => {
+    const loginQuery = new URLSearchParams(location.search)
+    const googleQuery = new URLSearchParams({ locale })
+    if (loginQuery.has('ecosystem_resume')) googleQuery.set('resume', '1')
+    else googleQuery.set('return_to', safeHubReturn(loginQuery.get('return_to')) || `/${locale}/hub/dashboard`)
+    const endpoint = process.env.NEXT_PUBLIC_ECOSYSTEM_ENABLED === '1' ? '/api/ecosystem/google' : '/api/hub/google'
+    setGoogleHref(endpoint + '?' + googleQuery.toString())
+  }, [locale])
   const title = mode === 'login' ? t.login : mode === 'signup' ? t.signup : mode === 'set-password' ? (ar ? 'اختيار كلمة مرور جديدة' : 'Choose a new password') : t.reset
   const subtitle = mode === 'reset'
     ? (ar ? 'أدخل بريدك الإلكتروني المسجّل لإرسال رابط إعادة التعيين.' : 'Enter your registered email to receive a reset link.')

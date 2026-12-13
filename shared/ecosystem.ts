@@ -151,6 +151,9 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       const identity=await identityByFamily(e,row.family_id);if(!identity)reject('الجلسة غير صالحة',401);
       const rawReturn=safeHubReturn(ecoRead(request,'__Host-eco_return'));
       const loc:'ar'|'en'=rawReturn?.startsWith('/en/')||ecoRead(request,'__Host-eco_locale')==='en'?'en':'ar';
+      if(client==='store'&&sameSite&&identity.platform_admin){
+        return redirect(allowed.hub+`/${loc}/hub/admin/stores`,[await familyCookie(e,identity.id,identity.family),ecoCookie('__Host-eco_state','',0),ecoCookie('__Host-eco_pkce','',0),ecoCookie('__Host-eco_return','',0),ecoCookie('__Host-eco_locale','',0)]);
+      }
       let id:string;
       try{id=await adapter.ensureLocal(identity)}catch(error:any){if(error.status!==409)throw error;return redirect(allowed[client]+(client==='store'?storeLocation(sameSite,'?view=merchant_login&ecosystem_link=1',loc):`/${loc}/hub?ecosystem_link=1`),[await familyCookie(e,identity.id,identity.family),ecoCookie('__Host-eco_state','',0),ecoCookie('__Host-eco_pkce','',0)])}
       await adapter.sync(identity,id);
@@ -159,7 +162,27 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
     }
     const wantsHtml=request.headers.get('Accept')?.includes('text/html')||false;
     const oauthLocale=()=>{const c=ecoRead(request,'__Host-eco_locale');const r=url.searchParams.get('return_to')||ecoRead(request,'__Host-eco_return');if(url.searchParams.get('locale')==='en'||c==='en'||r?.startsWith('/en/'))return 'en';return 'ar'};
-    const oauthFailRedirect=(reason:'failed'|'cancelled'|'unavailable'|'conflict')=>redirect(`${allowed.hub}/${oauthLocale()}/hub/login?oauth=${reason}`,[ecoCookie('__Host-eco_google','',0),ecoCookie('__Host-eco_locale','',0)]);
+    const pendingAuthorization=()=>{
+      const pending=ecoRead(request,'__Host-eco_pending');
+      const state=ecoRead(request,'__Host-eco_state');
+      if(!pending||!state||!ecoRead(request,'__Host-eco_pkce'))return null;
+      try {
+        const params=new URLSearchParams(decodeURIComponent(pending));
+        return params.get('state')===state ? params : null;
+      } catch { return null }
+    };
+    const oauthFailRedirect=(reason:'failed'|'cancelled'|'unavailable'|'conflict')=>{
+      const loginQuery=new URLSearchParams({oauth:reason});
+      const pending=pendingAuthorization();
+      if(pending){
+        loginQuery.set('ecosystem_resume','1');
+        if(pending.get('mode')==='signup')loginQuery.set('mode','signup');
+      }else{
+        const destination=safeHubReturn(url.searchParams.get('return_to')||ecoRead(request,'__Host-eco_return'));
+        if(destination)loginQuery.set('return_to',destination);
+      }
+      return redirect(`${allowed.hub}/${oauthLocale()}/hub/login?${loginQuery}`,[ecoCookie('__Host-eco_google','',0)]);
+    };
     if(path==='google'&&request.method==='GET'){
       if(url.origin!==allowed.hub)return redirect(allowed.hub+'/api/ecosystem/google'+url.search);
       if(!e.HUB_GOOGLE_CLIENT_ID||!e.HUB_GOOGLE_CLIENT_SECRET){if(wantsHtml)return oauthFailRedirect('unavailable');reject('إعداد Google غير متاح بعد',503)}
@@ -167,9 +190,13 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       const state=ecoRandom(),nonce=ecoRandom(),verifier=ecoRandom();
       await db.prepare('INSERT INTO ec_oauth(state,nonce,verifier,user_id,expires_at) VALUES(?,?,?,?,?)').bind(await ecoHash(state),nonce,verifier,user?.id||null,Date.now()+600000).run();
       const target=new URL('https://accounts.google.com/o/oauth2/v2/auth');target.search=new URLSearchParams({client_id:e.HUB_GOOGLE_CLIENT_ID,redirect_uri:googleCallback(e),response_type:'code',scope:'openid email profile',state,nonce,code_challenge:await ecoChallenge(verifier),code_challenge_method:'S256',prompt:'select_account'}).toString();
+      const resuming=url.searchParams.get('resume')==='1'&&pendingAuthorization();
       const destination=safeHubReturn(url.searchParams.get('return_to'));
       const loc=oauthLocale();
-      return redirect(target.toString(),[ecoCookie('__Host-eco_google',state,600),ecoCookie('__Host-eco_locale',loc,600),...(destination?[ecoCookie('__Host-eco_return',destination,600)]:[])]);
+      return redirect(target.toString(),[
+        ecoCookie('__Host-eco_google',state,600),ecoCookie('__Host-eco_locale',loc,600),
+        ...(!resuming?[ecoCookie('__Host-eco_return',destination||'',destination?600:0),ecoCookie('__Host-eco_pending','',0)]:[]),
+      ]);
     }
     if(path==='google/callback'&&request.method==='GET'){
       const oauthError=url.searchParams.get('error');
@@ -197,9 +224,22 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       if(!linked)await db.prepare('INSERT INTO ec_google(subject,user_id) VALUES(?,?)').bind(payload.sub,id).run();
       const profile={id,email:normalizedEmail,name:String(payload.name||normalizedEmail),family:'',platform_admin:false};
       const loc=oauthLocale();
-      try{await adapter.ensureLocal(profile)}catch(error:any){if(error.status!==409)throw error;return redirect(`${allowed.hub}/${loc}/hub?ecosystem_link=1`,[await familyCookie(e,id),ecoCookie('__Host-eco_google','',0),ecoCookie('__Host-eco_locale','',0)])}
+      const pendingFlow=pendingAuthorization();
+      const destination=safeHubReturn(ecoRead(request,'__Host-eco_return'));
+      try { await adapter.ensureLocal(profile) } catch(error:any) {
+        if(error.status!==409)throw error;
+        const adminDestination=destination&&/^\/(ar|en)\/hub\/admin(?:\/|$)/.test(destination);
+        const platformAdmin=adminDestination&&await db.prepare("SELECT 1 FROM ec_roles WHERE user_id=? AND role='platform_admin' LIMIT 1").bind(id).first();
+        if(!pendingFlow&&!platformAdmin){
+          return redirect(`${allowed.hub}/${loc}/hub?ecosystem_link=1`,[await familyCookie(e,id),ecoCookie('__Host-eco_google','',0),ecoCookie('__Host-eco_return','',0),ecoCookie('__Host-eco_locale','',0)]);
+        }
+      }
       await ecoAudit(e,id,'google-login',id);
-      return redirect(`${allowed.hub}/${loc}/hub?ecosystem_resume=1`,[await familyCookie(e,id),ecoCookie('__Host-eco_google','',0),ecoCookie('__Host-eco_locale','',0)]);
+      const next=pendingFlow?'/api/ecosystem/continue':destination||homepage('hub',sameSite,loc);
+      return redirect(allowed.hub+next,[
+        await familyCookie(e,id),ecoCookie('__Host-eco_google','',0),
+        ...(!pendingFlow?[ecoCookie('__Host-eco_return','',0),ecoCookie('__Host-eco_locale','',0)]:[]),
+      ]);
     }
     if(path==='admin'&&request.method==='GET'){
       if(!user?.platform_admin)reject('هذه الصلاحية لإدارة المنظومة فقط',403);

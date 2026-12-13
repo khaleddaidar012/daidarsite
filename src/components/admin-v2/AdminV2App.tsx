@@ -179,7 +179,7 @@ export function AdminV2App({
     try {
       await adminApi.logout()
     } catch {}
-    window.location.href = `/${locale}/hub/login`
+    window.location.href = `/${locale}/hub/login?return_to=${encodeURIComponent(window.location.pathname.replace(/\/$/, ''))}`
   }
 
   const clearAction = useCallback(() => setPendingAction(undefined), [])

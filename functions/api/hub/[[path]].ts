@@ -105,7 +105,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
       const hubMatch=!!user?.password_hash&&await verify(user.password_hash,password)
       const storeMatches:Actor[]=[]
       if(identifier&&password&&env.ECOSYSTEM_DB&&env.ECOSYSTEM_STORE_DB){
-        const candidates=await env.ECOSYSTEM_STORE_DB.prepare("SELECT * FROM users WHERE role='merchant' AND (username=? OR (length(email)>0 AND email=? COLLATE NOCASE)) LIMIT 3").bind(identifier,email).all<Actor>()
+        const candidates=await env.ECOSYSTEM_STORE_DB.prepare("SELECT * FROM users WHERE (role='merchant' OR (role='super_admin' AND id=?)) AND (username=? OR (length(email)>0 AND email=? COLLATE NOCASE)) LIMIT 3").bind(env.ECOSYSTEM_OWNER_LOCAL_ID||'',identifier,email).all<Actor>()
         for(const candidate of candidates.results||[])if(await passwordMatches(password,candidate.password))storeMatches.push(candidate)
       }
       // Never guess which owner to use or merge accounts by a matching email.

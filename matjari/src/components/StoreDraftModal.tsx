@@ -102,10 +102,10 @@ export const StoreDraftModal: React.FC<StoreDraftModalProps> = ({
             </span>
             <div className="min-w-0">
               <h2 id="store-draft-modal-title" className="text-base sm:text-lg font-black text-[#071B33] dark:text-white truncate">
-                {isArabic ? 'جهّز مسودة متجرك في ثوانٍ' : 'Draft your store in seconds'}
+                {isArabic ? 'اسم متجرك الجديد' : 'Name your new store'}
               </h2>
               <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                {isArabic ? 'خطوة 1 من 2 · لن نطلب بطاقة دفع أو بيانات حساسة الآن' : 'Step 1 of 2 · No payment card or personal details needed yet'}
+                {isArabic ? 'بعد تسجيل الدخول هنفتح لك لوحة متجرك مباشرة.' : 'After signing in, you will go straight to your store dashboard.'}
               </p>
             </div>
           </div>
@@ -193,7 +193,7 @@ export const StoreDraftModal: React.FC<StoreDraftModalProps> = ({
             className="w-full min-h-[50px] px-6 py-3 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] active:scale-[0.99] text-white font-black text-sm shadow-lg shadow-sky-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
             <StoreIcon className="w-4 h-4 shrink-0" />
-            <span>{isArabic ? 'احفظ وكمّل' : 'Save & continue'}</span>
+            <span>{isArabic ? 'كمّل التسجيل' : 'Continue to sign-in'}</span>
             <ArrowIcon className="w-4 h-4 shrink-0" />
           </button>
 

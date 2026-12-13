@@ -180,7 +180,7 @@ export function createStoreApi(API_BASE = '/api/store') {
     async createStore(storeData: {
       name: string;
       activity_type?: string;
-      whatsapp_number: string;
+      whatsapp_number?: string;
       slug?: string;
       logo_data?: string;
       theme_id?: StoreThemeId;
@@ -370,8 +370,8 @@ export function createStoreApi(API_BASE = '/api/store') {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(storeData),
       });
-      if (!res.ok) throw new Error('Failed to save store');
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save store');
       return data.store;
     },
 
