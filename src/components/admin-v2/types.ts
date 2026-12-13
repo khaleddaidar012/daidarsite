@@ -1,3 +1,6 @@
+import type { FunnelRange } from '../../../shared/funnel-analytics'
+export type { FunnelRange } from '../../../shared/funnel-analytics'
+
 export const ADMIN_TABS = [
   'overview',
   'customers',
@@ -269,15 +272,17 @@ export interface StoreFunnelStage {
   denominator: number
   conversion_pct: number | null
   dropoff_pct: number | null
+  comparison_warning?: boolean
 }
 
 export interface StoreFunnelPayload {
-  range: '7d' | '30d' | '90d' | 'all'
+  range: FunnelRange
   include_test: boolean
   denominator_definition: string
   stages: StoreFunnelStage[]
   utm_campaigns: Array<{
     utm_source: string
+    utm_medium?: string
     utm_campaign: string
     events: number
     stores_created: number
@@ -288,6 +293,10 @@ export interface StoreFunnelPayload {
     demo: number
     test: number
   }
+  window?: { from: string; to: string; timezone: string; rolling_hours: number | null; chart_from: string; granularity: 'hour' | 'day' }
+  totals?: { events: number; ui_events: number; server_events: number; previous_events: number | null; stores_created: number; first_real_orders: number; paid_activated: number }
+  timeline?: Array<{ at: string; events: number; stores_created: number; paid_activated: number }>
+  recent_events?: Array<{ event_name: string; source: string; created_at: string }>
 }
 
 export interface DomainRequestRow {

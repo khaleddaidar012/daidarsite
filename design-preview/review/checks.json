@@ -1,0 +1,223 @@
+{
+  "date": "2026-12-12",
+  "environment": "Local static preview only",
+  "checks": [
+    {
+      "check": "Local Cairo and Geist load without external requests",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic desktop home: content, landmarks, no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic desktop services: content, landmarks, no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic desktop products: content, landmarks, no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic desktop work: content, landmarks, no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic desktop about: content, landmarks, no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic desktop request: content, landmarks, no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic desktop articles: content, landmarks, no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Hero discover link scrolls to services without replacing route",
+      "status": "PASS"
+    },
+    {
+      "check": "Product tabs update preview and ARIA selection",
+      "status": "PASS"
+    },
+    {
+      "check": "Service overview links scroll to their matching detail",
+      "status": "PASS"
+    },
+    {
+      "check": "Portfolio filter and case study dialog",
+      "status": "PASS"
+    },
+    {
+      "check": "Article category filter and reading dialog",
+      "status": "PASS"
+    },
+    {
+      "check": "Project brief rejects empty required fields",
+      "status": "PASS"
+    },
+    {
+      "check": "Five-step brief preserves draft, back navigation and summary",
+      "status": "PASS"
+    },
+    {
+      "check": "Form completion explicitly stays local",
+      "status": "PASS"
+    },
+    {
+      "check": "English LTR home: layout fits",
+      "status": "PASS"
+    },
+    {
+      "check": "English LTR services: layout fits",
+      "status": "PASS"
+    },
+    {
+      "check": "English LTR products: layout fits",
+      "status": "PASS"
+    },
+    {
+      "check": "English LTR work: layout fits",
+      "status": "PASS"
+    },
+    {
+      "check": "English LTR about: layout fits",
+      "status": "PASS"
+    },
+    {
+      "check": "English LTR request: layout fits",
+      "status": "PASS"
+    },
+    {
+      "check": "English LTR articles: layout fits",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 390px home: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 390px services: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 390px products: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 390px work: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 390px about: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 390px request: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 390px articles: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 360px home: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 360px services: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 360px products: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 360px work: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 360px about: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 360px request: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic mobile 360px articles: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Mobile menu opens and closes accessibly",
+      "status": "PASS"
+    },
+    {
+      "check": "English mobile 360px home: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "English mobile 360px services: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "English mobile 360px products: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "English mobile 360px work: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "English mobile 360px about: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "English mobile 360px request: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "English mobile 360px articles: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic tablet 768px home: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic tablet 768px services: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic tablet 768px products: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic tablet 768px work: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic tablet 768px about: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic tablet 768px request: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "Arabic tablet 768px articles: no overflow",
+      "status": "PASS"
+    },
+    {
+      "check": "No external network requests from the prototype",
+      "status": "PASS"
+    },
+    {
+      "check": "No browser runtime / asset errors",
+      "status": "PASS"
+    }
+  ],
+  "errors": []
+}

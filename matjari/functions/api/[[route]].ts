@@ -1,3 +1,4 @@
+import { storeFunnelAnalytics } from '../../lib/funnel-analytics';
 import { currentActor, publicUser, newSession, passwordHash, passwordMatches, digest, token, cookie, rateLimit, type Actor } from '../../lib/auth';
 import { ecoLogout, type EcoEnv, type EcoDB } from '../../../shared/ecosystem';
 import { syncStoreResource } from '../../lib/ecosystem';
@@ -1563,80 +1564,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     }
     if (path === 'admin/funnel' && method === 'GET') {
       await ensureM14M15Tables(db);
-      const rawRange = (url.searchParams.get('range') || '30d').trim();
-      const range = ['7d', '30d', '90d', 'all'].includes(rawRange) ? rawRange : '30d';
-      const includeTest = url.searchParams.get('include_test') === '1';
-      const cutoffExpr =
-        range === '7d'
-          ? "datetime('now', '-7 days')"
-          : range === '30d'
-            ? "datetime('now', '-30 days')"
-            : range === '90d'
-              ? "datetime('now', '-90 days')"
-              : "'1970-01-01 00:00:00'";
-      const testClause = includeTest ? '' : ' AND is_test=0';
-      const stageRows = await db.prepare(`
-        SELECT event_name, COUNT(*) AS count
-        FROM conversion_events
-        WHERE created_at >= ${cutoffExpr} AND is_internal=0 AND is_demo=0${testClause}
-        GROUP BY event_name
-      `).all();
-      const excludedRow = await db.prepare(`
-        SELECT
-          COALESCE(SUM(CASE WHEN is_internal=1 THEN 1 ELSE 0 END), 0) AS internal_count,
-          COALESCE(SUM(CASE WHEN is_demo=1 THEN 1 ELSE 0 END), 0) AS demo_count,
-          COALESCE(SUM(CASE WHEN is_test=1 THEN 1 ELSE 0 END), 0) AS test_count
-        FROM conversion_events
-        WHERE created_at >= ${cutoffExpr}
-      `).first() as any;
-      const utmRows = await db.prepare(`
-        SELECT COALESCE(utm_source, 'direct') AS utm_source, COALESCE(utm_campaign, 'none') AS utm_campaign, COUNT(*) AS events,
-          SUM(CASE WHEN event_name='store_created' THEN 1 ELSE 0 END) AS stores_created,
-          SUM(CASE WHEN event_name='paid_activated' THEN 1 ELSE 0 END) AS paid_activated
-        FROM conversion_events
-        WHERE created_at >= ${cutoffExpr} AND is_internal=0 AND is_demo=0${testClause}
-          AND (utm_source IS NOT NULL OR utm_campaign IS NOT NULL)
-        GROUP BY COALESCE(utm_source, 'direct'), COALESCE(utm_campaign, 'none')
-        ORDER BY events DESC
-        LIMIT 20
-      `).all();
-      const countMap = new Map<string, number>();
-      for (const row of (stageRows.results || []) as any[]) {
-        countMap.set(String(row.event_name), Number(row.count || 0));
-      }
-      let prevNonZero = 0;
-      const stages = FUNNEL_STAGE_ORDER.map((stage, index) => {
-        const count = countMap.get(stage.event) || 0;
-        const denominator = index === 0 ? count : prevNonZero;
-        const conversion_pct = denominator > 0 ? Math.min(100, Math.round((count / denominator) * 1000) / 10) : null;
-        const dropoff_pct = conversion_pct !== null ? Math.round((100 - conversion_pct) * 10) / 10 : null;
-        if (count > 0) prevNonZero = count;
-        return {
-          event: stage.event,
-          label_ar: stage.labelAr,
-          label_en: stage.labelEn,
-          authoritative: stage.authoritative,
-          count,
-          denominator,
-          conversion_pct,
-          dropoff_pct,
-        };
-      });
-      return new Response(JSON.stringify({
-        success: true,
-        funnel: {
-          range,
-          include_test: includeTest,
-          denominator_definition: 'نسبة التحويل لكل مرحلة تُحسب مقابل آخر مرحلة سابقة تحتوي أحداثًا فعلية، بعد استبعاد حركة الفريق والديمو والاختبارات.',
-          stages,
-          utm_campaigns: utmRows.results || [],
-          excluded: {
-            internal: Number(excludedRow?.internal_count || 0),
-            demo: Number(excludedRow?.demo_count || 0),
-            test: Number(excludedRow?.test_count || 0),
-          },
-        },
-      }), { headers });
+      return new Response(JSON.stringify({ success: true, funnel: await storeFunnelAnalytics(db, url) }), { headers });
     }
     if (path === 'stores') {
       if (method === 'GET') {

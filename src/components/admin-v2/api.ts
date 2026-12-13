@@ -14,6 +14,7 @@ import type {
   ServiceSubscriptionRow,
   StoreAnalyticsPayload,
   StoreFunnelPayload,
+  FunnelRange,
   StoreMerchantDetail,
   StorePaymentRequestRow,
   WorkspacePayload,
@@ -90,7 +91,7 @@ export const adminApi = {
     const data = await requestJson<{ analytics?: StoreAnalyticsPayload }>('/api/ecosystem/admin/store/admin/analytics')
     return data.analytics || { totalOrders: 0, totalProducts: 0, monthMap: {} }
   },
-  async getStoreFunnel(range: '7d' | '30d' | '90d' | 'all' = '30d', includeTest = false): Promise<StoreFunnelPayload | null> {
+  async getStoreFunnel(range: FunnelRange = '30d', includeTest = false): Promise<StoreFunnelPayload | null> {
     const qs = new URLSearchParams({ range, ...(includeTest ? { include_test: '1' } : {}) })
     const data = await requestJson<{ funnel?: StoreFunnelPayload }>(`/api/ecosystem/admin/store/admin/funnel?${qs}`)
     return data.funnel || null
