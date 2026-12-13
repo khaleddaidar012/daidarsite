@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), ts = require('typescript'), { DatabaseSync } = require('node:sqlite');
 function load(file, deps = {}) { const m = { exports: {} }; new Function('require', 'module', 'exports', ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(n => deps[n] || (n.startsWith('.') && fs.existsSync(require('node:path').resolve(require('node:path').dirname(file), n) + '.ts') ? load(require('node:path').resolve(require('node:path').dirname(file), n) + '.ts') : require(n)), m, m.exports); return m.exports }
 const sqlite = new DatabaseSync(':memory:'); sqlite.exec('PRAGMA foreign_keys=ON');
-for (const file of ['0001_initial_schema.sql', '0002_auth_sessions.sql', '0003_subscription_payment_requests.sql', '0004_employee_store_renewal_requests.sql', '0009_order_notes.sql', '0010_store_theme.sql', '0015_kashier_payment_sessions.sql']) sqlite.exec(fs.readFileSync('matjari/migrations/' + file, 'utf8'));
+for (const file of ['0001_initial_schema.sql', '0002_auth_sessions.sql', '0003_subscription_payment_requests.sql', '0004_employee_store_renewal_requests.sql', '0009_order_notes.sql', '0010_store_theme.sql', '0015_kashier_payment_sessions.sql', '0016_catalog_storefront_hero.sql']) sqlite.exec(fs.readFileSync('matjari/migrations/' + file, 'utf8'));
 assert.doesNotThrow(() => sqlite.prepare(fs.readFileSync('matjari/audits/legacy-subscriptions-readonly.sql', 'utf8')).all(), 'legacy subscription audit SQL must run read-only on an isolated local schema');
 const DB = { prepare(sql) { let args = []; return { bind(...values) { args = values; return this }, async first() { return sqlite.prepare(sql).get(...args) || null }, async all() { return { results: sqlite.prepare(sql).all(...args) } }, async run() { return sqlite.prepare(sql).run(...args) } } }, async batch(statements) { sqlite.exec('BEGIN'); try { const out = []; for (const s of statements) out.push(await s.run()); sqlite.exec('COMMIT'); return out } catch (e) { sqlite.exec('ROLLBACK'); throw e } } };
 const auth = load('matjari/lib/auth.ts'), { onRequest } = load('matjari/functions/api/[[route]].ts', { '../../lib/auth': auth });
@@ -226,6 +226,15 @@ async function test() {
     assert.equal((await data(await call('store?id=' + a.store.id))).store.logo_data, tinyPng);
     await data(await call('store', 'PUT', { id: a.store.id, name: 'متجر merchant1', activity_type: 'ملابس', whatsapp_number: '201012345678', currency: 'ج.م', bio: 'نبذة' }, c1));
     assert.equal((await data(await call('store?id=' + a.store.id))).store.logo_data, tinyPng);
+    const heroSettings = { id: a.store.id, name: 'متجر merchant1', activity_type: 'ملابس', whatsapp_number: '201012345678', currency: 'ج.م', bio: 'نبذة', hero_enabled: 0, hero_title: ' تشكيلة المتجر ', hero_product_id: null };
+    assert.equal((await call('store', 'PUT', {...heroSettings, hero_enabled: 2}, c1)).status, 400);
+    const heroProduct = (await data(await call('products', 'GET', undefined, c1))).products.find(product => product.store_id === a.store.id && product.is_available === 1);
+    assert.ok(heroProduct);
+    assert.equal((await call('store', 'PUT', {...heroSettings, hero_product_id: heroProduct.id}, c2)).status, 403);
+    await data(await call('store', 'PUT', {...heroSettings, hero_product_id: heroProduct.id}, c1));
+    const publicBanner = (await data(await call('store?id=' + a.store.id))).store;
+    assert.deepEqual([publicBanner.hero_enabled, publicBanner.hero_title, publicBanner.hero_product_id], [0, 'تشكيلة المتجر', heroProduct.id]);
+    assert.equal((await call('store', 'PUT', {...heroSettings, id: b.store.id, hero_product_id: heroProduct.id}, c2)).status, 400);
     assert.equal((await data(await call('logo', 'PUT', { logo_data: '' }, c1))).logo_data, '');
     assert.equal((await data(await call('store?id=' + a.store.id))).store.logo_data, '');
     sqlite.prepare("INSERT INTO employee_store_renewal_requests(id,store_id,employee_id,employee_name,employee_email,months,proof_mime,proof_base64,source_payment_request_id,status) VALUES(?,?,?,?,?,?,?,?,?,'pending')").run('employee-renewal-test', a.store.id, 'employee-test', 'موظف تجريبي', 'employee@example.com', 1, 'image/png', 'iVBORw0KGgo=', paymentBody.request.id);

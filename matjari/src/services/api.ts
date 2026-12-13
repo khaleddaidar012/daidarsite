@@ -370,8 +370,8 @@ export function createStoreApi(API_BASE = '/api/store') {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(storeData),
       });
-      if (!res.ok) throw new Error('Failed to save store');
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save store');
       return data.store;
     },
 

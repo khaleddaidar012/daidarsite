@@ -21,6 +21,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ store, products = []
   const [whatsapp, setWhatsapp] = useState(store?.whatsapp_number || '');
   const [currency, setCurrency] = useState(store?.currency || (isArabic ? 'ج.م' : '$'));
   const [bio, setBio] = useState(store?.bio || '');
+  const [heroEnabled, setHeroEnabled] = useState(store?.hero_enabled !== 0);
+  const [heroTitle, setHeroTitle] = useState(store?.hero_title || '');
+  const [heroProductId, setHeroProductId] = useState(store?.hero_product_id || '');
+  const heroProducts = products.filter((product) => product.store_id === store?.id && product.is_available === 1 && product.image_data);
   const [logoData, setLogoData] = useState(store?.logo_data || '');
   const [themeId, setThemeId] = useState<StoreThemeId>(() => resolveStoreThemeId(store?.theme_id));
 
@@ -35,6 +39,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ store, products = []
   useEffect(() => {
     setLogoData(store?.logo_data || '');
   }, [store?.logo_data]);
+
+  useEffect(() => {
+    setHeroEnabled(store?.hero_enabled !== 0);
+    setHeroTitle(store?.hero_title || '');
+    setHeroProductId(store?.hero_product_id || '');
+  }, [store?.id, store?.hero_enabled, store?.hero_title, store?.hero_product_id]);
 
   const handleSaveThemeOnly = async (nextTheme: StoreThemeId) => {
     await api.updateStoreTheme(nextTheme);
@@ -84,6 +94,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ store, products = []
         bio: bio.trim(),
         logo_data: logoData,
         theme_id: themeId,
+        ...(themeId === 'catalog' && store ? {
+          hero_enabled: heroEnabled ? 1 : 0,
+          hero_title: heroTitle.trim(),
+          hero_product_id: heroProducts.some((product) => product.id === heroProductId) ? heroProductId : null,
+        } : {}),
       });
 
       await onRefresh();
@@ -192,6 +207,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ store, products = []
             />
           </div>
         </div>
+
+        {themeId === 'catalog' && (
+          <fieldset className="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+            <legend className="px-2 text-sm font-bold">{isArabic ? 'بانر متجر الكتالوج على الكمبيوتر' : 'Desktop Catalog banner'}</legend>
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={heroEnabled} onChange={(event) => setHeroEnabled(event.currentTarget.checked)} />
+              {isArabic ? 'عرض البانر' : 'Show banner'}
+            </label>
+            <label className="block space-y-2 text-sm font-semibold">
+              <span>{isArabic ? 'عنوان البانر' : 'Banner title'}</span>
+              <input
+                value={heroTitle}
+                onChange={(event) => setHeroTitle(event.currentTarget.value)}
+                maxLength={100}
+                placeholder={name}
+                className="block w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-2 text-sm font-semibold">
+              <span>{isArabic ? 'صورة منتج للبانر' : 'Banner product image'}</span>
+              <select
+                value={heroProducts.some((product) => product.id === heroProductId) ? heroProductId : ''}
+                onChange={(event) => setHeroProductId(event.currentTarget.value)}
+                className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 dark:bg-slate-800"
+              >
+                <option value="">{isArabic ? 'بدون صورة منتج' : 'No product image'}</option>
+                {heroProducts.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+              </select>
+              <span className="block text-xs font-normal text-slate-500 dark:text-slate-400">
+                {isArabic ? 'اختر صورة تُظهر المنتج وحده. يستخدم البانر نبذة المتجر كوصف.' : 'Choose a photo that shows the product alone. The banner uses your store bio as its description.'}
+              </span>
+            </label>
+          </fieldset>
+        )}
 
         {/* WhatsApp & Checkout Configuration */}
         <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">

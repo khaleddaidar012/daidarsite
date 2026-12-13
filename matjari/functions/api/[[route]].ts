@@ -1689,12 +1689,31 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
 
         const existing = await db.prepare('SELECT id, logo_data FROM stores WHERE id = ?').bind(id).first() as { id: string; logo_data?: string } | null;
         const finalLogo = hasLogoUpdate ? validatedLogo! : (existing?.logo_data || '');
+        let heroUpdate;
+        const hasHeroSettings = ['hero_enabled', 'hero_title', 'hero_product_id'].some((key) => key in body);
+        if (hasHeroSettings) {
+          const { hero_enabled, hero_title, hero_product_id } = body;
+          if (!existing) return fail('احفظ المتجر أولًا قبل ضبط البانر', 400);
+          if ((hero_enabled !== 0 && hero_enabled !== 1) || typeof hero_title !== 'string' || hero_title.trim().length > 100 ||
+              (hero_product_id !== null && (typeof hero_product_id !== 'string' || !hero_product_id || hero_product_id.length > 200))) {
+            return fail('راجع إعدادات بانر المتجر', 400);
+          }
+          if (hero_product_id !== null) {
+            const heroProduct = await db.prepare("SELECT id FROM products WHERE id=? AND store_id=? AND is_available=1 AND image_data<>''")
+              .bind(hero_product_id, id).first();
+            if (!heroProduct) return fail('اختر منتجًا متاحًا وله صورة من متجرك', 400);
+          }
+          heroUpdate = db.prepare('UPDATE stores SET hero_enabled=?, hero_title=?, hero_product_id=? WHERE id=?')
+            .bind(hero_enabled, hero_title.trim(), hero_product_id, id);
+        }
         if (existing) {
-          await db.prepare(`
-            UPDATE stores 
+          const profileUpdate = db.prepare(`
+            UPDATE stores
             SET name = ?, activity_type = ?, whatsapp_number = ?, currency = ?, bio = ?, logo_data = ?, updated_at = datetime('now')
             WHERE id = ?
-          `).bind(name, activity_type, whatsapp_number, currency, bio, finalLogo, id).run();
+          `).bind(name, activity_type, whatsapp_number, currency, bio, finalLogo, id);
+          if (heroUpdate) await db.batch([profileUpdate, heroUpdate]);
+          else await profileUpdate.run();
         } else {
           await db.prepare(`
             INSERT INTO stores (id, name, activity_type, whatsapp_number, currency, bio, logo_data, is_active)
@@ -1939,6 +1958,9 @@ function withPublicStorePayload(store: any, themeId: StoreThemeId = DEFAULT_STOR
     currency: store.currency,
     bio: store.bio,
     logo_data: store.logo_data || '',
+    hero_enabled: store.hero_enabled === 0 ? 0 : 1,
+    hero_title: store.hero_title || '',
+    hero_product_id: store.hero_product_id || null,
     is_active: store.is_active,
     theme_id: resolveStoreThemeId(themeId),
     created_at: store.created_at,

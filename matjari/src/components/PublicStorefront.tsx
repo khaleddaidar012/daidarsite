@@ -27,6 +27,7 @@ import {
 import { Store, Product, CartItem, StoreThemeId } from '../types';
 import { UpgradeBanner } from './UpgradeBanner';
 import { DesktopStoreHeader } from './DesktopStoreHeader';
+import { DesktopStoreHero } from './DesktopStoreHero';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildStoreWhatsAppUrl } from '../../../shared/whatsapp';
 import { resolveStoreThemeId } from '../../../shared/store-themes';
@@ -213,6 +214,11 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     }
     return list;
   }, [products, selectedCategory, searchTerm, sortBy, t, fallbackCategory]);
+
+  const showDesktopHero = useDesktopHeader && store?.hero_enabled !== 0;
+  const heroProduct = store?.hero_product_id
+    ? products.find((product) => product.id === store.hero_product_id && product.store_id === store.id && product.is_available === 1 && product.image_data)
+    : undefined;
 
   const featuredProduct = products[0] || null;
   const editorialHighlights = products.slice(0, 2);
@@ -1090,7 +1096,21 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         </section>
       ) : isCatalog ? (
         /* ── THEME 5: FAST STRUCTURED CATALOG ── */
-        <section className="bg-white border-b border-slate-200 py-5 px-4 sm:px-6 lg:px-8">
+        <>
+        {showDesktopHero && (
+          <DesktopStoreHero
+            isArabic={isArabic}
+            title={store?.hero_title?.trim() || store?.name || t('platform_name')}
+            description={store?.bio?.trim() || ''}
+            image={heroProduct ? { src: heroProduct.image_data, alt: heroProduct.name } : undefined}
+            logo={store?.logo_data}
+            phone={phone}
+            displayPhone={displayPhone}
+            whatsapp={storeWhatsAppHref}
+            onBrowse={scrollToCatalog}
+          />
+        )}
+        <section className={['bg-white border-b border-slate-200 py-5 px-4 sm:px-6 lg:px-8', showDesktopHero ? 'lg:hidden' : ''].join(' ')}>
           <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -1132,6 +1152,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             </div>
           </div>
         </section>
+        </>
       ) : (
         /* ── THEME 1: MODERN CLASSIC COMMERCE ── */
         <section className="relative overflow-hidden bg-gradient-to-b from-white via-[#f7fbff] to-[#edf6fe] border-b border-sky-100 py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
