@@ -180,7 +180,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
   const defaultLogo = `${import.meta.env.BASE_URL}store-mark.svg`;
   const logoSrc = store?.logo_data || defaultLogo;
-  const useDesktopHeader = isCatalog && !embeddedPreview;
+  const useCatalogDesign = isCatalog && !embeddedPreview;
   const fallbackCategory = isArabic ? 'عام' : 'General';
   const rawCategories = useMemo(
     () => Array.from(new Set(products.map((p) => p.category || fallbackCategory))),
@@ -221,7 +221,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   }, [products, selectedCategory, searchTerm, sortBy, t, fallbackCategory]);
 
   const desktopCategories = useMemo(() => {
-    if (!useDesktopHeader) return [];
+    if (!useCatalogDesign) return [];
     const thumbnails = new Map<string, string>();
     for (const product of products) {
       const category = product.category || fallbackCategory;
@@ -234,7 +234,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       count: categoryCounts[name] || 0,
       image: thumbnails.get(name),
     }));
-  }, [useDesktopHeader, products, fallbackCategory, rawCategories, t, categoryCounts]);
+  }, [useCatalogDesign, products, fallbackCategory, rawCategories, t, categoryCounts]);
   const hasCatalogFilters = Boolean(searchTerm || selectedCategory !== t('all') || sortBy !== 'default');
   const resetCatalogFilters = () => {
     setSearchTerm('');
@@ -242,7 +242,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     setSortBy('default');
   };
 
-  const showDesktopHero = useDesktopHeader && store?.hero_enabled !== 0;
+  const showDesktopHero = useCatalogDesign && store?.hero_enabled !== 0;
   const heroProduct = store?.hero_product_id
     ? products.find((product) => product.id === store.hero_product_id && product.store_id === store.id && product.is_available === 1 && product.image_data)
     : undefined;
@@ -565,7 +565,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         )}
 
-        {isCatalog && <div className="h-1 w-full bg-gradient-to-l from-emerald-500 via-emerald-600 to-teal-600" />}
+        {isCatalog && !useCatalogDesign && <div className="h-1 w-full bg-gradient-to-l from-emerald-500 via-emerald-600 to-teal-600" />}
 
         {/* Navbar Body */}
         {isMinimal ? (
@@ -628,7 +628,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         ) : (
           /* Classic / Boutique / Tech / Catalog Header */
-          <div className={`max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3 ${useDesktopHeader ? 'lg:hidden' : ''}`}>
+          <div className={`max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3 ${useCatalogDesign ? 'hidden' : ''}`}>
             <div className="flex items-center gap-3 min-w-0">
               <img
                 src={logoSrc}
@@ -750,7 +750,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             </div>
           </div>
         )}
-        {useDesktopHeader && (
+        {useCatalogDesign && (
           <DesktopStoreHeader
             isArabic={isArabic}
             name={store?.name || (isArabic ? 'المتجر' : 'Store')}
@@ -1139,7 +1139,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             onBrowse={scrollToCatalog}
           />
         )}
-        <section className={['bg-white border-b border-slate-200 py-5 px-4 sm:px-6 lg:px-8', showDesktopHero ? 'lg:hidden' : ''].join(' ')}>
+        <section className={['bg-white border-b border-slate-200 py-5 px-4 sm:px-6 lg:px-8', showDesktopHero ? 'hidden' : ''].join(' ')}>
           <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -1316,9 +1316,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       {/* 3. MAIN CATALOG SECTION */}
       <main
         id="store-catalog-section"
-        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full flex-1 space-y-6 ${useDesktopHeader ? 'lg:scroll-mt-48' : ''} ${isCatalog ? 'py-5' : 'py-8 sm:py-10'}`}
+        className={`mx-auto px-3.5 sm:px-6 lg:px-8 w-full flex-1 space-y-4 lg:space-y-6 ${useCatalogDesign ? 'max-w-[1440px] scroll-mt-36 lg:scroll-mt-48 xl:px-10' : 'max-w-7xl'} ${isCatalog ? 'py-5' : 'py-8 sm:py-10'}`}
       >
-        {useDesktopHeader && (
+        {useCatalogDesign && (
           <DesktopCatalogTools
             isArabic={isArabic}
             all={t('all')}
@@ -1337,7 +1337,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         )}
         {/* Filter + Search + Sort + View Mode Toolbar */}
         <div
-          className={`${useDesktopHeader ? 'lg:hidden' : ''} space-y-4 ${isMinimal
+          className={`${useCatalogDesign ? 'hidden' : ''} space-y-4 ${isMinimal
             ? 'border-b border-zinc-200 pb-5'
             : isTech
               ? 'rounded-2xl bg-[#0d1424] border border-slate-800 p-4'
@@ -1536,8 +1536,8 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         ) : (
           <>
-          {useDesktopHeader && (
-            <div className={catalogViewMode === 'list' ? 'hidden gap-3 lg:grid' : 'hidden grid-cols-4 gap-4 lg:grid'}>
+          {useCatalogDesign ? (
+            <div className={catalogViewMode === 'list' ? 'grid gap-3' : 'grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 lg:gap-4 min-[1440px]:grid-cols-5'}>
               {filteredProducts.map((product) => (
                 <CatalogProductCard
                   key={product.id}
@@ -1555,8 +1555,8 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                 />
               ))}
             </div>
-          )}
-          <div className={gridClass + (useDesktopHeader ? ' lg:hidden' : '')}>
+          ) : (
+          <div className={gridClass}>
             {filteredProducts.map((p) => {
               const imgSrc = p.image_data || FALLBACK_PRODUCT_SVG;
 
@@ -1791,6 +1791,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
               );
             })}
           </div>
+          )}
           </>
         )}
       </main>
@@ -1802,7 +1803,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           aria-modal={isImageZoomed ? undefined : true}
           aria-hidden={isImageZoomed || undefined}
           aria-labelledby="store-product-title"
-          data-storefront-details={useDesktopHeader || undefined}
+          data-storefront-details={useCatalogDesign || undefined}
           ref={productDialogRef}
           onClick={() => setSelectedProduct(null)}
           className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-sm font-cairo"
@@ -1907,7 +1908,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
                 <h3 id="store-product-title" className="store-product-title break-words text-lg sm:text-xl font-black leading-snug">{selectedProduct.name}</h3>
                 <p className={`text-xs sm:text-sm leading-7 font-medium ${isTech ? 'text-slate-300' : 'text-slate-600'}`}>
-                  {selectedProduct.description || (!useDesktopHeader &&
+                  {selectedProduct.description || (!useCatalogDesign &&
                     (isArabic ? 'منتج مميز بأعلى معايير الجودة مع إمكانية الطلب المباشر.' : 'Premium product crafted with quality and direct ordering.'))}
                 </p>
 

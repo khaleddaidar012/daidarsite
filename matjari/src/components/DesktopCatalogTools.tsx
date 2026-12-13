@@ -32,14 +32,14 @@ export function DesktopCatalogTools({
   const text = (ar: string, en: string) => isArabic ? ar : en;
   const count = (value: number) => value.toLocaleString(isArabic ? 'ar-EG' : 'en-US');
   const tiles: Category[] = [{ name: all, count: total }, ...categories];
-  const control = 'inline-flex min-h-10 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-bold text-[#153b30] hover:border-emerald-400';
+  const control = 'inline-flex min-h-10 items-center gap-2 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-bold lg:px-4 lg:text-sm text-[#153b30] hover:border-emerald-400';
   const filterLabel = text('تصفية المنتجات', 'Filter products');
 
   return (
-    <div data-desktop-catalog-tools className="hidden space-y-5 text-[#102d26] lg:block [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-emerald-700">
+    <div data-desktop-catalog-tools className="space-y-4 text-[#102d26] lg:space-y-5 [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-emerald-700">
       <section aria-labelledby="desktop-categories-title">
-        <h2 id="desktop-categories-title" className="mb-3 text-2xl font-black">{text('تسوّق حسب التصنيف', 'Shop by category')}</h2>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2.5">
+        <h2 id="desktop-categories-title" className="mb-3 text-lg font-black sm:text-xl lg:text-2xl">{text('تسوّق حسب التصنيف', 'Shop by category')}</h2>
+        <div className="flex max-w-full snap-x gap-2 overflow-x-auto pb-2 lg:grid lg:grid-cols-[repeat(auto-fit,minmax(130px,1fr))] lg:gap-2.5 lg:overflow-visible lg:pb-0">
           {tiles.map((tile) => {
             const active = selected === tile.name;
             return (
@@ -49,13 +49,13 @@ export function DesktopCatalogTools({
                 aria-pressed={active}
                 onClick={() => onCategory(tile.name)}
                 className={[
-                  'flex min-h-[91px] min-w-0 items-center gap-3 rounded-2xl border px-3 py-2.5 text-start transition-colors',
+                  'flex min-h-[84px] w-24 shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl border px-2 py-2 text-center lg:min-h-[91px] lg:w-auto lg:min-w-0 lg:flex-row lg:gap-3 lg:rounded-2xl lg:px-3 lg:py-2.5 lg:text-start transition-colors',
                   active
                     ? 'border-[#12543e] bg-[#12543e] text-white shadow-sm'
                     : 'border-slate-200 bg-white text-[#102d26] hover:border-emerald-400 hover:bg-emerald-50/50',
                 ].join(' ')}
               >
-                <span className={['grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl', active ? 'bg-white/15' : 'bg-[#edf4f1] text-[#1e654e]'].join(' ')}>
+                <span className={['grid h-9 w-9 shrink-0 lg:h-12 lg:w-12 place-items-center overflow-hidden rounded-xl', active ? 'bg-white/15' : 'bg-[#edf4f1] text-[#1e654e]'].join(' ')}>
                   {tile.name === all ? <LayoutGrid size={23} aria-hidden="true" /> : (
                     <span className="relative grid h-full w-full place-items-center">
                       <Package size={22} aria-hidden="true" />
@@ -64,7 +64,7 @@ export function DesktopCatalogTools({
                   )}
                 </span>
                 <span className="min-w-0">
-                  <span className="block break-words text-sm font-black leading-snug">{tile.name}</span>
+                  <span className="block break-words text-xs font-black lg:text-sm leading-snug">{tile.name}</span>
                   <span className={['mt-0.5 block text-xs font-medium', active ? 'text-emerald-50' : 'text-slate-600'].join(' ')}>
                     {isArabic ? count(tile.count) + ' منتج' : count(tile.count) + ' products'}
                   </span>
@@ -77,7 +77,7 @@ export function DesktopCatalogTools({
 
       <section aria-labelledby="desktop-products-title" className="flex flex-wrap items-end justify-between gap-3 border-b border-emerald-900/10 pb-3">
         <div>
-          <h2 id="desktop-products-title" className="text-2xl font-black">{text('المنتجات', 'Products')}</h2>
+          <h2 id="desktop-products-title" className="text-lg font-black sm:text-xl lg:text-2xl">{text('المنتجات', 'Products')}</h2>
           <p role="status" className="mt-1 text-sm text-slate-600">
             {isArabic ? 'عرض ' + count(shown) + ' من ' + count(total) + ' منتج' : 'Showing ' + count(shown) + ' of ' + count(total) + ' products'}
           </p>
@@ -99,7 +99,7 @@ export function DesktopCatalogTools({
               {filterLabel}
               <ChevronDown size={17} aria-hidden="true" />
             </summary>
-            <ul aria-label={filterLabel} className="absolute end-0 top-full z-20 mt-2 max-h-72 w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-lg">
+            <ul aria-label={filterLabel} className="absolute start-0 top-full lg:start-auto lg:end-0 z-20 mt-2 max-h-72 w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-lg">
               {tiles.map((tile) => (
                 <li key={tile.name}>
                   <button

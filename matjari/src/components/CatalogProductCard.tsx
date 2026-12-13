@@ -20,8 +20,8 @@ export function CatalogProductCard({
 }: CatalogProductCardProps) {
   return (
     <article data-catalog-card className={[
-      'min-w-0 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm transition-shadow hover:shadow-md',
-      list ? 'grid grid-cols-[9rem_minmax(0,1fr)_12rem] items-center gap-5' : 'flex flex-col',
+      'min-w-0 rounded-2xl border border-slate-200 bg-white p-1.5 sm:p-2.5 shadow-sm transition-shadow hover:shadow-md',
+      list ? 'grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 md:grid-cols-[7rem_minmax(0,1fr)_10rem] lg:grid-cols-[9rem_minmax(0,1fr)_12rem] lg:gap-5' : 'flex flex-col',
     ].join(' ')}>
       <button
         type="button"
@@ -42,22 +42,22 @@ export function CatalogProductCard({
           }}
           className="absolute inset-0 h-full w-full object-contain"
         />
-        {category && !list && <span className="absolute start-2 top-2 max-w-[70%] truncate rounded-full bg-[#114936] px-2.5 py-1 text-xs font-bold text-white">{category}</span>}
+        {category && !list && <span className="absolute start-2 top-2 max-w-[65%] truncate rounded-full bg-[#114936] px-2.5 py-1 text-xs font-bold text-white">{category}</span>}
         <span className="absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white text-[#153e32] shadow-sm">
           <Eye size={17} aria-hidden="true" />
         </span>
       </button>
       <div className={list ? 'min-w-0' : 'px-1 pt-3'}>
         {list && category && <p className="mb-1 text-xs font-semibold text-[#26654f]">{category}</p>}
-        <h3 className="break-words text-base font-black leading-snug text-[#102d26]">
+        <h3 className="break-words text-sm font-black leading-snug sm:text-base text-[#102d26]">
           <button type="button" onClick={onOpen} className="text-start hover:text-emerald-700 focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700">
             {name}
           </button>
         </h3>
         {list && description && <p className="mt-2 line-clamp-2 text-sm text-slate-600">{description}</p>}
       </div>
-      <div className={list ? 'min-w-0' : 'mt-auto px-1 pb-1 pt-2'}>
-        <p className="mb-2 flex flex-wrap items-baseline gap-x-1.5 break-words text-[25px] font-black leading-none text-[#104e39]">
+      <div className={list ? 'col-span-2 min-w-0 md:col-span-1' : 'mt-auto px-1 pb-1 pt-2'}>
+        <p className="mb-2 flex flex-wrap items-baseline gap-x-1.5 break-words text-lg font-black sm:text-[25px] leading-none text-[#104e39]">
           <bdi>{price}</bdi>
           <span className="text-sm font-bold">{currency}</span>
         </p>

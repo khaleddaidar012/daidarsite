@@ -29,7 +29,7 @@ export function DesktopStoreHeader({
   const searchId = useId();
   const label = (ar: string, en: string) => isArabic ? ar : en;
   const isHome = selectedCategory === allCategory && query.trim() === '';
-  const buttonClass = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200 px-3.5 text-sm font-bold text-[#0b2a24] hover:bg-slate-50';
+  const buttonClass = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-slate-200 px-2.5 text-xs lg:min-h-11 lg:gap-2 lg:px-3.5 lg:text-sm font-bold text-[#0b2a24] hover:bg-slate-50';
   const navClass = 'inline-flex min-h-12 items-center gap-2 border-b-2 px-4 whitespace-nowrap text-sm font-bold';
   const activeClass = 'border-[#116344] text-[#0d583f]';
   const inactiveClass = 'border-transparent text-slate-700 hover:text-[#0d583f]';
@@ -39,16 +39,16 @@ export function DesktopStoreHeader({
   };
 
   return (
-    <div className="hidden bg-white text-[#0b2a24] lg:block [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-[#116344]">
-      <div className="mx-auto grid min-h-[76px] max-w-[1440px] grid-cols-[minmax(200px,1fr)_minmax(220px,1.6fr)_auto] items-center gap-6 px-8 xl:grid-cols-[minmax(335px,1fr)_minmax(260px,1.5fr)_auto] xl:gap-8 xl:px-10">
-        <button type="button" onClick={onHome} className="flex min-w-0 items-center gap-3 rounded-lg text-start">
-          <img src={logo} alt="" className="h-12 w-12 shrink-0 rounded-xl border border-slate-100 bg-slate-50 object-contain p-1" />
+    <div className="bg-white text-[#0b2a24] [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-[#116344]">
+      <div className="mx-auto grid min-h-[76px] max-w-[1440px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 px-3.5 py-2.5 sm:px-6 lg:grid-cols-[minmax(200px,1fr)_minmax(220px,1.6fr)_auto] lg:gap-6 lg:px-8 lg:py-0 xl:grid-cols-[minmax(335px,1fr)_minmax(260px,1.5fr)_auto] xl:gap-8 xl:px-10">
+        <button type="button" onClick={onHome} className="flex min-w-0 items-center gap-2 rounded-lg text-start lg:gap-3">
+          <img src={logo} alt="" className="h-9 w-9 shrink-0 lg:h-12 lg:w-12 rounded-xl border border-slate-100 bg-slate-50 object-contain p-1" />
           <span className="min-w-0">
-            <span className="line-clamp-2 break-words text-xl font-black leading-tight xl:text-[23px]">{name}</span>
-            {subtitle && <span className="mt-1 block truncate text-[13px] font-semibold text-slate-600">{subtitle}</span>}
+            <span className="line-clamp-2 break-words text-sm font-black leading-tight sm:text-lg lg:text-xl xl:text-[23px]">{name}</span>
+            {subtitle && <span className="mt-0.5 hidden truncate text-[13px] sm:block lg:mt-1 font-semibold text-slate-600">{subtitle}</span>}
           </span>
         </button>
-        <form role="search" onSubmit={(event) => { event.preventDefault(); onBrowse(); }}>
+        <form role="search" className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1" onSubmit={(event) => { event.preventDefault(); onBrowse(); }}>
           <label htmlFor={searchId} className="sr-only">{label('ابحث عن منتج أو تصنيف', 'Search by product or category')}</label>
           <div className="flex min-h-11 items-center rounded-full border border-slate-200 bg-[#f4f6f8] ps-4 pe-1 focus-within:border-[#116344]">
             <input
@@ -64,26 +64,26 @@ export function DesktopStoreHeader({
             </button>
           </div>
         </form>
-        <div className="flex items-center gap-2 xl:gap-3">
-          <button type="button" onClick={onToggleLanguage} className={buttonClass}>
-            <Globe aria-hidden="true" size={17} /> {label('English', 'العربية')}
+        <div className="flex items-center gap-1.5 lg:gap-2 xl:gap-3">
+          <button type="button" onClick={onToggleLanguage} aria-label={label('English', 'العربية')} className={buttonClass}>
+            <Globe aria-hidden="true" size={17} /><span className="hidden sm:inline">{label('English', 'العربية')}</span>
           </button>
           {onInstall && (
             <button type="button" onClick={onInstall} aria-label={label('تثبيت التطبيق', 'Install app')} title={label('تثبيت التطبيق', 'Install app')} className={`${buttonClass} w-11 px-0`}>
               <Download aria-hidden="true" size={18} />
             </button>
           )}
-          <button type="button" onClick={onOpenCart} disabled={!canOrder} className={`${buttonClass} disabled:cursor-not-allowed disabled:opacity-50`}>
+          <button type="button" onClick={onOpenCart} aria-label={label('السلة', 'Cart') + ' · ' + cartCount} disabled={!canOrder} className={`${buttonClass} disabled:cursor-not-allowed disabled:opacity-50`}>
             <ShoppingCart aria-hidden="true" size={19} />
-            {label('السلة', 'Cart')}
+            <span className="hidden sm:inline">{label('السلة', 'Cart')}</span>
             <span className="rounded-full bg-emerald-100 px-1.5 text-xs font-black tabular-nums text-[#0d583f]">{cartCount.toLocaleString(isArabic ? 'ar-EG' : 'en-US')}</span>
           </button>
-          <button type="button" onClick={onBrowse} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#116344] px-4 text-sm font-bold text-white hover:bg-[#0a4c35]">
+          <button type="button" onClick={onBrowse} className="hidden min-h-11 items-center gap-2 rounded-full bg-[#116344] lg:inline-flex px-4 text-sm font-bold text-white hover:bg-[#0a4c35]">
             {label('تسوّق الآن', 'Shop now')} <ArrowLeft aria-hidden="true" size={16} className={isArabic ? undefined : 'rotate-180'} />
           </button>
         </div>
       </div>
-      <div className="border-t border-slate-100">
+      <div className="hidden border-t border-slate-100 lg:block">
         <nav aria-label={label('التنقل في المتجر', 'Store navigation')} className="mx-auto flex max-w-[1440px] items-center gap-2 px-8 xl:px-10">
           <button type="button" onClick={onHome} aria-current={isHome ? 'page' : undefined} className={`${navClass} ${isHome ? activeClass : inactiveClass}`}>
             {label('الرئيسية', 'Home')}
