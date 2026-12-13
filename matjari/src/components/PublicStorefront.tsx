@@ -29,6 +29,7 @@ import { UpgradeBanner } from './UpgradeBanner';
 import { DesktopStoreHeader } from './DesktopStoreHeader';
 import { DesktopStoreHero } from './DesktopStoreHero';
 import { DesktopCatalogTools } from './DesktopCatalogTools';
+import { CatalogProductCard } from './CatalogProductCard';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildStoreWhatsAppUrl } from '../../../shared/whatsapp';
 import { resolveStoreThemeId } from '../../../shared/store-themes';
@@ -347,12 +348,14 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         ? 'aspect-[4/3]'
         : 'aspect-square';
 
-  const renderCardAction = (p: Product, fullWidth = false) => {
+  const renderCardAction = (p: Product, fullWidth = false, storefrontCard = false) => {
     const qtyInCart = cartQtyById[p.id] || 0;
     const isAdded = addedAnimationId === p.id;
 
+    if (storefrontCard && p.is_available === 0) return <p className="rounded-xl bg-slate-100 px-3 py-2 text-center text-sm font-bold text-slate-700">{isArabic ? 'غير متاح' : 'Unavailable'}</p>;
+
     if (qtyInCart > 0 && onUpdateQuantity && canOrder) {
-      const stepperShell = isTech
+      const stepperShell = storefrontCard ? 'min-h-11 rounded-xl bg-[#12543e] text-white' : isTech
         ? 'bg-cyan-500/15 border border-cyan-400/50 text-cyan-200 rounded-xl'
         : isMinimal
           ? 'bg-zinc-950 text-white rounded-none'
@@ -388,7 +391,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       );
     }
 
-    const addBtnClass = isAdded
+    const addBtnClass = storefrontCard ? 'min-h-11 rounded-xl bg-[#12543e] hover:bg-[#0c432f] text-white text-sm' : isAdded
       ? 'bg-emerald-600 text-white border border-emerald-500'
       : isTech
         ? 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 rounded-xl shadow-md shadow-cyan-500/15'
@@ -1529,7 +1532,28 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             </p>
           </div>
         ) : (
-          <div className={gridClass}>
+          <>
+          {useDesktopHeader && (
+            <div className={catalogViewMode === 'list' ? 'hidden gap-3 lg:grid' : 'hidden grid-cols-4 gap-4 lg:grid'}>
+              {filteredProducts.map((product) => (
+                <CatalogProductCard
+                  key={product.id}
+                  name={product.name}
+                  category={product.category}
+                  description={product.description}
+                  image={product.image_data || FALLBACK_PRODUCT_SVG}
+                  fallbackImage={FALLBACK_PRODUCT_SVG}
+                  price={formatPrice(product.price)}
+                  currency={currency}
+                  list={catalogViewMode === 'list'}
+                  isArabic={isArabic}
+                  onOpen={() => setSelectedProduct(product)}
+                  controls={renderCardAction(product, true, true)}
+                />
+              ))}
+            </div>
+          )}
+          <div className={gridClass + (useDesktopHeader ? ' lg:hidden' : '')}>
             {filteredProducts.map((p) => {
               const imgSrc = p.image_data || FALLBACK_PRODUCT_SVG;
 
@@ -1764,6 +1788,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
               );
             })}
           </div>
+          </>
         )}
       </main>
 

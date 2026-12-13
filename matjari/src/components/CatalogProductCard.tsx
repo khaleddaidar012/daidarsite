@@ -1,0 +1,68 @@
+import type { ReactNode } from 'react';
+import { Eye } from 'lucide-react';
+
+interface CatalogProductCardProps {
+  name: string;
+  category?: string;
+  description?: string;
+  image: string;
+  fallbackImage: string;
+  price: string;
+  currency: string;
+  list: boolean;
+  isArabic: boolean;
+  onOpen: () => void;
+  controls: ReactNode;
+}
+
+export function CatalogProductCard({
+  name, category, description, image, fallbackImage, price, currency, list, isArabic, onOpen, controls,
+}: CatalogProductCardProps) {
+  return (
+    <article data-catalog-card className={[
+      'min-w-0 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm transition-shadow hover:shadow-md',
+      list ? 'grid grid-cols-[9rem_minmax(0,1fr)_12rem] items-center gap-5' : 'flex flex-col',
+    ].join(' ')}>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={(isArabic ? 'معاينة ' : 'Quick view ') + name}
+        className={[
+          'relative block w-full overflow-hidden rounded-xl bg-[#f3f1ed] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700',
+          list ? 'aspect-square' : 'aspect-[4/3]',
+        ].join(' ')}
+      >
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={(event) => {
+            if (event.currentTarget.getAttribute('src') !== fallbackImage) event.currentTarget.src = fallbackImage;
+          }}
+          className="absolute inset-0 h-full w-full object-contain"
+        />
+        {category && !list && <span className="absolute start-2 top-2 max-w-[70%] truncate rounded-full bg-[#114936] px-2.5 py-1 text-xs font-bold text-white">{category}</span>}
+        <span className="absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white text-[#153e32] shadow-sm">
+          <Eye size={17} aria-hidden="true" />
+        </span>
+      </button>
+      <div className={list ? 'min-w-0' : 'px-1 pt-3'}>
+        {list && category && <p className="mb-1 text-xs font-semibold text-[#26654f]">{category}</p>}
+        <h3 className="break-words text-base font-black leading-snug text-[#102d26]">
+          <button type="button" onClick={onOpen} className="text-start hover:text-emerald-700 focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700">
+            {name}
+          </button>
+        </h3>
+        {list && description && <p className="mt-2 line-clamp-2 text-sm text-slate-600">{description}</p>}
+      </div>
+      <div className={list ? 'min-w-0' : 'mt-auto px-1 pb-1 pt-2'}>
+        <p className="mb-2 flex flex-wrap items-baseline gap-x-1.5 break-words text-[25px] font-black leading-none text-[#104e39]">
+          <bdi>{price}</bdi>
+          <span className="text-sm font-bold">{currency}</span>
+        </p>
+        {controls}
+      </div>
+    </article>
+  );
+}
