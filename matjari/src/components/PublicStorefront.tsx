@@ -180,7 +180,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
   const defaultLogo = `${import.meta.env.BASE_URL}store-mark.svg`;
   const logoSrc = store?.logo_data || defaultLogo;
-  const useCatalogDesign = isCatalog && !embeddedPreview;
+  const useStorefrontDesign = !embeddedPreview;
   const fallbackCategory = isArabic ? 'عام' : 'General';
   const rawCategories = useMemo(
     () => Array.from(new Set(products.map((p) => p.category || fallbackCategory))),
@@ -221,7 +221,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   }, [products, selectedCategory, searchTerm, sortBy, t, fallbackCategory]);
 
   const desktopCategories = useMemo(() => {
-    if (!useCatalogDesign) return [];
+    if (!useStorefrontDesign) return [];
     const thumbnails = new Map<string, string>();
     for (const product of products) {
       const category = product.category || fallbackCategory;
@@ -234,7 +234,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       count: categoryCounts[name] || 0,
       image: thumbnails.get(name),
     }));
-  }, [useCatalogDesign, products, fallbackCategory, rawCategories, t, categoryCounts]);
+  }, [useStorefrontDesign, products, fallbackCategory, rawCategories, t, categoryCounts]);
   const hasCatalogFilters = Boolean(searchTerm || selectedCategory !== t('all') || sortBy !== 'default');
   const resetCatalogFilters = () => {
     setSearchTerm('');
@@ -242,7 +242,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     setSortBy('default');
   };
 
-  const showDesktopHero = useCatalogDesign && store?.hero_enabled !== 0;
+  const showDesktopHero = useStorefrontDesign && store?.hero_enabled !== 0;
   const heroProduct = store?.hero_product_id
     ? products.find((product) => product.id === store.hero_product_id && product.store_id === store.id && product.is_available === 1 && product.image_data)
     : undefined;
@@ -358,7 +358,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     if (storefrontCard && p.is_available === 0) return <p className="rounded-xl bg-slate-100 px-3 py-2 text-center text-sm font-bold text-slate-700">{isArabic ? 'غير متاح' : 'Unavailable'}</p>;
 
     if (qtyInCart > 0 && onUpdateQuantity && canOrder) {
-      const stepperShell = storefrontCard ? 'min-h-11 rounded-xl bg-[#12543e] text-white' : isTech
+      const stepperShell = storefrontCard ? 'min-h-11 rounded-xl bg-[var(--store-action)] text-[var(--store-on-action)]' : isTech
         ? 'bg-cyan-500/15 border border-cyan-400/50 text-cyan-200 rounded-xl'
         : isMinimal
           ? 'bg-zinc-950 text-white rounded-none'
@@ -394,7 +394,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       );
     }
 
-    const addBtnClass = storefrontCard ? 'min-h-11 rounded-xl bg-[#12543e] hover:bg-[#0c432f] text-white text-sm' : isAdded
+    const addBtnClass = storefrontCard ? 'min-h-11 rounded-xl bg-[var(--store-action)] hover:bg-[var(--store-action-hover)] text-[var(--store-on-action)] text-sm' : isAdded
       ? 'bg-emerald-600 text-white border border-emerald-500'
       : isTech
         ? 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 rounded-xl shadow-md shadow-cyan-500/15'
@@ -433,6 +433,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     <div
       dir={isArabic ? 'rtl' : 'ltr'}
       data-store-theme={activeTheme}
+      data-storefront-ui-theme={useStorefrontDesign ? activeTheme : undefined}
       className={`min-h-screen flex flex-col justify-between font-cairo transition-colors ${!embeddedPreview ? 'pb-bottom-nav' : ''} ${shellClass}`}
     >
       {/* 1. THEME ANNOUNCEMENT RIBBON + NAVBAR */}
@@ -510,7 +511,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         )}
 
         {/* Theme-specific Top Accent / Announcement Strip */}
-        {isClassic && (
+        {isClassic && !useStorefrontDesign && (
           <div className="bg-gradient-to-l from-[#0e1f38] via-[#103059] to-[#0074bd] text-white/95 text-[11px] font-bold py-1.5 px-4">
             <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center sm:justify-between gap-x-5 gap-y-1">
               <span className="inline-flex items-center gap-1.5">
@@ -527,7 +528,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         )}
 
-        {isMinimal && (
+        {isMinimal && !useStorefrontDesign && (
           <div className="bg-zinc-950 text-zinc-200 text-[10px] font-bold tracking-widest uppercase py-1.5 px-4 text-center">
             {isArabic
               ? `${store?.name || 'المتجر'} · تشكيلة مختارة · طلب مباشر وسريع`
@@ -535,7 +536,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         )}
 
-        {isBoutique && (
+        {isBoutique && !useStorefrontDesign && (
           <div className="bg-[#431407] text-amber-100 text-[11px] font-bold py-1.5 px-4 text-center">
             <span className="inline-flex items-center gap-2">
               <Star className="w-3 h-3 text-amber-300 fill-amber-300" />
@@ -549,7 +550,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         )}
 
-        {isTech && (
+        {isTech && !useStorefrontDesign && (
           <div className="bg-[#050810] border-b border-slate-800/90 text-[11px] font-mono text-slate-300 py-1.5 px-4">
             <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
               <span className="inline-flex items-center gap-2">
@@ -565,10 +566,10 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         )}
 
-        {isCatalog && !useCatalogDesign && <div className="h-1 w-full bg-gradient-to-l from-emerald-500 via-emerald-600 to-teal-600" />}
+        {isCatalog && !useStorefrontDesign && <div className="h-1 w-full bg-gradient-to-l from-emerald-500 via-emerald-600 to-teal-600" />}
 
         {/* Navbar Body */}
-        {isMinimal ? (
+        {isMinimal && !useStorefrontDesign ? (
           /* Minimal Editorial Centered Header */
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 grid grid-cols-[auto_1fr_auto] items-center gap-3">
             <div className="flex items-center gap-2">
@@ -628,7 +629,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         ) : (
           /* Classic / Boutique / Tech / Catalog Header */
-          <div className={`max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3 ${useCatalogDesign ? 'hidden' : ''}`}>
+          <div className={`max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3 ${useStorefrontDesign ? 'hidden' : ''}`}>
             <div className="flex items-center gap-3 min-w-0">
               <img
                 src={logoSrc}
@@ -750,7 +751,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             </div>
           </div>
         )}
-        {useCatalogDesign && (
+        {useStorefrontDesign && (
           <DesktopStoreHeader
             isArabic={isArabic}
             name={store?.name || (isArabic ? 'المتجر' : 'Store')}
@@ -782,7 +783,19 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       </header>
 
       {/* 2. THEME-SPECIFIC RICH HERO SECTIONS */}
-      {isMinimal ? (
+      {showDesktopHero ? (
+        <DesktopStoreHero
+          isArabic={isArabic}
+          title={store?.hero_title?.trim() || store?.name || t('platform_name')}
+          description={store?.bio?.trim() || ''}
+          image={heroProduct ? { src: heroProduct.image_data, alt: heroProduct.name } : undefined}
+          logo={store?.logo_data}
+          phone={phone}
+          displayPhone={displayPhone}
+          whatsapp={storeWhatsAppHref}
+          onBrowse={scrollToCatalog}
+        />
+      ) : isMinimal && !useStorefrontDesign ? (
         /* ── THEME 2: MINIMAL EDITORIAL ── */
         <section className="bg-[#fafaf8] border-b border-zinc-200 py-10 sm:py-16 px-4 sm:px-6 lg:px-8">
           <div className="max-w-7xl mx-auto space-y-10">
@@ -875,7 +888,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             )}
           </div>
         </section>
-      ) : isBoutique ? (
+      ) : isBoutique && !useStorefrontDesign ? (
         /* ── THEME 3: WARM LUXURY BOUTIQUE ── */
         <section className="py-7 sm:py-10 px-4 sm:px-6 lg:px-8">
           <div className="max-w-7xl mx-auto">
@@ -993,7 +1006,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             </div>
           </div>
         </section>
-      ) : isTech ? (
+      ) : isTech && !useStorefrontDesign ? (
         /* ── THEME 4: DARK TECH PRO ── */
         <section className="relative overflow-hidden border-b border-slate-800 bg-gradient-to-b from-[#0d1526] via-[#090f1d] to-[#070b14] py-9 sm:py-12 px-4 sm:px-6 lg:px-8">
           {/* Architectural Grid + Soft Ambient Glow */}
@@ -1123,23 +1136,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             </div>
           </div>
         </section>
-      ) : isCatalog ? (
+      ) : (isCatalog || useStorefrontDesign) ? (
         /* ── THEME 5: FAST STRUCTURED CATALOG ── */
-        <>
-        {showDesktopHero && (
-          <DesktopStoreHero
-            isArabic={isArabic}
-            title={store?.hero_title?.trim() || store?.name || t('platform_name')}
-            description={store?.bio?.trim() || ''}
-            image={heroProduct ? { src: heroProduct.image_data, alt: heroProduct.name } : undefined}
-            logo={store?.logo_data}
-            phone={phone}
-            displayPhone={displayPhone}
-            whatsapp={storeWhatsAppHref}
-            onBrowse={scrollToCatalog}
-          />
-        )}
-        <section className={['bg-white border-b border-slate-200 py-5 px-4 sm:px-6 lg:px-8', showDesktopHero ? 'hidden' : ''].join(' ')}>
+        <section className='bg-white border-b border-slate-200 py-5 px-4 sm:px-6 lg:px-8'>
           <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -1181,7 +1180,6 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             </div>
           </div>
         </section>
-        </>
       ) : (
         /* ── THEME 1: MODERN CLASSIC COMMERCE ── */
         <section className="relative overflow-hidden bg-gradient-to-b from-white via-[#f7fbff] to-[#edf6fe] border-b border-sky-100 py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
@@ -1316,9 +1314,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       {/* 3. MAIN CATALOG SECTION */}
       <main
         id="store-catalog-section"
-        className={`mx-auto px-3.5 sm:px-6 lg:px-8 w-full flex-1 space-y-4 lg:space-y-6 ${useCatalogDesign ? 'max-w-[1440px] scroll-mt-36 lg:scroll-mt-48 xl:px-10' : 'max-w-7xl'} ${isCatalog ? 'py-5' : 'py-8 sm:py-10'}`}
+        className={`mx-auto px-3.5 sm:px-6 lg:px-8 w-full flex-1 space-y-3 lg:space-y-4 ${useStorefrontDesign ? 'max-w-[1440px] scroll-mt-36 lg:scroll-mt-48 xl:px-10' : 'max-w-7xl'} ${isCatalog ? 'py-5' : 'py-8 sm:py-10'}`}
       >
-        {useCatalogDesign && (
+        {useStorefrontDesign && (
           <DesktopCatalogTools
             isArabic={isArabic}
             all={t('all')}
@@ -1328,6 +1326,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             shown={filteredProducts.length}
             sortBy={sortBy}
             view={catalogViewMode}
+            allowList={isCatalog}
             hasFilters={hasCatalogFilters}
             onCategory={setSelectedCategory}
             onSort={setSortBy}
@@ -1337,7 +1336,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         )}
         {/* Filter + Search + Sort + View Mode Toolbar */}
         <div
-          className={`${useCatalogDesign ? 'hidden' : ''} space-y-4 ${isMinimal
+          className={`${useStorefrontDesign ? 'hidden' : ''} space-y-4 ${isMinimal
             ? 'border-b border-zinc-200 pb-5'
             : isTech
               ? 'rounded-2xl bg-[#0d1424] border border-slate-800 p-4'
@@ -1536,8 +1535,8 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           </div>
         ) : (
           <>
-          {useCatalogDesign ? (
-            <div className={catalogViewMode === 'list' ? 'grid gap-3' : 'grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 lg:gap-4 min-[1440px]:grid-cols-5'}>
+          {useStorefrontDesign ? (
+            <div className={catalogViewMode === 'list' ? 'grid gap-3' : 'grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 md:grid-cols-3 ' + (isMinimal || isBoutique ? 'lg:gap-6' : 'lg:grid-cols-4 lg:gap-4 min-[1440px]:grid-cols-5')}>
               {filteredProducts.map((product) => (
                 <CatalogProductCard
                   key={product.id}
@@ -1660,7 +1659,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                     />
 
                     {/* Subtle Tech Top Accent Bar on Hover */}
-                    {isTech && (
+                    {isTech && !useStorefrontDesign && (
                       <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                     )}
 
@@ -1705,7 +1704,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                     </button>
 
                     {/* Boutique Floating Price Pill */}
-                    {isBoutique && (
+                    {isBoutique && !useStorefrontDesign && (
                       <span
                         className={`absolute bottom-2.5 ${isArabic ? 'left-2.5' : 'right-2.5'} rounded-full bg-white/95 px-3 py-1 text-xs font-black text-[#8c2f13] shadow-md font-mono border border-amber-900/10`}
                       >
@@ -1803,7 +1802,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           aria-modal={isImageZoomed ? undefined : true}
           aria-hidden={isImageZoomed || undefined}
           aria-labelledby="store-product-title"
-          data-storefront-details={useCatalogDesign || undefined}
+          data-storefront-details={useStorefrontDesign || undefined}
           ref={productDialogRef}
           onClick={() => setSelectedProduct(null)}
           className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-sm font-cairo"
@@ -1908,7 +1907,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
                 <h3 id="store-product-title" className="store-product-title break-words text-lg sm:text-xl font-black leading-snug">{selectedProduct.name}</h3>
                 <p className={`text-xs sm:text-sm leading-7 font-medium ${isTech ? 'text-slate-300' : 'text-slate-600'}`}>
-                  {selectedProduct.description || (!useCatalogDesign &&
+                  {selectedProduct.description || (!useStorefrontDesign &&
                     (isArabic ? 'منتج مميز بأعلى معايير الجودة مع إمكانية الطلب المباشر.' : 'Premium product crafted with quality and direct ordering.'))}
                 </p>
 

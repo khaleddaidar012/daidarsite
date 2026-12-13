@@ -94,7 +94,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ store, products = []
         bio: bio.trim(),
         logo_data: logoData,
         theme_id: themeId,
-        ...(themeId === 'catalog' && store ? {
+        ...(store ? {
           hero_enabled: heroEnabled ? 1 : 0,
           hero_title: heroTitle.trim(),
           hero_product_id: heroProducts.some((product) => product.id === heroProductId) ? heroProductId : null,
@@ -208,9 +208,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ store, products = []
           </div>
         </div>
 
-        {themeId === 'catalog' && (
+        {store && (
           <fieldset className="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
-            <legend className="px-2 text-sm font-bold">{isArabic ? 'بانر متجر الكتالوج على الكمبيوتر' : 'Desktop Catalog banner'}</legend>
+            <legend className="px-2 text-sm font-bold">{isArabic ? 'بانر واجهة المتجر' : 'Storefront banner'}</legend>
             <label className="flex items-center gap-2 text-sm font-semibold">
               <input type="checkbox" checked={heroEnabled} onChange={(event) => setHeroEnabled(event.currentTarget.checked)} />
               {isArabic ? 'عرض البانر' : 'Show banner'}

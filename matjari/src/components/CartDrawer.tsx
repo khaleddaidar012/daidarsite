@@ -22,6 +22,7 @@ import { api } from '../services/api';
 import confetti from 'canvas-confetti';
 import { useLanguage } from '../context/LanguageContext';
 import { useStoreDialog } from '../hooks/useStoreDialog';
+import { resolveStoreThemeId } from '../../../shared/store-themes';
 import { buildStoreWhatsAppUrl, normalizeWhatsAppPhone } from '../../../shared/whatsapp';
 import { readStoredUtm } from '../../../shared/utm';
 
@@ -268,11 +269,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="store-cart-title"
-      data-storefront-cart={store?.theme_id === 'catalog' || undefined}
+      data-storefront-cart
+      data-storefront-ui-theme={resolveStoreThemeId(store?.theme_id)}
       ref={dialogRef}
       aria-label={t('shopping_cart')}
       dir={isArabic ? 'rtl' : 'ltr'}
-      className="fixed inset-0 z-[70] overflow-hidden font-cairo"
+      className={'fixed inset-0 z-[70] overflow-hidden font-cairo' + (store?.theme_id === 'tech' ? ' dark' : '')}
     >
       {/* Backdrop */}
       <div
