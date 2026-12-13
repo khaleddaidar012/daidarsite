@@ -177,8 +177,13 @@ export const App: React.FC = () => {
         }
         const params = new URLSearchParams(window.location.search);
         captureUtmFromSearch(window.location.search);
-        const urlView = params.get('view');
-        const urlStoreId = params.get('store_id');
+        const explicitView = params.get('view');
+        const legacyStoreId = /^\/(?:ar|en)\/hub\/stores\/?$/.test(window.location.pathname)
+          ? params.get('store') : null;
+        const linkedStoreId = !explicitView && /^store-[a-z0-9-]{1,96}$/i.test(legacyStoreId || '')
+          ? legacyStoreId : null;
+        const urlView = explicitView || (linkedStoreId ? 'storefront' : null);
+        const urlStoreId = params.get('store_id') || linkedStoreId;
         const kashierOrder = params.get('kashier_order');
         const urlTab = params.get('tab') === 'subscription' || Boolean(kashierOrder) ? 'subscription' : 'overview';
         setStoreOwnerTab(urlTab);
