@@ -317,7 +317,8 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if(!actor)return fail('سجل الدخول أولاً',401);
       if(actor.role!=='merchant')return fail('إنشاء المتجر متاح لحسابات التجار فقط',403);
       const b=await request.json() as any;
-      if(typeof b.name!=='string'||!b.name.trim()||b.name.length>160||typeof b.whatsapp_number!=='string'||!/^\+?[0-9]{8,15}$/.test(b.whatsapp_number))return fail('أدخل اسم المتجر ورقم واتساب صحيح',400);
+      const whatsappNumber=b.whatsapp_number??'';
+      if(typeof b.name!=='string'||!b.name.trim()||b.name.length>160||typeof whatsappNumber!=='string'||(whatsappNumber!==''&&!/^\+?[0-9]{8,15}$/.test(whatsappNumber)))return fail('أدخل اسم المتجر ورقم واتساب صحيح إذا توفر',400);
       if(b.theme_id!==undefined&&!isValidStoreThemeId(b.theme_id))return fail('ثيم المتجر المختار غير صالح',400);
       const hasLogo=b.logo_data!==undefined&&b.logo_data!=='';
       const validatedLogo=hasLogo?validateStoreLogo(b.logo_data):'';
@@ -361,7 +362,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const trialNotes=JSON.stringify({is_trial:true,trial_source:'auto_signup',started_by:actor.id,started_at:trialStartIso});
       const subId=crypto.randomUUID();
       const statements:any[]=[
-        db.prepare("INSERT INTO stores(id,name,activity_type,whatsapp_number,logo_data,is_active) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id IS NULL)").bind(id,b.name.trim(),String(b.activity_type||'عام').trim().slice(0,100)||'عام',b.whatsapp_number,validatedLogo||'',autoStartTrial?1:0,actor.id),
+        db.prepare("INSERT INTO stores(id,name,activity_type,whatsapp_number,logo_data,is_active) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id IS NULL)").bind(id,b.name.trim(),String(b.activity_type||'عام').trim().slice(0,100)||'عام',whatsappNumber,validatedLogo||'',autoStartTrial?1:0,actor.id),
         db.prepare('UPDATE users SET store_id=? WHERE id=? AND store_id IS NULL').bind(id,actor.id),
         autoStartTrial
           ? db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes) SELECT ?,?,?,'trial',?,?,0,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND store_id=?)").bind(subId,id,trialStorePlanName(true),trialStartIso,trialEndIso,trialNotes,actor.id,id)

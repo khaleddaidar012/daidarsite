@@ -10,6 +10,7 @@ import './matjari-landing.css';
 
 interface HeroLandingViewProps {
   currentUser?: User | null;
+  hasStore: boolean;
   onOpenDashboard: () => void;
   onOpenDemo?: () => void;
   onOpenSetup: () => void;
@@ -23,13 +24,13 @@ interface HeroLandingViewProps {
 }
 
 export function HeroLandingView({
-  currentUser, onOpenDashboard, onOpenDemo, onOpenSetup, onOpenMerchantLogin, onLogout, pwaInstall,
+  currentUser, hasStore, onOpenDashboard, onOpenDemo, onOpenSetup, onOpenMerchantLogin, onLogout, pwaInstall,
 }: HeroLandingViewProps) {
   const [draftOpen, setDraftOpen] = useState(false);
   const { toggleLang, isArabic } = useLanguage();
   const locale = isArabic ? 'ar' : 'en';
   const text = (ar: string, en: string) => isArabic ? ar : en;
-  const signedIn = Boolean(currentUser);
+  const signedIn = hasStore || currentUser?.role === 'super_admin';
 
   useEffect(() => {
     trackMatjariEvent('campaign_visit', { meta: { locale } });

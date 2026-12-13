@@ -4,7 +4,7 @@ function load(file,deps={}){file=path.resolve(file);const injected=Object.keys(d
 function db(files){const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');for(const file of files)sqlite.exec(fs.readFileSync(file,'utf8'));return{sqlite,prepare(sql){let args=[];return{bind(...v){args=v;return this},async first(){return sqlite.prepare(sql).get(...args)||null},async all(){return{results:sqlite.prepare(sql).all(...args)}},async run(){return sqlite.prepare(sql).run(...args)}}},async batch(items){sqlite.exec('BEGIN');try{const out=[];for(const i of items)out.push(await i.run());sqlite.exec('COMMIT');return out}catch(e){sqlite.exec('ROLLBACK');throw e}}}}
 const center=db(['ecosystem/migrations/0001_identity.sql']),hubDB=db(['migrations/0001_admin.sql','migrations/0003_hub.sql','migrations/0012_system_management_subscriptions.sql']),storeDB=db(['matjari/migrations/0001_initial_schema.sql','matjari/migrations/0002_auth_sessions.sql','matjari/migrations/0003_subscription_payment_requests.sql','matjari/migrations/0005_domain_requests.sql','matjari/migrations/0006_existing_domain_links.sql','matjari/migrations/0007_store_short_links.sql','matjari/migrations/0008_opaque_store_short_links.sql','matjari/migrations/0009_order_notes.sql']);
 const common={ECOSYSTEM_DB:center,ECOSYSTEM_STORE_DB:storeDB,ECOSYSTEM_HUB_DB:hubDB,ECOSYSTEM_HUB_ORIGIN:'https://hub.example',ECOSYSTEM_STORE_ORIGIN:'https://store.example',HUB_GOOGLE_CLIENT_ID:'google-test',HUB_GOOGLE_CLIENT_SECRET:'unused-test-secret'};
-const hubEnv={...common,DB:hubDB},storeEnv={...common,DB:storeDB,ECOSYSTEM_OWNER_LOCAL_ID:'owner'};
+const hubEnv={...common,DB:hubDB,ECOSYSTEM_OWNER_LOCAL_ID:'owner'},storeEnv={...common,DB:storeDB,ECOSYSTEM_OWNER_LOCAL_ID:'owner'};
 const eco=load('shared/ecosystem.ts'),auth=load('matjari/lib/auth.ts'),hub=load('functions/api/hub/[[path]].ts'),store=load('matjari/functions/api/[[route]].ts'),hubAdapter=load('functions/lib/ecosystem.ts').hubAdapter(hubEnv),storeAdapter=load('matjari/lib/ecosystem.ts').storeAdapter(storeEnv);
 const request=(host,p,method='GET',body,cookie='')=>new Request('https://'+host+'.example'+p,{method,headers:{Cookie:cookie,Origin:'https://'+host+'.example','Content-Type':'application/json','CF-Connecting-IP':'203.0.113.4'},body:body===undefined?undefined:JSON.stringify(body)});
 const ec=(host,p,cookie='',method='GET',body)=>eco.ecosystem(request(host,'/api/ecosystem/'+p,method,body,cookie),host==='hub'?hubEnv:storeEnv,host==='hub'?hubAdapter:storeAdapter);
@@ -27,8 +27,16 @@ async function test(){
  const hs=await hub.onRequest({request:request('hub','/api/hub/signup','POST',{name:'Existing Hub',email:sharedEmail,password:'hub password 12345'}),env:hubEnv});await data(hs);const hCookie=cookie(hs),hubId=(await data(await ec('hub','session',hCookie))).user.id;
  const pa=await hub.onRequest({request:request('hub','/api/hub/signup','POST',{name:'Payment admin',email:'payment-admin@example.test',password:'payment admin password 12345'}),env:hubEnv});await data(pa);const paCookie=cookie(pa),paUserId=(await data(await ec('hub','session',paCookie))).user.id;center.sqlite.prepare("INSERT INTO ec_roles(system,local_id,user_id,role) VALUES('hub',?,?,'platform_admin')").run(paUserId,paUserId);
  const sr=await store.onRequest({request:request('store','/api/auth/register','POST',{store_name:'مؤسسة الاختبار',activity_type:'عام',whatsapp_number:'01000000000',email:sharedEmail,username:'merchant',password:'store password 123',role:'super_admin'}),env:storeEnv});const merchant=await data(sr),sCookie=cookie(sr),storeIdentity=(await data(await ec('store','session',sCookie))).user;
+ // Represent an existing store awaiting activation. New registrations now start a trial.
+ storeDB.sqlite.prepare('UPDATE stores SET is_active=0 WHERE id=?').run(merchant.store.id);
+ storeDB.sqlite.prepare("UPDATE subscriptions SET status='awaiting_activation',plan_name='الباقة المجانية',notes=NULL,price=0 WHERE store_id=?").run(merchant.store.id);
+ await storeAdapter.sync(storeIdentity,merchant.user.id);
  // All store owners authenticate through the same Hub form/API, without merging identities.
  let loginSequence=0;const unifiedLogin=async(identifier,password,extra={})=>{const req=request('hub','/api/hub/login','POST',{email:identifier,password,...extra});req.headers.set('CF-Connecting-IP','198.51.100.'+(++loginSequence));return hub.onRequest({request:req,env:hubEnv})};
+ const adminLogin=await unifiedLogin('owner','owner password 123');assert.equal((await data(adminLogin)).loginSystem,'store');
+ assert.equal((await data(await ec('hub','session',cookie(adminLogin)))).user.platform_admin,true);
+ storeDB.sqlite.prepare("INSERT INTO users(id,username,email,password,role) VALUES('other-admin','other-admin','other-admin@example.test',?,'super_admin')").run(pass);
+ assert.equal((await unifiedLogin('other-admin','owner password 123')).status,401);
  const byUsername=await unifiedLogin('merchant','store password 123');assert.equal((await data(byUsername)).loginSystem,'store');
  const unifiedStoreCookie=cookie(byUsername);const sameStoreSession=await data(await store.onRequest({request:request('store','/api/auth/session','GET',undefined,unifiedStoreCookie),env:storeEnv}));assert.equal(sameStoreSession.store.id,merchant.store.id);assert.equal(sameStoreSession.store.is_active,0);
  const storeLinksBefore=center.sqlite.prepare('SELECT count(*) n FROM ec_links WHERE system=\'store\'').get().n;
@@ -44,7 +52,7 @@ async function test(){
  const employeeLogin=await unifiedLogin('employee-created','eight123');assert.equal((await data(employeeLogin)).loginSystem,'store');const employeeSession=await data(await store.onRequest({request:request('store','/api/auth/session','GET',undefined,cookie(employeeLogin)),env:storeEnv}));assert.equal(employeeSession.user.username,'employee-created');assert.notEqual(employeeSession.store.id,merchant.store.id);
  const csrfLogin=request('hub','/api/hub/login','POST',{email:'employee-created',password:'eight123'});csrfLogin.headers.set('Origin','https://evil.example');assert.equal((await hub.onRequest({request:csrfLogin,env:hubEnv})).status,403);
  for(let attempt=0;attempt<9;attempt++){const throttled=request('hub','/api/hub/login','POST',{email:'employee-created',password:'wrong'});throttled.headers.set('CF-Connecting-IP','198.51.100.250');assert.equal((await hub.onRequest({request:throttled,env:hubEnv})).status,attempt<8?401:429)}
- const receipt=await store.onRequest({request:request('store','/api/subscription-requests','POST',{features:['main_store','protection_bundle'],proof:'data:image/png;base64,iVBORw0KGgo='},sCookie),env:storeEnv});assert.equal(receipt.status,201);const receiptData=await receipt.json();assert.equal(receiptData.request.due_now,300);
+ const receipt=await store.onRequest({request:request('store','/api/subscription-requests','POST',{plan_id:'basic',proof:'data:image/png;base64,iVBORw0KGgo='},sCookie),env:storeEnv});assert.equal(receipt.status,201);const receiptData=await receipt.json();assert.equal(receiptData.request.due_now,200);
  const ecosystemAdmin=load('functions/lib/ecosystem-admin.ts',{'../../shared/ecosystem':eco,'../../matjari/functions/api/[[route]]':store,'./hub-admin':{adminHub:async()=>null},'./service-subscriptions':{serviceSubscriptions:async()=>null},'./store':{json:(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}),sameOrigin:()=>true},'../../shared/ecosystem-customer':{customerOverview:async()=>({})}});
  assert.equal((await ecosystemAdmin.ecosystemAdministration(request('store','/api/ecosystem/admin/store/admin/subscription-requests', 'GET',undefined,sCookie),storeEnv)).status,403);
  const adminRequestList=await ecosystemAdmin.ecosystemAdministration(request('store','/api/ecosystem/admin/store/admin/subscription-requests','GET',undefined,paCookie),storeEnv);assert.equal(adminRequestList.status,200);assert.equal((await adminRequestList.json()).requests.length,1);
@@ -72,7 +80,7 @@ async function test(){
  await data(await ec('store','admin/entitlements',ownerCookie,'POST',renew));assert.equal(storeDB.sqlite.prepare('SELECT end_date FROM subscriptions WHERE store_id=?').get(merchant.store.id).end_date,end);
  assert.equal((await ec('store','admin/entitlements',ownerCookie,'POST',{...renew,months:2})).status,409);
  assert.equal(storeDB.sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(merchant.store.id).is_active,1);
- const approval=await ecosystemAdmin.ecosystemAdministration(request('store',`/api/ecosystem/admin/store/admin/subscription-requests/${receiptData.request.id}/review`,'POST',{status:'approved'},paCookie),storeEnv);assert.equal(approval.status,200);assert.equal(storeDB.sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(merchant.store.id).is_active,1);assert.equal(storeDB.sqlite.prepare('SELECT price FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(merchant.store.id).price,300);
+ const approval=await ecosystemAdmin.ecosystemAdministration(request('store',`/api/ecosystem/admin/store/admin/subscription-requests/${receiptData.request.id}/review`,'POST',{status:'approved'},paCookie),storeEnv);assert.equal(approval.status,200);assert.equal(storeDB.sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(merchant.store.id).is_active,1);assert.equal(storeDB.sqlite.prepare('SELECT price FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(merchant.store.id).price,200);
  center.sqlite.prepare("DELETE FROM ec_roles WHERE system='hub' AND local_id=? AND role='platform_admin'").run(paUserId);
  await data(await hub.onRequest({request:request('hub','/api/hub/logout','POST',{},linkedCookie),env:hubEnv}));assert.equal((await store.onRequest({request:request('store','/api/auth/session','GET',undefined,sCookie),env:storeEnv})).status,401);
  // PKCE mismatch leaves the legitimate code usable, but never authenticates the attacker.
@@ -106,6 +114,49 @@ async function test(){
   const proofResult=await ec('hub','google/callback?code=test&state='+proofUrl.searchParams.get('state'),cookie(proofGoogle)+'; '+freshCookie);assert.equal(proofResult.status,303);assert.equal(await eco.ecoLocalId(hubEnv,'hub',freshIdentity),oldGoogle);assert.equal((await data(await ec('hub','session',cookie(proofResult)))).user.id,freshIdentity);
   const bad=await ec('hub','google'),badUrl=new URL(bad.headers.get('location'));jwt=await new jose.SignJWT({nonce:'wrong',email:'owner@example.test',email_verified:true}).setProtectedHeader({alg:'RS256',kid:'test-key'}).setIssuer('https://accounts.google.com').setAudience('google-test').setSubject('attacker').setIssuedAt().setExpirationTime('5m').sign(privateKey);
   assert.equal((await ec('hub','google/callback?code=test&state='+badUrl.searchParams.get('state'),cookie(bad))).status,401);
+  // The signup destination survives Google and its retry path, through the mounted same-site Store bridge.
+  const mounted=load('functions/api/store/[[path]].ts');
+  const rootAuth=load('functions/api/ecosystem/[[path]].ts');
+  const startPath='/en/hub/stores/?view=store_owner&onboarding=1';
+  const signupStart=await mounted.onRequest({request:request('hub','/api/store/ecosystem/login?mode=signup&return_to='+encodeURIComponent(startPath)),env:storeEnv});
+  const bridgeUrl=new URL(signupStart.headers.get('location'));
+  const bridge=await rootAuth.onRequest({request:request('hub',bridgeUrl.pathname+bridgeUrl.search),env:hubEnv});
+  assert.equal(bridge.headers.get('location'),'https://hub.example/en/hub/login?ecosystem_resume=1&mode=signup');
+  const bridgeCookies=cookie(signupStart)+'; '+cookie(bridge);
+  const cancelled=await rootAuth.onRequest({request:new Request('https://hub.example/api/ecosystem/google/callback?error=access_denied',{headers:{Accept:'text/html',Cookie:bridgeCookies}}),env:hubEnv});
+  assert.equal(cancelled.headers.get('location'),'https://hub.example/en/hub/login?oauth=cancelled&ecosystem_resume=1&mode=signup');
+  const signupGoogle=await rootAuth.onRequest({request:request('hub','/api/ecosystem/google?resume=1&locale=en&return_to=%2Fen%2Fhub%2Fdashboard','GET',undefined,bridgeCookies),env:hubEnv});
+  assert.ok(!cookie(signupGoogle).includes('__Host-eco_return'));
+  const signupGoogleUrl=new URL(signupGoogle.headers.get('location'));
+  jwt=await new jose.SignJWT({nonce:signupGoogleUrl.searchParams.get('nonce'),email:'quick-store@example.test',email_verified:true}).setProtectedHeader({alg:'RS256',kid:'test-key'}).setIssuer('https://accounts.google.com').setAudience('google-test').setSubject('quick-store-customer').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const browserGoogle=await rootAuth.onRequest({request:request('hub','/api/ecosystem/google/callback?code=test&state='+signupGoogleUrl.searchParams.get('state'),'GET',undefined,bridgeCookies+'; '+cookie(signupGoogle)),env:hubEnv});
+  assert.equal(browserGoogle.headers.get('location'),'https://hub.example/api/ecosystem/continue');
+  const googleSession=cookie(browserGoogle)+'; '+bridgeCookies;
+  const browserResume=await rootAuth.onRequest({request:request('hub','/api/ecosystem/continue','GET',undefined,googleSession),env:hubEnv});
+  const authorizeUrl=new URL(browserResume.headers.get('location'));
+  const authorized=await rootAuth.onRequest({request:request('hub',authorizeUrl.pathname+authorizeUrl.search,'GET',undefined,googleSession),env:hubEnv});
+  const finishUrl=new URL(authorized.headers.get('location'));
+  const finished=await mounted.onRequest({request:request('hub',finishUrl.pathname+finishUrl.search,'GET',undefined,googleSession),env:storeEnv});
+  assert.equal(finished.headers.get('location'),'https://hub.example'+startPath);
+  const storeSession=cookie(finished);
+  const createNamedStore=(c)=>mounted.onRequest({request:request('hub','/api/store/auth/create-store','POST',{name:'متجر جديد بالاسم المختار',slug:'quick-onboarding-store',client_request_id:'signup-attempt'},c),env:storeEnv});
+  assert.equal((await createNamedStore('')).status,401);
+  assert.equal((await createNamedStore(hubCookie)).status,403);
+  const created=await data(await createNamedStore(storeSession));
+  const retry=await data(await createNamedStore(storeSession));assert.equal(retry.store_id,created.store_id);
+  const localOwner=await data(await mounted.onRequest({request:request('hub','/api/store/auth/session','GET',undefined,storeSession),env:storeEnv}));
+  assert.equal(localOwner.store.name,'متجر جديد بالاسم المختار');
+  assert.equal(localOwner.store.whatsapp_number,'');
+  assert.equal(localOwner.store.effective_status,'trial');
+  assert.equal((await rootAuth.onRequest({request:request('hub','/api/ecosystem/admin/workspace','GET',undefined,storeSession),env:hubEnv})).status,403);
+  const adminPath='/ar/hub/admin/stores';
+  center.sqlite.prepare('INSERT INTO ec_google(subject,user_id) VALUES(?,?)').run('known-admin-google-sub',ownerIdentity.id);
+  const adminGoogle=await rootAuth.onRequest({request:request('hub','/api/ecosystem/google?return_to='+encodeURIComponent(adminPath)),env:hubEnv});
+  const adminGoogleUrl=new URL(adminGoogle.headers.get('location'));
+  jwt=await new jose.SignJWT({nonce:adminGoogleUrl.searchParams.get('nonce'),email:'owner@example.test',email_verified:true}).setProtectedHeader({alg:'RS256',kid:'test-key'}).setIssuer('https://accounts.google.com').setAudience('google-test').setSubject('known-admin-google-sub').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const adminConnected=await rootAuth.onRequest({request:request('hub','/api/ecosystem/google/callback?code=test&state='+adminGoogleUrl.searchParams.get('state'),'GET',undefined,cookie(adminGoogle)),env:hubEnv});
+  assert.equal(adminConnected.headers.get('location'),'https://hub.example'+adminPath);
+  assert.equal((await rootAuth.onRequest({request:request('hub','/api/ecosystem/admin/workspace','GET',undefined,cookie(adminConnected)),env:hubEnv})).status,200);
   // Browser cancellation, expired state, and unconfigured OAuth redirect cleanly back to Hub login instead of raw JSON.
   const htmlCancelReq=new Request('https://hub.example/api/hub/google/callback?error=access_denied',{headers:{Accept:'text/html',Cookie:'__Host-eco_locale=en'}});
   const htmlCancel=await hub.onRequest({request:htmlCancelReq,env:hubEnv});
@@ -160,23 +211,23 @@ async function test(){
  assert.equal(new URL(resumedAuthorize.headers.get('location')).pathname,'/api/store/ecosystem/callback');
  const resumedCallbackUrl=new URL(resumedAuthorize.headers.get('location'));
  const resumedCallback=await mountedStoreRoute.onRequest({request:request('hub',resumedCallbackUrl.pathname+resumedCallbackUrl.search,'GET',undefined,cookie(guestStoreLogin)+'; '+hubCookie),env:mountedStoreEnv});
- assert.equal(resumedCallback.headers.get('location'),'https://hub.example/ar/hub/stores/?view=store_owner');
+ assert.equal(resumedCallback.headers.get('location'),'https://hub.example/ar/hub/admin/stores');
  const mountedLogin=await mountedStoreRoute.onRequest({request:request('hub','/api/store/ecosystem/login?via=hub'),env:mountedStoreEnv});
  assert.equal(mountedLogin.status,303);assert.equal(new URL(mountedLogin.headers.get('location')).pathname,'/api/ecosystem/authorize');
  const mountedAuthorize=await rootRoute.onRequest({request:request('hub',new URL(mountedLogin.headers.get('location')).pathname+new URL(mountedLogin.headers.get('location')).search,'GET',undefined,hubCookie),env:hubEnv});
  assert.equal(mountedAuthorize.status,303);assert.equal(new URL(mountedAuthorize.headers.get('location')).pathname,'/api/store/ecosystem/callback');
  const mountedCallbackUrl=new URL(mountedAuthorize.headers.get('location'));
  const mountedCallback=await mountedStoreRoute.onRequest({request:request('hub',mountedCallbackUrl.pathname+mountedCallbackUrl.search,'GET',undefined,cookie(mountedLogin)+'; '+hubCookie),env:mountedStoreEnv});
- assert.equal(mountedCallback.status,303);assert.equal(mountedCallback.headers.get('location'),'https://hub.example/ar/hub/stores/?view=store_owner');
+ assert.equal(mountedCallback.status,303);assert.equal(mountedCallback.headers.get('location'),'https://hub.example/ar/hub/admin/stores');
  const directLogin=new URL(navigation.storeOwnerLoginUrl('ar'),'https://hub.example');assert.equal(directLogin.pathname,'/ar/hub/login');assert.equal(navigation.safeHubReturn(directLogin.searchParams.get('return_to')),'/ar/hub/stores?view=store_owner');assert.ok(navigation.storeOwnerLoginUrl('en').startsWith('/en/hub/login?'));assert.ok(navigation.storeOwnerLoginUrl('https://evil.example').startsWith('/ar/hub/login?'));
  assert.equal(navigation.safeHubReturn('/ar/hub/subscriptions'),'/ar/hub/subscriptions');
  assert.equal(navigation.safeHubReturn('/ar/hub/stores/?view=store_owner&tab=subscription'),'/ar/hub/stores/?view=store_owner&tab=subscription');
  assert.equal(navigation.safeHubReturn('/en/hub/stores/?view=store_owner&tab=subscription'),'/en/hub/stores/?view=store_owner&tab=subscription');
  for(const bad of ['https://evil.example','//evil.example','/ar/hub/%2f%2fevil','/ar/hub/../admin','/ar/hub/dashboard#x','/ar/hub/stores/?view=store_owner&tab=evil'])assert.equal(navigation.safeHubReturn(bad),null);
  const upgradeLogin=await mountedStoreRoute.onRequest({request:request('hub','/api/store/ecosystem/login?via=hub&return_to='+encodeURIComponent('/ar/hub/stores/?view=store_owner&tab=subscription')),env:mountedStoreEnv});
- const upgradeAuthz=await rootRoute.onRequest({request:request('hub',new URL(upgradeLogin.headers.get('location')).pathname+new URL(upgradeLogin.headers.get('location')).search,'GET',undefined,hubCookie),env:hubEnv});
+ const upgradeAuthz=await rootRoute.onRequest({request:request('hub',new URL(upgradeLogin.headers.get('location')).pathname+new URL(upgradeLogin.headers.get('location')).search,'GET',undefined,cookie(employeeLogin)),env:hubEnv});
  const upgradeCbUrl=new URL(upgradeAuthz.headers.get('location'));
- const upgradeCb=await mountedStoreRoute.onRequest({request:request('hub',upgradeCbUrl.pathname+upgradeCbUrl.search,'GET',undefined,cookie(upgradeLogin)+'; '+hubCookie),env:mountedStoreEnv});
+ const upgradeCb=await mountedStoreRoute.onRequest({request:request('hub',upgradeCbUrl.pathname+upgradeCbUrl.search,'GET',undefined,cookie(upgradeLogin)+'; '+cookie(employeeLogin)),env:mountedStoreEnv});
  assert.equal(upgradeCb.status,303);assert.equal(upgradeCb.headers.get('location'),'https://hub.example/ar/hub/stores/?view=store_owner&tab=subscription');
  assert.equal(customerModel.serviceState('active',Date.now()+100000,Date.now()+200000),'pending');
  assert.equal(customerModel.serviceState('active',null,Date.now()-1),'expired');

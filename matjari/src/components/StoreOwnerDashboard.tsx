@@ -670,7 +670,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       return;
     }
     const rawWhatsapp = draftWhatsapp.trim();
-    if (!normalizeWhatsAppPhone(rawWhatsapp)) {
+    if (rawWhatsapp && !normalizeWhatsAppPhone(rawWhatsapp)) {
       setError(
         text(
           'رقم الواتساب غير صالح — أدخل رقمًا مصريًا من 11 رقمًا مثل 010xxxxxxxx أو رقمًا دوليًا مثل 2010xxxxxxxx حتى يظهر زر واتساب في متجرك.',
@@ -1198,10 +1198,9 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
               </div>
 
               <label className="block text-sm font-extrabold text-slate-800">
-                {text('رقم واتساب لاستقبال وتأكيد الطلبات', 'WhatsApp number for orders')} <span className="text-rose-500">*</span>
+                {text('رقم واتساب للطلبات (اختياري)', 'WhatsApp number for orders (optional)')}
                 <input
                   name="whatsapp_number"
-                  required
                   dir="ltr"
                   type="tel"
                   value={draftWhatsapp}

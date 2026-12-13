@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Store, Product, CartItem, User, Subscription } from './types';
 import { api } from './services/api';
 import { HeroLandingView } from './components/HeroLandingView';
@@ -24,6 +24,7 @@ import {
 import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { DEMO_STORE_ID, getDemoProducts, getDemoStore, isDemoStoreId } from '../../shared/demo-store';
 import { captureUtmFromSearch } from '../../shared/utm';
+import { clearStoreDraft, readStoreDraft } from '../../shared/store-draft';
 import { trackMatjariEvent } from './services/analytics';
 
 export type AppView = 'landing' | 'login' | 'merchant_login' | 'super_admin' | 'store_owner' | 'storefront' | 'explore_stores';
@@ -68,6 +69,7 @@ export const App: React.FC = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
+  const [onboardingError, setOnboardingError] = useState('');
 
   const pwaContextKey =
     view === 'storefront' && storefrontStore && !storefrontPreview && !storefrontStore.is_demo
@@ -146,7 +148,7 @@ export const App: React.FC = () => {
     trackMatjariEvent('auth_started', { meta: { source_cta: mode, locale: isArabic ? 'ar' : 'en' } });
     if (integratedWithHub) {
       const lang = isArabic ? 'ar' : 'en';
-      const returnTo = `/${lang}/hub/stores/?view=store_owner`;
+      const returnTo = `/${lang}/hub/stores/?view=store_owner${mode === 'signup' ? '&onboarding=1' : ''}`;
       const qs = new URLSearchParams({ via: 'hub', locale: lang, return_to: returnTo });
       if (mode === 'signup') qs.set('mode', 'signup');
       window.location.assign(`/api/store/ecosystem/login?${qs.toString()}`);
@@ -155,8 +157,11 @@ export const App: React.FC = () => {
     navigateTo('merchant_login');
   };
 
+  const initialized = useRef(false);
   // Initialize App & Routing
   useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
     const initApp = async () => {
       try {
         setIsLoading(true);
@@ -273,7 +278,8 @@ export const App: React.FC = () => {
 
         const urlLang = window.location.pathname.startsWith('/en/') ? 'en' : 'ar';
         const unifiedAdminUrl = `/${urlLang}/hub/admin/stores`;
-        const unifiedHubUrl = `/${urlLang}/hub`;
+        const onboarding = integratedWithHub && params.get('onboarding') === '1';
+        const storeOwnerUrl = `/${urlLang}/hub/stores/?view=store_owner`;
 
         // Hub-hosted Matjari always starts from the shared Hub identity. A
         // conflict callback is the one exception: it asks for one-time proof
@@ -301,11 +307,36 @@ export const App: React.FC = () => {
             }
             setView('super_admin');
           } else if (session) {
+            if (onboarding && !session.store && session.user.role === 'merchant') {
+              const draft = readStoreDraft();
+              if (draft?.name) {
+                try {
+                  await api.createStore({ name: draft.name, slug: draft.slug, client_request_id: String(draft.updatedAt) });
+                  clearStoreDraft();
+                  const createdSession = await api.session();
+                  if (createdSession) {
+                    setCurrentUser(createdSession.user);
+                    setCurrentStore(createdSession.store);
+                    setCurrentSubscription(createdSession.subscription);
+                  }
+                } catch (error) {
+                  setOnboardingError(error instanceof Error ? error.message : '');
+                }
+              }
+            }
+            if (onboarding) {
+              if (session.store) clearStoreDraft();
+              const cleanUrl = new URL(window.location.href);
+              cleanUrl.searchParams.delete('onboarding');
+              window.history.replaceState({}, '', cleanUrl);
+            }
             setView('store_owner');
           } else if (integratedWithHub) {
             const kashierSuffix = kashierOrder ? `&kashier_order=${encodeURIComponent(kashierOrder)}` : '';
-            const returnTo = `/${urlLang}/hub/stores/?view=store_owner${urlTab === 'subscription' ? '&tab=subscription' : ''}${kashierSuffix}`;
-            window.location.assign(`/api/store/ecosystem/login?via=hub&return_to=${encodeURIComponent(returnTo)}`);
+            const returnTo = storeOwnerUrl + (onboarding ? '&onboarding=1' : urlTab === 'subscription' ? '&tab=subscription' + kashierSuffix : '');
+            const authQuery = new URLSearchParams({via:'hub', locale:urlLang, return_to:returnTo});
+            if (onboarding) authQuery.set('mode', 'signup');
+            window.location.assign('/api/store/ecosystem/login?' + authQuery);
             return;
           } else {
             setView('merchant_login');
@@ -314,21 +345,9 @@ export const App: React.FC = () => {
           return;
         }
 
-        // 4. Direct Super Admin Dashboard (?view=super_admin) -> Always redirect to unified Admin V2 on Hub
-        if (urlView === 'super_admin') {
+        if (urlView === 'super_admin' || urlView === 'admin_login' || urlView === 'login') {
           if (integratedWithHub) {
-            window.location.replace(session?.user.role === 'super_admin' ? unifiedAdminUrl : unifiedHubUrl);
-            return;
-          }
-          setView(session?.user.role === 'super_admin' ? 'super_admin' : 'login');
-          setIsLoading(false);
-          return;
-        }
-
-        // 5. Direct Admin Login Portal (?view=admin_login or ?view=login) -> Always redirect to Hub on integrated site
-        if (urlView === 'admin_login' || urlView === 'login') {
-          if (integratedWithHub) {
-            window.location.replace(session?.user.role === 'super_admin' ? unifiedAdminUrl : unifiedHubUrl);
+            window.location.replace(unifiedAdminUrl);
             return;
           }
           setView(session?.user.role === 'super_admin' ? 'super_admin' : 'login');
@@ -723,6 +742,7 @@ export const App: React.FC = () => {
           onApplyUpdate={pwa.applyUpdate}
           isArabic={isArabic}
         />
+        {onboardingError && <p role="alert" className="mx-auto my-3 max-w-3xl rounded-xl bg-amber-100 px-4 py-3 text-amber-950">{onboardingError}</p>}
         <StoreOwnerDashboard
           user={currentUser}
           initialStore={currentStore}
@@ -847,6 +867,7 @@ export const App: React.FC = () => {
     <>
       <HeroLandingView
         currentUser={currentUser}
+        hasStore={Boolean(currentStore)}
         onOpenDemo={handleOpenDemo}
         onOpenDashboard={() => {
           const lang = isArabic ? 'ar' : 'en';
@@ -871,7 +892,9 @@ export const App: React.FC = () => {
         }}
         onOpenSetup={() => {
           const lang = isArabic ? 'ar' : 'en';
-          if (currentUser?.role === 'merchant') {
+          if (integratedWithHub && currentUser?.role === 'merchant' && !currentStore) {
+            window.location.assign(`/${lang}/hub/stores/?view=store_owner&onboarding=1`);
+          } else if (currentUser?.role === 'merchant') {
             navigateTo('store_owner');
           } else if (currentUser?.role === 'super_admin') {
             if (integratedWithHub) window.location.assign(`/${lang}/hub/admin/stores`);

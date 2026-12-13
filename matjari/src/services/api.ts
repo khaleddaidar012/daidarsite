@@ -180,7 +180,7 @@ export function createStoreApi(API_BASE = '/api/store') {
     async createStore(storeData: {
       name: string;
       activity_type?: string;
-      whatsapp_number: string;
+      whatsapp_number?: string;
       slug?: string;
       logo_data?: string;
       theme_id?: StoreThemeId;
