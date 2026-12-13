@@ -30,6 +30,7 @@ import { DesktopStoreHeader } from './DesktopStoreHeader';
 import { DesktopStoreHero } from './DesktopStoreHero';
 import { DesktopCatalogTools } from './DesktopCatalogTools';
 import { CatalogProductCard } from './CatalogProductCard';
+import { useStoreDialog } from '../hooks/useStoreDialog';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildStoreWhatsAppUrl } from '../../../shared/whatsapp';
 import { resolveStoreThemeId } from '../../../shared/store-themes';
@@ -91,6 +92,8 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [detailQty, setDetailQty] = useState(1);
   const [isImageZoomed, setIsImageZoomed] = useState(false);
+  const productDialogRef = useStoreDialog(Boolean(selectedProduct) && !isImageZoomed, () => setSelectedProduct(null));
+  const zoomDialogRef = useStoreDialog(Boolean(selectedProduct) && isImageZoomed, () => setIsImageZoomed(false));
   const [isCategoriesOpen, setIsCategoriesOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [cartToast, setCartToast] = useState<string>('');
@@ -1796,13 +1799,17 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       {selectedProduct && (
         <div
           role="dialog"
-          aria-modal="true"
+          aria-modal={isImageZoomed ? undefined : true}
+          aria-hidden={isImageZoomed || undefined}
+          aria-labelledby="store-product-title"
+          data-storefront-details={useDesktopHeader || undefined}
+          ref={productDialogRef}
           onClick={() => setSelectedProduct(null)}
           className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-sm font-cairo"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`max-w-xl w-full max-h-[94dvh] flex flex-col overflow-hidden shadow-2xl border animate-sheetUp ${isTech
+            className={`store-product-panel max-w-xl w-full max-h-[94dvh] flex flex-col overflow-hidden shadow-2xl border animate-sheetUp ${isTech
               ? 'rounded-t-3xl sm:rounded-2xl bg-[#0f172a] border-cyan-500/35 text-slate-100'
               : isMinimal
                 ? 'rounded-t-2xl sm:rounded-none bg-white border-zinc-300 text-zinc-950'
@@ -1817,11 +1824,11 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             </div>
 
             {/* Scrollable Detail Content */}
-            <div className="flex-1 overflow-y-auto">
+            <div className="store-product-layout flex-1 overflow-y-auto">
               {/* Zoomable Product Image */}
               <div
                 onClick={() => setIsImageZoomed(true)}
-                className={`relative aspect-[4/3] w-full cursor-zoom-in ${isTech ? 'bg-slate-900' : isBoutique ? 'bg-[#f6ede2]' : 'bg-slate-100'}`}
+                className={`store-product-media relative aspect-[4/3] w-full cursor-zoom-in ${isTech ? 'bg-slate-900' : isBoutique ? 'bg-[#f6ede2]' : 'bg-slate-100'}`}
               >
                 <img
                   src={selectedProduct.image_data || FALLBACK_PRODUCT_SVG}
@@ -1837,7 +1844,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                     e.stopPropagation();
                     setSelectedProduct(null);
                   }}
-                  aria-label={isArabic ? 'إغلاق' : 'Close'}
+                  data-store-dialog-close aria-label={isArabic ? 'إغلاق' : 'Close'}
                   className={`absolute top-3 ${isArabic ? 'left-3' : 'right-3'} w-10 h-10 rounded-full bg-white/95 text-slate-900 shadow-md flex items-center justify-center hover:bg-white cursor-pointer`}
                 >
                   <X className="w-5 h-5" />
@@ -1856,7 +1863,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                 </button>
               </div>
 
-              <div className="p-5 sm:p-6 space-y-4">
+              <div className="store-product-copy min-w-0 p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span
@@ -1898,10 +1905,10 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                   </span>
                 </div>
 
-                <h3 className="text-lg sm:text-xl font-black leading-snug">{selectedProduct.name}</h3>
+                <h3 id="store-product-title" className="store-product-title break-words text-lg sm:text-xl font-black leading-snug">{selectedProduct.name}</h3>
                 <p className={`text-xs sm:text-sm leading-7 font-medium ${isTech ? 'text-slate-300' : 'text-slate-600'}`}>
-                  {selectedProduct.description ||
-                    (isArabic ? 'منتج مميز بأعلى معايير الجودة مع إمكانية الطلب المباشر.' : 'Premium product crafted with quality and direct ordering.')}
+                  {selectedProduct.description || (!useDesktopHeader &&
+                    (isArabic ? 'منتج مميز بأعلى معايير الجودة مع إمكانية الطلب المباشر.' : 'Premium product crafted with quality and direct ordering.'))}
                 </p>
 
                 {/* Quantity Picker */}
@@ -1969,7 +1976,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
             {/* Sticky Bottom Action Bar (Never covers content) */}
             <div
-              className={`px-5 py-3.5 border-t flex items-center gap-2.5 shrink-0 pb-safe ${isTech ? 'border-slate-800 bg-[#0b1120]' : isBoutique ? 'border-amber-900/15 bg-[#fffaf4]' : 'border-slate-200 bg-white'
+              className={`store-product-actions px-5 py-3.5 border-t flex items-center gap-2.5 shrink-0 pb-safe ${isTech ? 'border-slate-800 bg-[#0b1120]' : isBoutique ? 'border-amber-900/15 bg-[#fffaf4]' : 'border-slate-200 bg-white'
                 }`}
             >
               <button
@@ -2012,7 +2019,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       {/* Fullscreen Image Zoom Lightbox */}
       {isImageZoomed && selectedProduct && (
         <div
-          role="dialog"
+          role="dialog" ref={zoomDialogRef}
           aria-modal="true"
           onClick={() => setIsImageZoomed(false)}
           className="fixed inset-0 z-[80] bg-black/95 flex items-center justify-center p-4"
@@ -2020,7 +2027,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           <button
             type="button"
             onClick={() => setIsImageZoomed(false)}
-            aria-label={isArabic ? 'إغلاق التكبير' : 'Close zoom'}
+            data-store-dialog-close aria-label={isArabic ? 'إغلاق التكبير' : 'Close zoom'}
             className="absolute top-4 end-4 w-11 h-11 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-6 h-6" />

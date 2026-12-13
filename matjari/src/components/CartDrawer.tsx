@@ -21,6 +21,7 @@ import { CartItem, Store } from '../types';
 import { api } from '../services/api';
 import confetti from 'canvas-confetti';
 import { useLanguage } from '../context/LanguageContext';
+import { useStoreDialog } from '../hooks/useStoreDialog';
 import { buildStoreWhatsAppUrl, normalizeWhatsAppPhone } from '../../../shared/whatsapp';
 import { readStoredUtm } from '../../../shared/utm';
 
@@ -90,6 +91,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   }, [isStoreOwner, demoMode]);
 
+  const dialogRef = useStoreDialog(isOpen, () => { if (!submitLockRef.current) onClose(); });
   if (!isOpen) return null;
 
   const currency = store?.currency || (isArabic ? 'ج.م' : 'EGP');
@@ -265,6 +267,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby="store-cart-title"
+      data-storefront-cart={store?.theme_id === 'catalog' || undefined}
+      ref={dialogRef}
       aria-label={t('shopping_cart')}
       dir={isArabic ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-[70] overflow-hidden font-cairo"
@@ -281,20 +286,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           isArabic ? 'sm:left-0 sm:right-auto' : 'sm:right-0 sm:left-auto'
         } flex justify-center sm:justify-end`}
       >
-        <div className="w-full sm:w-[440px] max-h-[93dvh] sm:max-h-none sm:h-full rounded-t-3xl sm:rounded-none bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-2xl flex flex-col justify-between overflow-hidden animate-sheetUp border-t sm:border-t-0 sm:border-x border-slate-200 dark:border-slate-800">
+        <div className="store-cart-panel w-full sm:w-[440px] max-h-[93dvh] sm:max-h-none sm:h-full rounded-t-3xl sm:rounded-none bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-2xl flex flex-col justify-between overflow-hidden animate-sheetUp border-t sm:border-t-0 sm:border-x border-slate-200 dark:border-slate-800">
           {/* Mobile grab handle */}
           <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 bg-[#f0f7ff] dark:bg-slate-800 shrink-0">
             <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-600" />
           </div>
 
           {/* Header */}
-          <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between bg-[#f0f7ff] dark:bg-slate-800 shrink-0">
+          <div className="store-cart-header px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between bg-[#f0f7ff] dark:bg-slate-800 shrink-0">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-[#0084d6] text-white flex items-center justify-center shadow-sm">
+              <div className="store-cart-icon w-10 h-10 rounded-2xl bg-[#0084d6] text-white flex items-center justify-center shadow-sm">
                 <ShoppingBag className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-black text-[#0e1f38] dark:text-white text-base leading-tight">
+                <h3 id="store-cart-title" className="font-black text-[#0e1f38] dark:text-white text-base leading-tight">
                   {t('shopping_cart')}
                 </h3>
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">
@@ -307,7 +312,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label={isArabic ? 'إغلاق السلة' : 'Close cart'}
+              data-store-dialog-close aria-label={isArabic ? 'إغلاق السلة' : 'Close cart'}
               className="w-10 h-10 rounded-full bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-200 hover:text-slate-900 flex items-center justify-center shadow-sm cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -475,7 +480,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       <img
                         src={item.product.image_data}
                         alt={item.product.name}
-                        className="w-16 h-16 rounded-xl object-cover bg-slate-100 dark:bg-slate-800 shrink-0"
+                        className="store-cart-image w-16 h-16 rounded-xl object-cover bg-slate-100 dark:bg-slate-800 shrink-0"
                       />
 
                       <div className="flex-1 min-w-0">
@@ -686,7 +691,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 type="submit"
                 form="checkout-form"
                 disabled={isSubmitting || (!(demoMode || store?.is_demo) && !isOnline)}
-                className="w-full min-h-[50px] py-3.5 px-4 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] active:scale-[0.99] text-white font-black text-sm shadow-lg shadow-sky-600/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                className="store-cart-checkout w-full min-h-[50px] py-3.5 px-4 rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] active:scale-[0.99] text-white font-black text-sm shadow-lg shadow-sky-600/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
