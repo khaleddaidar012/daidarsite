@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import type { Locale } from '@/types'
 import { getProjectBySlug, getPublishedProjects } from '@/data/projects'
 import { ProjectDetail } from '@/components/portfolio/ProjectDetail'
-import { buildAlternates, buildBreadcrumbJsonLd } from '@/lib/seo'
+import { buildAlternates, buildBreadcrumbJsonLd, SITE_URL } from '@/lib/seo'
 
 type Props = {
   params: Promise<{ locale: string; slug: string }>
@@ -22,12 +22,42 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = (rawLocale === 'en' ? 'en' : 'ar') as Locale
   const project = getProjectBySlug(slug)
   if (!project) return {}
-  
+
   const isArabic = locale === 'ar'
+  const title = isArabic
+    ? project.seoTitleAr || project.titleAr
+    : project.seoTitleEn || project.titleEn
+  const description = isArabic
+    ? project.seoDescriptionAr || project.descriptionAr
+    : project.seoDescriptionEn || project.descriptionEn
+  const ogImage = project.image
+    ? project.image.startsWith('http')
+      ? project.image
+      : `${SITE_URL}${project.image.startsWith('/') ? '' : '/'}${project.image}`
+    : `${SITE_URL}/logo.png`
+
   return {
-    title: isArabic ? project.titleAr : project.titleEn,
-    description: isArabic ? project.descriptionAr : project.descriptionEn,
-    alternates: buildAlternates(locale, `/portfolio/${slug}`),
+    title,
+    description,
+    alternates: buildAlternates(locale, `/portfolio/${project.slug}`),
+    openGraph: {
+      title,
+      description,
+      type: 'article',
+      url: `${SITE_URL}/${locale}/portfolio/${project.slug}`,
+      images: [
+        {
+          url: ogImage,
+          alt: isArabic ? project.titleAr : project.titleEn,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [ogImage],
+    },
   }
 }
 
@@ -40,7 +70,10 @@ export default async function ProjectPage({ params }: Props) {
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: locale === 'ar' ? 'الرئيسية' : 'Home', path: `/${locale}` },
     { name: locale === 'ar' ? 'أعمالنا' : 'Portfolio', path: `/${locale}/portfolio` },
-    { name: locale === 'ar' ? project.titleAr : project.titleEn, path: `/${locale}/portfolio/${slug}` },
+    {
+      name: locale === 'ar' ? project.titleAr : project.titleEn,
+      path: `/${locale}/portfolio/${project.slug}`,
+    },
   ])
 
   return (

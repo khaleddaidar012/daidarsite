@@ -1,4 +1,5 @@
 export const DAIDAR_SUPPORT_WHATSAPP = '201061532875';
+export const META_BUSINESS_WHATSAPP_INBOX_URL = 'https://business.facebook.com/latest/inbox/whatsapp';
 
 /**
  * Normalizes a phone number into international digits for wa.me links.

@@ -131,7 +131,7 @@ async function test() {
   assert.equal(updatedOriginal.managed, false)
   assert.deepEqual(updatedOriginal.featuresAr, original.featuresAr)
   assert.equal(updatedOriginal.status, 'draft')
-  assert.equal((await (await call('projects', 'GET', undefined, cookie)).json()).projects.length, 4)
+  assert.equal((await (await call('projects', 'GET', undefined, cookie)).json()).projects.length, originalProjects.projects.length + 1)
   await DB.prepare('DELETE FROM managed_projects WHERE id = ?').bind(original.id).run()
   const visitor = crypto.randomUUID()
   const visitorRequest = () => new Request('https://test.example/api/visit', { method: 'POST', headers: { Origin: 'https://test.example' }, body: JSON.stringify({ visitor }) })

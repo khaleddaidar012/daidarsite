@@ -9,6 +9,13 @@ export async function onRequest(context:any) {
   shortUrl.pathname=`/${articleMatch[1]}/articles/read`;shortUrl.search=`?slug=${encodeURIComponent(articleMatch[2])}`;
   return context.next(new Request(shortUrl,request));
  }
+ const portfolioMatch=isPrimaryHost?shortUrl.pathname.match(/^\/(ar|en)\/portfolio\/([a-z0-9-]+)\/?$/):null;
+ if(portfolioMatch&&portfolioMatch[2]!=='item'){
+  const staticRes=await context.next();
+  if(staticRes.status!==404)return staticRes;
+  shortUrl.pathname=`/${portfolioMatch[1]}/portfolio/item`;shortUrl.search=`?slug=${encodeURIComponent(portfolioMatch[2])}`;
+  return context.next(new Request(shortUrl,request));
+ }
  if((['daidarsoluations.com','www.daidarsoluations.com','daidarsite2.pages.dev'].includes(shortUrl.hostname)||shortUrl.hostname.endsWith('.daidarsite2.pages.dev'))&&/^\/s\/[a-z0-9-]+\/?$/.test(shortUrl.pathname)){
   const slug=shortUrl.pathname.split('/')[2],db=env.ECOSYSTEM_STORE_DB;
   if(/^shop-\d+$/.test(slug))return new Response('Store not found',{status:404});

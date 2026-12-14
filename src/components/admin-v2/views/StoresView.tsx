@@ -10,6 +10,8 @@ import {
   Eye,
   EyeOff,
   Globe,
+  MessageCircle,
+  MessageSquare,
   PauseCircle,
   PlayCircle,
   Plus,
@@ -30,6 +32,7 @@ import type {
   StorePaymentRequestRow,
 } from '../types'
 import {openStorePreview,preferredStorefrontUrl} from '../../../../matjari/src/services/storefront-url'
+import { buildStoreWhatsAppUrl, META_BUSINESS_WHATSAPP_INBOX_URL, normalizeWhatsAppPhone } from '../../../../shared/whatsapp'
 import { adminApi } from '../api'
 import { daysUntil, formatDate, formatMoneyEGP } from '../i18n'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
@@ -344,6 +347,8 @@ export function StoresView({
   }
 
   const copyStoreLink=async(storeId:string,name:string)=>{try{await navigator.clipboard.writeText(await preferredStorefrontUrl(storeId));notify('success',ar?`تم نسخ رابط متجر «${name}»`:`Copied link for ${name}`)}catch(error){notify('error',ar?'تعذر نسخ رابط المتجر':'Unable to copy store link',error instanceof Error?error.message:undefined)}}
+  const openStoreWhatsApp=(phone:string|undefined,storeName:string)=>{const url=buildStoreWhatsAppUrl(phone,ar?`السلام عليكم، نتواصل معك من فريق دعيدر للحلول البرمجية بخصوص متجر «${storeName}».`:`Hello, contacting you from Daidar Solutions regarding "${storeName}".`);if(!url){notify('error',ar?'رقم الواتساب غير صالح':'Invalid WhatsApp number');return}window.open(url,'_blank','noopener,noreferrer')}
+  const openMetaBusinessWhatsApp=async(phone:string|undefined)=>{const normalized=normalizeWhatsAppPhone(phone);const copyVal=normalized?`+${normalized}`:String(phone||'').trim();if(copyVal){try{await navigator.clipboard.writeText(copyVal)}catch{}}notify('info',ar?`تم نسخ الرقم (${copyVal||'—'}) — الصقه في بحث واتساب داخل Meta Business Suite`:`Number (${copyVal||'—'}) copied — paste it in Meta Business Suite WhatsApp search`);window.open(META_BUSINESS_WHATSAPP_INBOX_URL,'_blank','noopener,noreferrer')}
   const previewStore=async(storeId:string)=>{try{await openStorePreview(storeId)}catch(error){notify('error',ar?'تعذر استعراض المتجر':'Unable to open store',error instanceof Error?error.message:undefined)}}
   const cancelSubscription=async()=>{if(!cancelTarget||cancelBusy)return;setCancelBusy(true);try{await adminApi.cancelStoreSubscription(cancelTarget.store.id);setCancelTarget(null);await loadAll();onDataChanged();notify('success',ar?'تم إلغاء الاشتراك مع الاحتفاظ ببيانات المتجر':'Subscription cancelled; store data retained')}catch(error){notify('error',ar?'تعذر إلغاء الاشتراك':'Cancellation failed',error instanceof Error?error.message:undefined)}finally{setCancelBusy(false)}}
 
@@ -540,6 +545,18 @@ export function StoresView({
         <ActionMenu
           locale={locale}
           items={[
+            {
+              id: 'whatsapp-direct',
+              label: ar ? 'تواصل عبر واتساب' : 'WhatsApp Merchant',
+              icon: <MessageCircle className="h-4 w-4 text-emerald-600" />,
+              onClick: () => openStoreWhatsApp(m.store.whatsapp_number, m.store.name),
+            },
+            {
+              id: 'meta-business-whatsapp',
+              label: ar ? 'تواصل عبر ميتا بيزنس (واتساب)' : 'Meta Business WhatsApp',
+              icon: <MessageSquare className="h-4 w-4 text-indigo-600" />,
+              onClick: () => void openMetaBusinessWhatsApp(m.store.whatsapp_number),
+            },
             {
               id: 'preview',
               label: ar ? 'استعراض المتجر' : 'Open Storefront',
@@ -1208,6 +1225,42 @@ export function StoresView({
                   {detailTarget.subscription?.end_date?.slice(0, 10) || '—'}
                 </p>
               </div>
+            </div>
+
+            {/* Direct WhatsApp + Meta Business Suite WhatsApp Actions */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  {ar ? 'التواصل السريع مع صاحب المتجر' : 'Quick Contact Merchant'}
+                </p>
+                <span className="font-mono text-xs font-bold text-slate-500" dir="ltr">
+                  {detailTarget.store.whatsapp_number || '—'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={!normalizeWhatsAppPhone(detailTarget.store.whatsapp_number)}
+                  onClick={() => openStoreWhatsApp(detailTarget.store.whatsapp_number, detailTarget.store.name)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <MessageCircle className="h-4 w-4 shrink-0" />
+                  <span>{ar ? 'تواصل عبر واتساب' : 'Chat on WhatsApp'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void openMetaBusinessWhatsApp(detailTarget.store.whatsapp_number)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-sm transition-colors cursor-pointer"
+                >
+                  <MessageSquare className="h-4 w-4 shrink-0" />
+                  <span>{ar ? 'ميتا بيزنس (واتساب)' : 'Meta Business WhatsApp'}</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                {ar
+                  ? 'زر «ميتا بيزنس (واتساب)» ينسخ رقم العميل تلقائيًا ويفتح بريد واتساب في Meta Business Suite لتلصق الرقم في البحث فورًا.'
+                  : 'The Meta Business button copies the phone number automatically and opens Meta Business Suite WhatsApp Inbox for instant search.'}
+              </p>
             </div>
           </div>
         )}

@@ -1,4 +1,5 @@
 import {crm,crmRights} from '../../lib/crm'
+import {storeRights} from '../../lib/store-permissions'
 import { passwordVault } from '../../lib/password-vault'
 import { staffChat } from '../../lib/staff-chat'
 import { workProjects } from '../../lib/work-projects'
@@ -30,7 +31,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
       const employee = await env.DB.prepare('SELECT * FROM employees WHERE email = ? AND active = 1').bind(body.email.trim().toLowerCase()).first<Employee>()
       const valid = await verifyPassword(body.password, employee?.password_hash || ('00'.repeat(24) + ':' + '00'.repeat(32)))
       if (!employee || !valid) return json({ error: 'بيانات الدخول غير صحيحة' }, 401)
-      Object.assign(employee,await crmRights(env,employee.id))
+      Object.assign(employee,await crmRights(env,employee.id),await storeRights(env,employee))
       const token = crypto.randomUUID() + crypto.randomUUID()
       await env.DB.batch([
         env.DB.prepare('DELETE FROM employee_sessions WHERE expires_at <= ?').bind(now),
@@ -58,53 +59,140 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
       ])
       return json({ counts: { customers: customers?.count || 0, stores: stores?.count || 0, systems: hubSubs?.count || 0, pending: (pendingHub?.count || 0) + (pendingStores?.count || 0), active: (activeHub?.count || 0) + (activeStores?.count || 0), expired: (expiredHub?.count || 0) + (expiredStores?.count || 0) } })
     }
+    const canViewStores = employee.store_view === 1 || employee.manage_store_subscriptions === 1
+    const canCreateStore = employee.store_create === 1 || employee.create_store === 1
+    const canRenewStore = employee.store_renew === 1 || employee.manage_store_subscriptions === 1
+    const canToggleStore = employee.store_toggle === 1
+    const canManageStoreTrial = employee.store_trial === 1
+    const canManageStoreDomains = employee.store_domains === 1
+    const canCancelStore = employee.store_cancel === 1
+    const canDeleteStore = employee.store_delete === 1
+    const storeActor = { id: employee.id, username: employee.email, email: employee.email, role: 'super_admin' as const, store_id: null, is_active: 1, password: '' }
+
     if (path === 'store-admin' && request.method === 'GET') {
-      if (!employee.manage_store_subscriptions) return json({ error: 'حسابك لا يملك صلاحية عرض وتجديد اشتراكات المتاجر.' }, 403)
+      if (!canViewStores) return json({ error: 'حسابك لا يملك صلاحية عرض المتاجر.' }, 403)
       if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
-      const target = new URL('/api/admin/merchants', request.url)
-      const result = await handleStoreRequest(new Request(target, request), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, { id: employee.id, username: employee.email, email: employee.email, role: 'super_admin', store_id: null, is_active: 1, password: '' })
+      const wantDeleted = new URL(request.url).searchParams.get('deleted') === '1'
+      if (wantDeleted && !canDeleteStore) return json({ error: 'حسابك لا يملك صلاحية عرض أو استعادة المتاجر المحذوفة.' }, 403)
+      const target = new URL(`/api/admin/merchants${wantDeleted ? '?deleted=1' : ''}`, request.url)
+      const result = await handleStoreRequest(new Request(target, request), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
       if (!result.ok) return result
       const data = await result.clone().json().catch(() => ({})) as Record<string, unknown>
       let renewalRequests: unknown[] = []
       let customerPaymentRequests: Array<{ id: string; store_id: string; status: string; created_at: string; has_receipt: boolean }> = []
       let customerPaymentTrackingAvailable = false
-      try {
-        const rows = await env.ECOSYSTEM_STORE_DB.prepare(`SELECT r.id,r.store_id,r.months,r.status,r.created_at,r.reviewed_at,p.status AS source_payment_status
-          FROM employee_store_renewal_requests r LEFT JOIN subscription_payment_requests p ON p.id=r.source_payment_request_id
-          WHERE r.employee_id=? ORDER BY r.created_at DESC LIMIT 100`).bind(employee.id).all()
-        renewalRequests = rows.results || []
-      } catch (error) {
-        if (!(error instanceof Error) || !/no such table/i.test(error.message)) throw error
-      }
-      try {
-        const rows = await env.ECOSYSTEM_STORE_DB.prepare(`SELECT r.id,r.store_id,r.status,r.created_at,CASE WHEN COALESCE(r.proof_base64,'')<>'' THEN 1 ELSE 0 END AS has_receipt
-          FROM subscription_payment_requests r
-          WHERE r.id=(SELECT x.id FROM subscription_payment_requests x WHERE x.store_id=r.store_id ORDER BY x.created_at DESC LIMIT 1)`).all()
-        customerPaymentRequests = (rows.results || []).map((row: any) => ({ ...row, has_receipt: !!row.has_receipt }))
-        customerPaymentTrackingAvailable = true
-      } catch (error) {
-        if (!(error instanceof Error) || !/no such table/i.test(error.message)) throw error
+      if (canRenewStore && !wantDeleted) {
+        try {
+          const rows = await env.ECOSYSTEM_STORE_DB.prepare(`SELECT r.id,r.store_id,r.months,r.status,r.created_at,r.reviewed_at,p.status AS source_payment_status
+            FROM employee_store_renewal_requests r LEFT JOIN subscription_payment_requests p ON p.id=r.source_payment_request_id
+            WHERE r.employee_id=? ORDER BY r.created_at DESC LIMIT 100`).bind(employee.id).all()
+          renewalRequests = rows.results || []
+        } catch (error) {
+          if (!(error instanceof Error) || !/no such table/i.test(error.message)) throw error
+        }
+        try {
+          const rows = await env.ECOSYSTEM_STORE_DB.prepare(`SELECT r.id,r.store_id,r.status,r.created_at,CASE WHEN COALESCE(r.proof_base64,'')<>'' THEN 1 ELSE 0 END AS has_receipt
+            FROM subscription_payment_requests r
+            WHERE r.id=(SELECT x.id FROM subscription_payment_requests x WHERE x.store_id=r.store_id ORDER BY x.created_at DESC LIMIT 1)`).all()
+          customerPaymentRequests = (rows.results || []).map((row: any) => ({ ...row, has_receipt: !!row.has_receipt }))
+          customerPaymentTrackingAvailable = true
+        } catch (error) {
+          if (!(error instanceof Error) || !/no such table/i.test(error.message)) throw error
+        }
       }
       const paymentRequestByStore = new Map(customerPaymentRequests.map(item => [item.store_id,item]))
-      const merchants = Array.isArray(data.merchants) ? data.merchants.map((merchant: any) => ({ ...merchant, customer_payment_tracking_available: customerPaymentTrackingAvailable, customer_subscription_request: paymentRequestByStore.get(merchant.store?.id) || null })) : data.merchants
+      const merchants = Array.isArray(data.merchants) ? data.merchants.map((merchant: any) => ({ ...merchant, customer_payment_tracking_available: customerPaymentTrackingAvailable, customer_subscription_request: canRenewStore ? (paymentRequestByStore.get(merchant.store?.id) || null) : null })) : data.merchants
       return json({ ...data, merchants, renewal_requests: renewalRequests })
     }
     if (path === 'store-admin' && request.method === 'POST') {
-      if (!employee.create_store) return json({ error: 'حسابك لا يملك صلاحية إنشاء متجر.' }, 403)
+      if (!canCreateStore) return json({ error: 'حسابك لا يملك صلاحية إنشاء متجر.' }, 403)
       if (!request.headers.get('Content-Type')?.startsWith('application/json')) return json({ error: 'يلزم إرسال بيانات المتجر بصيغة JSON.' }, 415)
       if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
       const body = await request.clone().json().catch(() => null) as Record<string, unknown> | null
       if (!body || typeof body.store_name !== 'string' || typeof body.activity_type !== 'string' || typeof body.whatsapp_number !== 'string' || typeof body.username !== 'string' || typeof body.password !== 'string') return json({ error: 'راجع بيانات المتجر وبيانات حساب الدخول.' }, 422)
+      const activateTrial = body.activate_trial === true && canManageStoreTrial
       const target = new URL('/api/admin/merchants', request.url)
-      const safeRequest = new Request(target, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store_name: body.store_name, activity_type: body.activity_type, whatsapp_number: body.whatsapp_number, username: body.username, password: body.password }) })
-      const result = await handleStoreRequest(safeRequest, { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, { id: employee.id, username: employee.email, email: employee.email, role: 'super_admin', store_id: null, is_active: 1, password: '' })
-      if (result.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_created_by_employee', title: 'إنشاء متجر', detail: `${employee.name} أنشأ متجرًا من لوحة الموظفين`, target: 'hub' })
+      const safeRequest = new Request(target, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store_name: body.store_name, activity_type: body.activity_type, whatsapp_number: body.whatsapp_number, email: typeof body.email === 'string' ? body.email : undefined, username: body.username, password: body.password, activate_trial: activateTrial }) })
+      const result = await handleStoreRequest(safeRequest, { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
+      if (result.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_created_by_employee', title: 'إنشاء متجر', detail: `${employee.name} أنشأ متجر «${body.store_name.trim()}» من لوحة الموظفين${activateTrial ? ' مع تجربة 14 يومًا' : ''}`, target: 'hub' })
       return result
+    }
+    if (path === 'store-admin/domains/short-link' && (request.method === 'GET' || request.method === 'PUT')) {
+      if (!canManageStoreDomains) return json({ error: 'حسابك لا يملك صلاحية إدارة الدومين والرابط المختصر.' }, 403)
+      if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
+      const target = new URL('/api/admin/domains/short-link' + new URL(request.url).search, request.url)
+      const res = await handleStoreRequest(new Request(target, request), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
+      if (request.method === 'PUT' && res.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_short_link_updated', title: 'تحديث رابط مختصر لمتجر', detail: `${employee.name} حدّث الرابط المختصر لأحد المتاجر`, target: 'hub' })
+      return res
+    }
+    if (path === 'store-admin/domains/existing' && (request.method === 'GET' || request.method === 'POST')) {
+      if (!canManageStoreDomains) return json({ error: 'حسابك لا يملك صلاحية إدارة الدومين والرابط المختصر.' }, 403)
+      if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
+      const target = new URL('/api/admin/domains/existing' + new URL(request.url).search, request.url)
+      const res = await handleStoreRequest(new Request(target, request), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
+      if (request.method === 'POST' && res.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_domain_updated', title: 'إجراء دومين لمتجر', detail: `${employee.name} نفّذ إجراء ربط/تحقق دومين لمتجر`, target: 'hub' })
+      return res
+    }
+    const storeToggleMatch = path.match(/^store-admin\/([a-zA-Z0-9-]+)\/toggle-status$/)
+    if (storeToggleMatch && request.method === 'PUT') {
+      if (!canToggleStore) return json({ error: 'حسابك لا يملك صلاحية تفعيل أو إيقاف المتاجر.' }, 403)
+      if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
+      const target = new URL(`/api/admin/merchants/${encodeURIComponent(storeToggleMatch[1])}/toggle-status`, request.url)
+      const res = await handleStoreRequest(new Request(target, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' }), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
+      if (res.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_status_toggled', title: 'تغيير حالة متجر', detail: `${employee.name} بدّل حالة تفعيل المتجر (${storeToggleMatch[1]})`, target: 'hub' })
+      return res
+    }
+    const storeTrialActivate = path.match(/^store-admin\/([a-zA-Z0-9-]+)\/activate-trial$/)
+    if (storeTrialActivate && request.method === 'POST') {
+      if (!canManageStoreTrial) return json({ error: 'حسابك لا يملك صلاحية إدارة الفترة التجريبية للمتاجر.' }, 403)
+      if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
+      const target = new URL(`/api/admin/merchants/${encodeURIComponent(storeTrialActivate[1])}/activate-trial`, request.url)
+      const res = await handleStoreRequest(new Request(target, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
+      if (res.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_trial_activated', title: 'تفعيل تجربة مجانية لمتجر', detail: `${employee.name} فعّل التجربة المجانية 14 يومًا للمتجر (${storeTrialActivate[1]})`, target: 'hub' })
+      return res
+    }
+    const storeTrialExtend = path.match(/^store-admin\/([a-zA-Z0-9-]+)\/extend-trial$/)
+    if (storeTrialExtend && request.method === 'POST') {
+      if (!canManageStoreTrial) return json({ error: 'حسابك لا يملك صلاحية تمديد الفترة التجريبية للمتاجر.' }, 403)
+      if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
+      const bodyText = await request.text()
+      const target = new URL(`/api/admin/merchants/${encodeURIComponent(storeTrialExtend[1])}/extend-trial`, request.url)
+      const res = await handleStoreRequest(new Request(target, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: bodyText }), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
+      if (res.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_trial_extended', title: 'تمديد تجربة مجانية لمتجر', detail: `${employee.name} مدّد التجربة المجانية للمتجر (${storeTrialExtend[1]})`, target: 'hub' })
+      return res
+    }
+    const storeCancelSub = path.match(/^store-admin\/([a-zA-Z0-9-]+)\/cancel-subscription$/)
+    if (storeCancelSub && request.method === 'POST') {
+      if (!canCancelStore) return json({ error: 'حسابك لا يملك صلاحية إلغاء اشتراكات المتاجر.' }, 403)
+      if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
+      const target = new URL(`/api/admin/merchants/${encodeURIComponent(storeCancelSub[1])}/cancel-subscription`, request.url)
+      const res = await handleStoreRequest(new Request(target, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
+      if (res.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_subscription_cancelled', title: 'إلغاء اشتراك متجر', detail: `${employee.name} ألغى اشتراك المتجر (${storeCancelSub[1]})`, target: 'hub' })
+      return res
+    }
+    const storeSoftDelete = path.match(/^store-admin\/([a-zA-Z0-9-]+)\/soft-delete$/)
+    if (storeSoftDelete && request.method === 'POST') {
+      if (!canDeleteStore) return json({ error: 'حسابك لا يملك صلاحية حذف المتاجر.' }, 403)
+      if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
+      const bodyText = await request.text()
+      const target = new URL(`/api/admin/merchants/${encodeURIComponent(storeSoftDelete[1])}/soft-delete`, request.url)
+      const res = await handleStoreRequest(new Request(target, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: bodyText }), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
+      if (res.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_soft_deleted', title: 'حذف متجر (قابل للاستعادة)', detail: `${employee.name} حذف المتجر (${storeSoftDelete[1]}) مؤقتًا لمدة 30 يومًا`, target: 'hub' })
+      return res
+    }
+    const storeRestoreMatch = path.match(/^store-admin\/([a-zA-Z0-9-]+)\/restore$/)
+    if (storeRestoreMatch && request.method === 'POST') {
+      if (!canDeleteStore) return json({ error: 'حسابك لا يملك صلاحية استعادة المتاجر المحذوفة.' }, 403)
+      if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
+      const target = new URL(`/api/admin/merchants/${encodeURIComponent(storeRestoreMatch[1])}/restore`, request.url)
+      const res = await handleStoreRequest(new Request(target, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), { ...env, DB: env.ECOSYSTEM_STORE_DB, READ_ONLY_PREVIEW: 'false' }, storeActor)
+      if (res.ok) await recordAdminNotification(env, { actor: employee.name, eventType: 'store_restored', title: 'استعادة متجر محذوف', detail: `${employee.name} استعاد المتجر (${storeRestoreMatch[1]})`, target: 'hub' })
+      return res
     }
     const storeRenewal = path.match(/^store-admin\/([a-zA-Z0-9-]+)\/renew-subscription$/)
     const customerReceiptDownload = path.match(/^store-admin\/([a-zA-Z0-9-]+)\/subscription-receipt$/)
     if (customerReceiptDownload && request.method === 'GET') {
-      if (!employee.manage_store_subscriptions) return json({ error: 'حسابك لا يملك صلاحية عرض إيصالات اشتراكات المتاجر.' }, 403)
+      if (!canRenewStore) return json({ error: 'حسابك لا يملك صلاحية عرض إيصالات اشتراكات المتاجر.' }, 403)
       if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
       const receipt = await env.ECOSYSTEM_STORE_DB.prepare('SELECT proof_mime,proof_base64 FROM subscription_payment_requests WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(customerReceiptDownload[1]).first<{proof_mime:string;proof_base64:string}>()
       if (!receipt?.proof_base64) return json({ error: 'لا يوجد إيصال اشتراك مرفق لهذا المتجر.' }, 404)
@@ -116,7 +204,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
       return new Response(bytes, { headers: { 'Content-Type': receipt.proof_mime, 'Content-Disposition': `attachment; filename="subscription-receipt-${customerReceiptDownload[1]}.${extension}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } })
     }
     if (storeRenewal && request.method === 'POST') {
-      if (!employee.manage_store_subscriptions) return json({ error: 'حسابك لا يملك صلاحية تجديد اشتراكات المتاجر.' }, 403)
+      if (!canRenewStore) return json({ error: 'حسابك لا يملك صلاحية تجديد اشتراكات المتاجر.' }, 403)
       if (!request.headers.get('Content-Type')?.startsWith('application/json')) return json({ error: 'يلزم إرسال بيانات التجديد بصيغة JSON.' }, 415)
       if (!env.ECOSYSTEM_STORE_DB) return json({ error: 'مصدر بيانات المتاجر غير مربوط.' }, 503)
       const raw = await request.text()

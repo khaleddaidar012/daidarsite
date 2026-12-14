@@ -336,7 +336,7 @@ export default function EmployeeDashboard() {
     ...(employee?.manage_projects === 1 ? [{ id: 'projects' as const, label: 'إدارة المشاريع', description: 'معرض أعمال دعيدر', icon: FolderKanban }] : []),
     ...(employee?.manage_articles === 1 ? [{ id: 'articles' as const, label: 'إضافة مقال', description: 'كتابة ونشر المقالات في الموقع', icon: FilePenLine }] : []),
     ...(employee?.manage_hub_subscriptions === 1 ? [{ id: 'hub' as const, label: 'اشتراكات هب', description: 'تسجيل دفعة أو تجديد', icon: CreditCard }] : []),
-    ...(employee?.create_store === 1 || employee?.manage_store_subscriptions === 1 ? [{ id: 'stores' as const, label: 'إدارة المتاجر', description: 'إنشاء متجر أو تجديد اشتراكه حسب الصلاحية', icon: Store }] : []),
+    ...((employee?.store_view === 1 || employee?.store_create === 1 || employee?.create_store === 1 || employee?.manage_store_subscriptions === 1) ? [{ id: 'stores' as const, label: 'إدارة المتاجر', description: 'عرض وإدارة المتاجر حسب صلاحياتك', icon: Store }] : []),
     ...(employee?.view_ecosystem_stats === 1 ? [{ id: 'ecosystem-stats' as const, label: 'إحصائيات المنظومة', description: 'أعداد الحسابات والمتاجر والاشتراكات', icon: BarChart3 }] : []),
     ...((employee?.add_passwords === 1 || employee?.view_passwords === 1) ? [{ id: 'passwords' as const, label: 'كلمات مرور', description: 'حسابات وروابط دخول المشاريع', icon: WalletCards }] : []),
     ...(employee?.view_d1_usage === 1 ? [{ id: 'databases' as const, label: 'سعة قواعد البيانات', description: 'المساحة المستخدمة والمتاحة', icon: Database }] : []),
@@ -361,7 +361,20 @@ export default function EmployeeDashboard() {
     {activeTab === 'projects' && employee.manage_projects === 1 && <EmployeeProjectManager />}
     {activeTab === 'articles' && employee.manage_articles === 1 && <ArticleEditorManager scope="employee" onUnauthorized={() => setEmployee(null)} />}
     {activeTab === 'hub' && employee.manage_hub_subscriptions === 1 && <HubManualSubscriptionManager scope="employee" />}
-    {activeTab === 'stores' && (employee.create_store === 1 || employee.manage_store_subscriptions === 1) && <EmployeeStoreManager createStore={employee.create_store === 1} renewSubscriptions={employee.manage_store_subscriptions === 1} />}
+    {activeTab === 'stores' && (employee.store_view === 1 || employee.store_create === 1 || employee.create_store === 1 || employee.manage_store_subscriptions === 1) && (
+      <EmployeeStoreManager
+        permissions={{
+          view: employee.store_view === 1 || employee.manage_store_subscriptions === 1,
+          create: employee.store_create === 1 || employee.create_store === 1,
+          renew: employee.store_renew === 1 || employee.manage_store_subscriptions === 1,
+          toggle: employee.store_toggle === 1,
+          trial: employee.store_trial === 1,
+          domains: employee.store_domains === 1,
+          cancel: employee.store_cancel === 1,
+          delete: employee.store_delete === 1,
+        }}
+      />
+    )}
     {activeTab === 'ecosystem-stats' && employee.view_ecosystem_stats === 1 && <EmployeeEcosystemStats />}
     {activeTab === 'passwords' && (employee.add_passwords === 1 || employee.view_passwords === 1) && <PasswordVault scope="employee" />}
     {activeTab === 'databases' && employee.view_d1_usage === 1 && <D1UsageDashboard scope="employee" />}

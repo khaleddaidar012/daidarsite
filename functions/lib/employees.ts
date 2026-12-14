@@ -1,8 +1,9 @@
 import {crmRights,ensureCrm} from './crm'
+import {ensureStorePermissions,STORE_PERMISSION_KEYS,storeRights} from './store-permissions'
 import { hash, json, type Env } from './store'
 export type WorkWindow = { start: string; end: string }
 export type WeeklyWorkWindows = Record<string, WorkWindow[]>
-export type Employee = { crm_add?:number;crm_delete?:number;crm_view?:number; crm_edit?:number; payroll_hourly_rate_piasters?: number; id: string; name: string; job_title: string; email: string; active: number; password_hash: string; created_at: number; manage_projects: number; manage_articles?: number; manage_hub_subscriptions: number; manage_store_subscriptions: number; create_store: number; view_ecosystem_stats: number; track_projects: number; view_d1_usage: number; add_passwords: number; view_passwords: number; monthly_salary_piasters: number; weekly_days_off: string; view_absences: number; view_due: number; max_daily_hours: number; max_monthly_hours: number; weekly_work_windows: string; work_schedule_locked: number; work_schedule_effective_day: string }
+export type Employee = { crm_add?:number;crm_delete?:number;crm_view?:number; crm_edit?:number; store_view?:number; store_create?:number; store_renew?:number; store_toggle?:number; store_trial?:number; store_domains?:number; store_cancel?:number; store_delete?:number; payroll_hourly_rate_piasters?: number; id: string; name: string; job_title: string; email: string; active: number; password_hash: string; created_at: number; manage_projects: number; manage_articles?: number; manage_hub_subscriptions: number; manage_store_subscriptions: number; create_store: number; view_ecosystem_stats: number; track_projects: number; view_d1_usage: number; add_passwords: number; view_passwords: number; monthly_salary_piasters: number; weekly_days_off: string; view_absences: number; view_due: number; max_daily_hours: number; max_monthly_hours: number; weekly_work_windows: string; work_schedule_locked: number; work_schedule_effective_day: string }
 export async function withHourlyRates(env: Env, employees: Employee[], month: string): Promise<Employee[]> {
   const rates = await env.DB!.prepare('SELECT employee_id,rate_piasters FROM employee_hourly_rates r WHERE month=(SELECT MAX(month) FROM employee_hourly_rates WHERE employee_id=r.employee_id AND month<=?)').bind(month).all<{employee_id:string;rate_piasters:number}>()
   const byId = new Map(rates.results.map(r => [r.employee_id,r.rate_piasters]))
@@ -39,9 +40,9 @@ export async function employeeSession(request: Request, env: Env) {
   const token = request.headers.get('Cookie')?.split(';').map(x => x.trim()).find(x => x.startsWith('daidar_employee='))?.slice('daidar_employee='.length)
   if (!token || !env.DB) return null
   const employee=await env.DB.prepare('SELECT e.* FROM employees e JOIN employee_sessions s ON s.employee_id = e.id WHERE s.token = ? AND s.expires_at > ? AND s.credential = e.password_hash AND e.active = 1').bind(await hash(token), Date.now()).first<Employee>()
-  return employee?{...employee,...await crmRights(env,employee.id)}:null
+  return employee?{...employee,...await crmRights(env,employee.id),...await storeRights(env,employee)}:null
 }
-export function safeEmployee(employee: Employee) { return { crm_add:employee.crm_add||0,crm_delete:employee.crm_delete||0,crm_view:employee.crm_view||0,crm_edit:employee.crm_edit||0,id: employee.id, name: employee.name, job_title: employee.job_title, email: employee.email, active: employee.active, manage_projects: employee.manage_projects, manage_articles: employee.manage_articles || 0, manage_hub_subscriptions: employee.manage_hub_subscriptions, manage_store_subscriptions: employee.manage_store_subscriptions || 0, create_store: employee.create_store || 0, view_ecosystem_stats: employee.view_ecosystem_stats || 0, view_d1_usage: employee.view_d1_usage, add_passwords: employee.add_passwords || 0, view_passwords: employee.view_passwords || 0, track_projects: employee.track_projects, view_absences: employee.view_absences, view_due: employee.view_due, weekly_days_off: parseDaysOff(employee.weekly_days_off), max_daily_hours: employee.max_daily_hours || 4, max_monthly_hours: employee.max_monthly_hours || 104, weekly_work_windows: parseWorkWindows(employee.weekly_work_windows), work_schedule_locked: employee.work_schedule_locked === 1, work_schedule_effective_day: employee.work_schedule_effective_day || '' } }
+export function safeEmployee(employee: Employee) { return { crm_add:employee.crm_add||0,crm_delete:employee.crm_delete||0,crm_view:employee.crm_view||0,crm_edit:employee.crm_edit||0,store_view:employee.store_view??(employee.manage_store_subscriptions||0),store_create:employee.store_create??(employee.create_store||0),store_renew:employee.store_renew??(employee.manage_store_subscriptions||0),store_toggle:employee.store_toggle||0,store_trial:employee.store_trial||0,store_domains:employee.store_domains||0,store_cancel:employee.store_cancel||0,store_delete:employee.store_delete||0,id: employee.id, name: employee.name, job_title: employee.job_title, email: employee.email, active: employee.active, manage_projects: employee.manage_projects, manage_articles: employee.manage_articles || 0, manage_hub_subscriptions: employee.manage_hub_subscriptions, manage_store_subscriptions: employee.manage_store_subscriptions || 0, create_store: employee.create_store || 0, view_ecosystem_stats: employee.view_ecosystem_stats || 0, view_d1_usage: employee.view_d1_usage, add_passwords: employee.add_passwords || 0, view_passwords: employee.view_passwords || 0, track_projects: employee.track_projects, view_absences: employee.view_absences, view_due: employee.view_due, weekly_days_off: parseDaysOff(employee.weekly_days_off), max_daily_hours: employee.max_daily_hours || 4, max_monthly_hours: employee.max_monthly_hours || 104, weekly_work_windows: parseWorkWindows(employee.weekly_work_windows), work_schedule_locked: employee.work_schedule_locked === 1, work_schedule_effective_day: employee.work_schedule_effective_day || '' } }
 
 export function parseWorkWindows(value: unknown): WeeklyWorkWindows {
   try {
@@ -240,7 +241,7 @@ export async function adminEmployees(request: Request, env: Env, path: string) {
   if (path !== 'employees') return json({ error: 'غير مسموح' }, 405)
   if (request.method === 'GET') {
     const rows = await env.DB!.prepare('SELECT id, name, job_title, email, active, manage_projects, manage_articles, manage_hub_subscriptions, manage_store_subscriptions, create_store, view_ecosystem_stats, track_projects, view_d1_usage, add_passwords, view_passwords, monthly_salary_piasters, weekly_days_off, view_absences, view_due,max_daily_hours,max_monthly_hours,weekly_work_windows,work_schedule_locked,work_schedule_effective_day FROM employees ORDER BY created_at').all<Employee>()
-    for(const row of rows.results)Object.assign(row,await crmRights(env,row.id))
+    for(const row of rows.results)Object.assign(row,await crmRights(env,row.id),await storeRights(env,row))
     return json({ employees: (await withHourlyRates(env,rows.results,cairoDay().slice(0,7))).map(row => ({ ...row, manage_articles: row.manage_articles || 0, weekly_days_off: parseDaysOff(row.weekly_days_off), weekly_work_windows: parseWorkWindows(row.weekly_work_windows), work_schedule_locked: row.work_schedule_locked === 1 })) })
   }
   if (request.method === 'DELETE') {
@@ -264,7 +265,7 @@ export async function adminEmployees(request: Request, env: Env, path: string) {
     if (body.id && !existing) return json({ error: 'الموظف غير موجود' }, 404)
     if ((!existing || body.password) && (typeof body.password !== 'string' || body.password.length < 12 || body.password.length > 256)) return json({ error: 'كلمة المرور يجب أن تكون بين ١٢ و٢٥٦ حرفًا' }, 422)
     if (body.active !== undefined && ![0, 1].includes(body.active)) return json({ error: 'حالة غير صحيحة' }, 422)
-    for (const key of ['add_passwords', 'view_passwords', 'track_projects', 'manage_projects', 'manage_articles', 'manage_hub_subscriptions', 'manage_store_subscriptions', 'create_store', 'view_ecosystem_stats', 'view_d1_usage', 'view_absences', 'view_due']) if (body[key] !== undefined && ![0, 1].includes(body[key])) return json({ error: 'صلاحية موظف غير صحيحة' }, 422)
+    for (const key of ['add_passwords', 'view_passwords', 'track_projects', 'manage_projects', 'manage_articles', 'manage_hub_subscriptions', 'manage_store_subscriptions', 'create_store', ...STORE_PERMISSION_KEYS, 'view_ecosystem_stats', 'view_d1_usage', 'view_absences', 'view_due']) if (body[key] !== undefined && ![0, 1].includes(body[key])) return json({ error: 'صلاحية موظف غير صحيحة' }, 422)
     if (body.monthly_salary_piasters !== undefined && (!Number.isSafeInteger(body.monthly_salary_piasters) || body.monthly_salary_piasters < 0 || body.monthly_salary_piasters > 10000000000)) return json({ error: 'المرتب الشهري غير صحيح' }, 422)
     for (const key of ['max_daily_hours', 'max_monthly_hours']) if (body[key] !== undefined && (typeof body[key] !== 'number' || !Number.isFinite(body[key]) || body[key] <= 0 || body[key] > (key === 'max_daily_hours' ? 24 : 744))) return json({ error: 'حد ساعات العمل غير صحيح' }, 422)
     if (body.weekly_days_off !== undefined && (!Array.isArray(body.weekly_days_off) || body.weekly_days_off.length > 6 || body.weekly_days_off.some((day: unknown) => !Number.isInteger(day) || (day as number) < 0 || (day as number) > 6) || new Set(body.weekly_days_off).size !== body.weekly_days_off.length)) return json({ error: 'اختار أيام راحة أسبوعية صحيحة (بحد أقصى ٦ أيام)' }, 422)
@@ -281,8 +282,8 @@ export async function adminEmployees(request: Request, env: Env, path: string) {
     const manageProjects = body.manage_projects ?? existing?.manage_projects ?? 0
     const manageArticles = body.manage_articles ?? existing?.manage_articles ?? 0
     const manageHubSubscriptions = body.manage_hub_subscriptions ?? existing?.manage_hub_subscriptions ?? 0
-    const manageStoreSubscriptions = body.manage_store_subscriptions ?? existing?.manage_store_subscriptions ?? 0
-    const createStore = body.create_store ?? existing?.create_store ?? 0
+    const manageStoreSubscriptions = body.store_renew ?? body.manage_store_subscriptions ?? existing?.manage_store_subscriptions ?? 0
+    const createStore = body.store_create ?? body.create_store ?? existing?.create_store ?? 0
     const viewEcosystemStats = body.view_ecosystem_stats ?? existing?.view_ecosystem_stats ?? 0
     const trackProjects = body.track_projects ?? existing?.track_projects ?? 0
     const viewD1Usage = body.view_d1_usage ?? existing?.view_d1_usage ?? 0
@@ -304,6 +305,20 @@ export async function adminEmployees(request: Request, env: Env, path: string) {
       const view=body.crm_view??old.crm_view,add=body.crm_add??old.crm_add,edit=body.crm_edit??old.crm_edit,remove=body.crm_delete??old.crm_delete;
       if([view,add,edit,remove].some(v=>![0,1].includes(v))||((add||edit||remove)&&!view))return json({error:'صلاحيات CRM تستلزم المشاهدة أولًا'},422)
       statements.push(env.DB!.prepare('INSERT INTO crm_permissions(employee_id,can_view,can_add,can_edit,can_delete) VALUES(?,?,?,?,?) ON CONFLICT(employee_id) DO UPDATE SET can_view=excluded.can_view,can_add=excluded.can_add,can_edit=excluded.can_edit,can_delete=excluded.can_delete').bind(id,view,add,edit,remove))
+    }
+    if([...STORE_PERMISSION_KEYS,'create_store','manage_store_subscriptions'].some(k=>body[k]!==undefined)){
+      await ensureStorePermissions(env);
+      const old=await storeRights(env,{id:String(id),create_store:existing?.create_store,manage_store_subscriptions:existing?.manage_store_subscriptions});
+      const sv=body.store_view??(body.manage_store_subscriptions===1?1:old.store_view);
+      const sc=body.store_create??body.create_store??old.store_create;
+      const sr=body.store_renew??body.manage_store_subscriptions??old.store_renew;
+      const st=body.store_toggle??old.store_toggle;
+      const str=body.store_trial??old.store_trial;
+      const sd=body.store_domains??old.store_domains;
+      const sx=body.store_cancel??old.store_cancel;
+      const sdel=body.store_delete??old.store_delete;
+      if([sv,sc,sr,st,str,sd,sx,sdel].some(v=>![0,1].includes(v))||((sr||st||str||sd||sx||sdel)&&!sv))return json({error:'صلاحيات إدارة المتاجر تستلزم صلاحية المشاهدة أولًا'},422)
+      statements.push(env.DB!.prepare('INSERT INTO employee_store_permissions(employee_id,can_view,can_create,can_renew,can_toggle,can_trial,can_domains,can_cancel,can_delete) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(employee_id) DO UPDATE SET can_view=excluded.can_view,can_create=excluded.can_create,can_renew=excluded.can_renew,can_toggle=excluded.can_toggle,can_trial=excluded.can_trial,can_domains=excluded.can_domains,can_cancel=excluded.can_cancel,can_delete=excluded.can_delete').bind(id,sv,sc,sr,st,str,sd,sx,sdel))
     }
     if (body.hourly_rate_piasters !== undefined || !existing) statements.push(env.DB!.prepare('INSERT INTO employee_hourly_rates(employee_id,month,rate_piasters,updated_at) VALUES(?,?,?,?) ON CONFLICT(employee_id,month) DO UPDATE SET rate_piasters=excluded.rate_piasters,updated_at=excluded.updated_at').bind(id,cairoDay().slice(0,7),body.hourly_rate_piasters ?? Math.round(salary/maxMonthly),Date.now()))
     await env.DB!.batch(statements)
