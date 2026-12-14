@@ -55,13 +55,26 @@ async function main() {
   const meta = metaLandingEvent(metaEnv,request('marketing'),'campaign_visit','test-a');
   const originalFetch = global.fetch;
   let sent;
-  global.fetch = async (_url, options) => { sent=JSON.parse(options.body).data[0]; return new Response('{}'); };
+  global.fetch = async (_url, options) => { sent=JSON.parse(options.body); return new Response('{}'); };
   try { await sendMetaGrowth(metaEnv,request('marketing'),meta); }
   finally { global.fetch = originalFetch; }
-  assert.equal(sent.event_id,meta.eventId);
-  assert.equal(sent.event_name,'PageView');
-  assert.equal(sent.user_data.client_ip_address,undefined);
-  assert.equal(sent.user_data.external_id[0].length,64);
+  assert.equal(sent.data[0].event_id,meta.eventId);
+  assert.equal(sent.data[0].event_name,'PageView');
+  assert.equal(sent.data[0].user_data.client_ip_address,undefined);
+  assert.equal(sent.data[0].user_data.external_id[0].length,64);
+  assert.equal(sent.test_event_code,undefined);
+
+  const { CRO_PREVIEW_ORIGIN } = load('shared/cro-preview.ts');
+  const previewRequest = new Request(CRO_PREVIEW_ORIGIN+'/api/store/events', { headers:request('marketing').headers });
+  sent = undefined;
+  global.fetch = async (_url, options) => { sent = JSON.parse(options.body); return new Response('{}'); };
+  try {
+    assert.equal(await sendMetaGrowth(metaEnv,previewRequest,meta),false);
+    assert.equal(sent,undefined);
+    assert.equal(await sendMetaGrowth({...metaEnv,MATJARI_META_TEST_EVENT_CODE:'TEST123'},previewRequest,meta),true);
+    assert.equal(sent.test_event_code,'TEST123');
+    assert.equal(sent.data[0].event_source_url,CRO_PREVIEW_ORIGIN+'/ar/hub/stores');
+  } finally { global.fetch = originalFetch; }
 
   const add = sqlite.prepare("INSERT INTO conversion_events(id,dedupe_key,event_name,source,store_id,is_test,is_demo,created_at,meta_json) VALUES(?,?,?,'server',?,?,?,datetime('now',?),?)");
   for(const [key,event,store,time,demo] of [

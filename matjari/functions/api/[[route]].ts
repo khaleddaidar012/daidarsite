@@ -1,5 +1,6 @@
 import { storeFunnelAnalytics } from '../../lib/funnel-analytics';
 import { currentActor, publicUser, newSession, passwordHash, passwordMatches, digest, token, cookie, rateLimit, type Actor } from '../../lib/auth';
+import { CRO_PREVIEW_ORIGIN } from '../../../shared/cro-preview';
 import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from '../../../shared/growth-meta';
 import { growthReport } from '../../lib/growth-report';
 import { sanitizeUtmValue } from '../../../shared/utm';
@@ -718,7 +719,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         ? metaLandingEvent(env, request, eventName, dedupeKey)
         : null;
       if (meta && recorded) await sendMetaGrowth(env, request, meta);
-      return new Response(JSON.stringify({ success: true, recorded, deduplicated: !recorded, meta:recorded ? meta : null }), { headers });
+      return new Response(JSON.stringify({ success: true, recorded, deduplicated: !recorded, meta:recorded && url.origin !== CRO_PREVIEW_ORIGIN ? meta : null }), { headers });
     }
     if (path === 'orders/track' && method === 'GET') {
       await ensureM14M15Tables(db);

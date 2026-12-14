@@ -203,6 +203,25 @@ async function test(){
  assert.equal(reviewEnv.HUB_GOOGLE_CLIENT_ID,undefined);
  assert.equal(reviewEnv.KASHIER_MODE,'test');
  assert.equal(reviewEnv.MATJARI_META_ENABLED,'0');
+ const configuredPreview=croPreviewEnv({
+   ...hubEnv,
+   CRO_PREVIEW_GOOGLE_CLIENT_ID:'preview-test',
+   CRO_PREVIEW_GOOGLE_CLIENT_SECRET:'preview-fixture',
+   CRO_PREVIEW_META_PIXEL_ID:'123456',
+   CRO_PREVIEW_META_CAPI_TOKEN:'preview-meta-fixture',
+   CRO_PREVIEW_META_GRAPH_VERSION:'v25.0',
+ },CRO_PREVIEW_ORIGIN);
+ assert.equal(configuredPreview.MATJARI_META_ENABLED,'0');
+ const activePreview=croPreviewEnv({
+   ...configuredPreview,
+   CRO_PREVIEW_META_TEST_EVENT_CODE:'TEST123',
+ },CRO_PREVIEW_ORIGIN);
+ assert.equal(activePreview.MATJARI_META_ENABLED,'1');
+ const previewOauth=await eco.ecosystem(new Request(CRO_PREVIEW_ORIGIN+'/api/ecosystem/google'),activePreview,hubAdapter);
+ const previewAuthorize=new URL(previewOauth.headers.get('Location'));
+ assert.equal(previewAuthorize.searchParams.get('client_id'),'preview-test');
+ assert.equal(previewAuthorize.searchParams.get('redirect_uri'),CRO_PREVIEW_ORIGIN+'/api/ecosystem/google/callback');
+ assert.equal(previewAuthorize.searchParams.get('code_challenge_method'),'S256');
  assert.equal(croPreviewEnv(hubEnv,'https://daidarsoluations.com'),hubEnv);
  assert.equal(croPreviewEnv(hubEnv,CRO_PREVIEW_ORIGIN+'.evil.example'),hubEnv);
  const previewStoreEndpoint=load('functions/api/store/[[path]].ts');

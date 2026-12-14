@@ -261,12 +261,12 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
   const [externalLogin, setExternalLogin] = useState<{ url: string; android: string }>()
   const [linkCopied, setLinkCopied] = useState(false)
   useEffect(() => {
-    if (location.origin === CRO_PREVIEW_ORIGIN) { setPreviewEmailOnly(true); return }
+    const preview = location.origin === CRO_PREVIEW_ORIGIN
     const loginQuery = new URLSearchParams(location.search)
     const googleQuery = new URLSearchParams({ locale })
     if (loginQuery.has('ecosystem_resume')) googleQuery.set('resume', '1')
     else googleQuery.set('return_to', safeHubReturn(loginQuery.get('return_to')) || `/${locale}/hub/dashboard`)
-    const endpoint = process.env.NEXT_PUBLIC_ECOSYSTEM_ENABLED === '1' ? '/api/ecosystem/google' : '/api/hub/google'
+    const endpoint = preview || process.env.NEXT_PUBLIC_ECOSYSTEM_ENABLED === '1' ? '/api/ecosystem/google' : '/api/hub/google'
     const inApp = detectInAppBrowser({ referrer: document.referrer })
     if (!inApp.isInApp && !loginQuery.has('external_browser_required')) {
       setGoogleHref(endpoint + '?' + googleQuery.toString())
@@ -280,6 +280,18 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
     const url = growthHandoff(new URL(path, location.origin)).href
     setExternalLogin({ url, android: /Android/i.test(navigator.userAgent) ? buildAndroidChromeIntentUrl(url, false) : '' })
   }, [locale])
+  useEffect(() => {
+    if (location.origin !== CRO_PREVIEW_ORIGIN) return
+    setPreviewEmailOnly(true)
+    const controller = new AbortController()
+    fetch('/api/ecosystem/config', { cache: 'no-store', signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(config => {
+        if (!controller.signal.aborted) setPreviewEmailOnly(config?.google !== true)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
   const title = mode === 'login' ? t.login : mode === 'signup' ? t.signup : mode === 'set-password' ? (ar ? 'اختيار كلمة مرور جديدة' : 'Choose a new password') : t.reset
   const subtitle = mode === 'reset'
     ? (ar ? 'أدخل بريدك الإلكتروني المسجّل لإرسال رابط إعادة التعيين.' : 'Enter your registered email to receive a reset link.')

@@ -1,3 +1,4 @@
+import { CRO_PREVIEW_ORIGIN } from './cro-preview';
 import { growthConsent, growthContextFromCookies } from './growth-context';
 
 export interface MetaGrowthEnv {
@@ -29,6 +30,9 @@ export async function sendMetaGrowth(
   const version = env.MATJARI_META_GRAPH_VERSION;
   const cookie = request.headers.get('Cookie') || '';
   if (!token || !version || !/^v\d+\.\d+$/.test(version) || growthConsent(cookie) !== 'marketing') return false;
+  const preview = new URL(request.url).origin === CRO_PREVIEW_ORIGIN;
+  if (preview && !env.MATJARI_META_TEST_EVENT_CODE?.trim()) return false;
+  const sourceOrigin = preview ? CRO_PREVIEW_ORIGIN : 'https://daidarsoluations.com';
   const context = growthContextFromCookies(cookie);
   if (!context) return false;
   try {
@@ -40,7 +44,7 @@ export async function sendMetaGrowth(
       body: JSON.stringify({
         data: [{
           event_name:event.name, event_id:event.eventId, event_time:Math.floor(Date.now()/1000),
-          event_source_url:'https://daidarsoluations.com'+context.landing, action_source:'website',
+          event_source_url:sourceOrigin+context.landing, action_source:'website',
           user_data:{ external_id:[visitorHash], client_user_agent:(request.headers.get('User-Agent') || '').slice(0,512) },
           ...(event.value !== undefined ? { custom_data:{value:event.value,currency:'EGP'} } : {}),
         }],

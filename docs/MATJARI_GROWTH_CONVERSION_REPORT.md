@@ -50,6 +50,13 @@
 4. اختبر فعليًا Facebook وInstagram على iOS وAndroid وSafari على جهاز Apple. اختبارات المعاينة استخدمت ملفات الأجهزة في Chromium. لم تُرسل دفعة حقيقية أو رسالة WhatsApp من هذه المهمة.
 5. اعمل اختبار قبول باستخدام Google حقيقي بحساب معاينة، وتحقق من Events Manager، ثم اجمع Core Web Vitals ميدانية قبل الترقية إلى الإنتاج. إعدادات OAuth الحالية لم تُبدّل ولم تُضعف ضوابط state وPKCE.
 
+### Google وMeta على معاينة CRO
+
+- في Google Auth Platform أنشئ OAuth Client من نوع Web للمعاينة، وسجّل رابط الرجوع الكامل `https://codex-matjari-growth-cro.daidarsite2.pages.dev/api/ecosystem/google/callback`. أضف بريد QA إلى Test users إذا كان التطبيق في وضع Testing.
+- في بيئة **Preview** لمشروع Cloudflare Pages `daidarsite2` عرّف `CRO_PREVIEW_GOOGLE_CLIENT_ID` واحفظ `CRO_PREVIEW_GOOGLE_CLIENT_SECRET` كسر. لا تستخدم بيانات عميل الإنتاج في المعاينة.
+- في Meta Events Manager استخدم Dataset مستقل للاختبار. عرّف `CRO_PREVIEW_META_PIXEL_ID` و`CRO_PREVIEW_META_GRAPH_VERSION` و`CRO_PREVIEW_META_TEST_EVENT_CODE` في نفس بيئة Preview، واحفظ `CRO_PREVIEW_META_CAPI_TOKEN` كسر. تحقّق من أحداث السيرفر في Test events بعد الموافقة على قياس الإعلانات. المعاينة تستخدم CAPI فقط حتى لا ترسل نسخة Pixel من المتصفح.
+- أعد نشر فرع `codex/matjari-growth-cro` بعد ضبط القيم. تحقّق من ظهور Google ثم أكمل التسجيل بحساب QA حتى الوصول إلى المتجر. تبقى إعدادات الإنتاج منفصلة.
+
 ## تشغيل الاختبارات
 
 - node scripts/test-matjari-growth.cjs
