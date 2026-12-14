@@ -156,6 +156,9 @@ async function run() {
     await call('events', 'POST', { event_name: 'campaign_visit', dedupe_key: 'visit:sess-1' })
   );
   assert.equal(ev1Replay.deduplicated, true);
+  const keyWithDigits = 'store_previewed:global:12345678-1234-4321-9876-123456789012';
+  assert.equal((await jsonOk(await call('events','POST',{event_name:'store_previewed',dedupe_key:keyWithDigits}))).recorded,true);
+  assert.equal((await jsonOk(await call('events','POST',{event_name:'store_previewed',dedupe_key:keyWithDigits}))).deduplicated,true);
 
   // Admin internal event + demo event + test event -> excluded from real funnel counts!
   await jsonOk(await call('events', 'POST', { event_name: 'campaign_visit', dedupe_key: 'visit:admin-1' }, adminCookie));

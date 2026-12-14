@@ -693,7 +693,9 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if (!isClientAllowedEvent(eventName)) {
         return fail('نوع الحدث غير مدعوم', 400);
       }
-      const dedupeKey = sanitizeDedupeKey(body?.dedupe_key) || `${eventName}:${crypto.randomUUID()}`;
+      const key = typeof body?.dedupe_key === 'string' ? body.dedupe_key : '';
+      const generatedKey = /^[a-z_]+:(?:global|store-[a-z0-9-]+):[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key) && key.startsWith(eventName + ':');
+      const dedupeKey = generatedKey ? key : sanitizeDedupeKey(key) || `${eventName}:${crypto.randomUUID()}`;
       const storeId = actor?.store_id && actor.store_id === body?.store_id ? actor.store_id : null;
       const isInternal = actor?.role === 'super_admin' || body?.is_internal === true;
       const isDemo = eventName !== 'demo_opened' && Boolean(body?.is_demo || isDemoStoreId(storeId));
@@ -2166,7 +2168,9 @@ async function recordConversionEvent(
     await ensureM14M15Tables(db);
     const utm = sanitizeEventUtm(opts.utm);
     const meta = sanitizeEventMeta(opts.meta);
-    const dedupe = sanitizeDedupeKey(opts.dedupe_key) || `${opts.event_name}:${crypto.randomUUID()}`;
+    // Server keys contain trusted record IDs. A numeric UUID segment is not client-supplied PII.
+    const suppliedKey = /^[A-Za-z0-9:_-]{4,120}$/.test(opts.dedupe_key) ? opts.dedupe_key : null;
+    const dedupe = suppliedKey || `${opts.event_name}:${crypto.randomUUID()}`;
     const res = await db.prepare(`
       INSERT OR IGNORE INTO conversion_events (
         id, dedupe_key, event_name, source, actor_type, is_internal, is_demo, is_test,
