@@ -80,12 +80,23 @@ export function GrowthDashboard({ data, ar, onSaved }: { data: GrowthData; ar: b
         <button type="submit" disabled={saving} className="rounded bg-sky-700 px-3 py-1 text-sm font-bold text-white">{text('حفظ التكلفة','Save spend')}</button>
       </form>
       {feedback && <p className="mb-2 text-sm" role="status">{feedback}</p>}
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs"><thead><tr><th scope="col" className="p-2 text-start">{text('المصدر / الحملة','Source / Campaign')}</th>
-          {campaignCols.map(([key,a,b]) => <th key={key} scope="col" className="p-2">{text(a,b)}</th>)}</tr></thead>
-          <tbody>{data.campaigns.map(row => <tr key={row.source+'|'+row.campaign} className="border-t"><th className="whitespace-nowrap p-2 text-start" scope="row">{row.source} / {row.campaign}</th>
-            {campaignCols.map(([key]) => <td className="p-2 text-center" key={key}>{metric(key === 'spend' && typeof row.spend === 'number' ? row.spend/100 : typeof row[key] === 'number' ? row[key] : null)}</td>)}</tr>)}</tbody></table>
-      </div>
+      {[campaignCols.slice(0, 10), campaignCols.slice(10)].map((columns, index) => (
+        <div key={columns[0][0]} className="mt-3 overflow-x-auto" tabIndex={0} aria-label={index === 0 ? text('نشاط الحملات', 'Campaign activity') : text('تكاليف وعائد الحملات', 'Campaign costs and return')}>
+          <table className="w-full text-xs">
+            <caption className="pb-1 text-start text-xs font-bold">{index === 0 ? text('النشاط والتحويلات', 'Activity and conversions') : text('التكلفة والعائد', 'Costs and return')}</caption>
+            <thead><tr><th scope="col" className="p-2 text-start">{text('المصدر / الحملة','Source / Campaign')}</th>
+              {columns.map(([key,a,b]) => <th key={key} scope="col" className="p-2">{text(a,b)}</th>)}
+            </tr></thead>
+            <tbody>{data.campaigns.map(row => <tr key={row.source+'|'+row.campaign} className="border-t">
+              <th className="whitespace-nowrap p-2 text-start" scope="row">{row.source} / {row.campaign}</th>
+              {columns.map(([key]) => {
+                const value = row[key];
+                return <td className="p-2 text-center" key={key}>{metric(typeof value !== 'number' ? null : key === 'spend' ? value/100 : value)}</td>
+              })}
+            </tr>)}</tbody>
+          </table>
+        </div>
+      ))}
     </section>
     <section>
       <h3 className="mb-2 font-bold">{text('التجارب حسب شهر البداية', 'Trials by start month')}</h3>
@@ -111,7 +122,7 @@ export function GrowthDashboard({ data, ar, onSaved }: { data: GrowthData; ar: b
         {data.devices.map(row => <p key={row.device+row.browser} className="text-sm">{row.device} / {row.browser} · {metric(typeof row.visitors === 'number' ? row.visitors : null)} {text('زوار','visitors')} · {metric(typeof row.signed_in === 'number' ? row.signed_in : null)} {text('دخلوا','signed in')}</p>)}
       </div>
       <div><h3 className="font-bold">{text('أسباب تعثر الدخول','Sign-in issues')}</h3>
-        {data.failures.map(row => <p key={row.reason} className="text-sm">{row.reason} · {metric(row.count)}</p>)}
+        {data.failures.map(row => <p key={row.reason} className="text-sm">{row.reason === 'cancelled' ? text('إلغاء من المستخدم','Cancelled') : row.reason === 'unavailable' ? text('الخدمة غير متاحة','Unavailable') : row.reason === 'conflict' ? text('تعارض في ربط الحساب','Account link conflict') : text('تعذر التحقق','Verification failed')} · {metric(row.count)}</p>)}
       </div>
     </section>
   </section>

@@ -409,7 +409,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       await saveGrowthContext(db, request, `store_created:${id}`);
       if(autoStartTrial){
         await recordConversionEvent(db,{event_name:'store_published',dedupe_key:`store_published:${id}`,source:'server',store_id:id,actor_id:actor.id,actor_type:'merchant'});
-        await recordConversionEvent(db,{event_name:'trial_published',dedupe_key:`trial_published:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm,meta:{duration_days:TRIAL_DURATION_DAYS,end_date:trialEndIso,auto_started:true}});
+        await recordConversionEvent(db,{event_name:'trial_published',dedupe_key:`trial_published:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:growthContextFromCookies(request.headers.get('Cookie')||'')?.last,meta:{duration_days:TRIAL_DURATION_DAYS,end_date:trialEndIso,auto_started:true}});
       }
       if(autoStartTrial){
         const meta=metaLandingEvent(env,request,'trial_published',`trial_published:${id}`);
@@ -1154,9 +1154,9 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const createdStore = await db.prepare('SELECT * FROM stores WHERE id = ?').bind(storeId).first();
         const createdUser = await db.prepare('SELECT id, username, email, role, store_id, is_active FROM users WHERE id = ?').bind(userId).first();
         const createdSub = await db.prepare('SELECT * FROM subscriptions WHERE id = ?').bind(subId).first();
-        await recordConversionEvent(db, { event_name: 'store_created', dedupe_key: `store_created:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm, meta: { theme_id: resolvedTheme, auto_trial: autoStartTrial } });
+        await recordConversionEvent(db, { event_name: 'store_created', dedupe_key: `store_created:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: growthContextFromCookies(request.headers.get('Cookie') || '')?.last, meta: { theme_id: resolvedTheme, auto_trial: autoStartTrial } });
         if (autoStartTrial) {
-          await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm, meta: { duration_days: TRIAL_DURATION_DAYS, end_date: trialEndIso, auto_started: true } });
+          await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: growthContextFromCookies(request.headers.get('Cookie') || '')?.last, meta: { duration_days: TRIAL_DURATION_DAYS, end_date: trialEndIso, auto_started: true } });
         }
         if (normalizeWhatsAppPhone(whatsapp_number)) {
           await recordConversionEvent(db, { event_name: 'order_contact_ready', dedupe_key: `order_contact_ready:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm });

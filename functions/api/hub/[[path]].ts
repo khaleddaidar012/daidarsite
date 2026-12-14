@@ -131,7 +131,12 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
         if(merchant.store_id)await syncStoreResource({...env,DB:env.ECOSYSTEM_STORE_DB!},merchant.store_id)
         return json({success:true,loginSystem:'store'},200,{'Set-Cookie':cookie})
       }
-      if(!hubMatch||!user?.active)return json({error:'البريد الإلكتروني / اسم المستخدم أو كلمة المرور غير صحيحة.'},401)
+      if(!hubMatch||!user?.active){
+        if(ecoRead(request,'__Host-eco_pending')){
+          await recordGrowthAuth(env.ECOSYSTEM_STORE_DB,request,'auth_failed',{reason:'failed'})
+        }
+        return json({error:'البريد الإلكتروني / اسم المستخدم أو كلمة المرور غير صحيحة.'},401)
+      }
       return await sessionResponse(request, env, user.id, now, body.link_identity===true)
     }
     if (path === 'password-reset' && request.method === 'POST') {
