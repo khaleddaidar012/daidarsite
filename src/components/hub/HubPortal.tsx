@@ -1,6 +1,7 @@
 'use client'
 
 import SystemManagementService from './SystemManagementService'
+import { CRO_PREVIEW_ORIGIN } from '../../../shared/cro-preview'
 import { growthHandoff } from '../../../shared/growth-context'
 import { buildAndroidChromeIntentUrl, detectInAppBrowser } from '../../../matjari/src/lib/pwa-browser'
 import BasicOrderFlow from './BasicOrderFlow'
@@ -256,9 +257,11 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
   )
   useEffect(() => { const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; if (reduce) return; const timer = setInterval(() => setTag(v => (v + 1) % 2), 4200); return () => clearInterval(timer) }, [])
   const [googleHref, setGoogleHref] = useState<string>()
+  const [previewEmailOnly, setPreviewEmailOnly] = useState(false)
   const [externalLogin, setExternalLogin] = useState<{ url: string; android: string }>()
   const [linkCopied, setLinkCopied] = useState(false)
   useEffect(() => {
+    if (location.origin === CRO_PREVIEW_ORIGIN) { setPreviewEmailOnly(true); return }
     const loginQuery = new URLSearchParams(location.search)
     const googleQuery = new URLSearchParams({ locale })
     if (loginQuery.has('ecosystem_resume')) googleQuery.set('resume', '1')
@@ -338,7 +341,9 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
               </button>
             </div>
 
-            {externalLogin ? (
+            {previewEmailOnly ? (
+              <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm">{ar ? 'استخدم بريدًا تجريبيًا وكلمة مرور للمعاينة.' : 'Use a test email and password in this preview.'}</p>
+            ) : externalLogin ? (
               <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm">
                 <p>{ar ? 'كمّل بالبريد وكلمة المرور هنا، أو افتح المتصفح الخارجي للدخول بـGoogle.' : 'Continue with email and password here, or open your browser for Google sign-in.'}</p>
                 <p className="text-xs">{ar ? 'على آيفون انسخ رابط المتابعة أدناه وافتحه في Safari. على أندرويد استخدم زر Chrome أو انسخ الرابط.' : 'On iPhone, copy the link below into Safari. On Android, use the Chrome button or copy the link.'}</p>

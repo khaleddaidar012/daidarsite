@@ -1,3 +1,5 @@
+import { croPreviewEnv } from '../../../shared/cro-preview';
+import { croDemoResponse } from '../../lib/cro-demo';
 import { ecosystem } from '../../../shared/ecosystem';
 import { handleStoreRequest } from '../../../matjari/functions/api/[[route]]';
 import { storeAdapter } from '../../../matjari/lib/ecosystem';
@@ -6,9 +8,11 @@ type StoreEnv = Record<string, any> & { ECOSYSTEM_STORE_DB?: any };
 
 export async function onRequest({ request, env }: { request: Request; env: StoreEnv }) {
   const url = new URL(request.url);
+  const demo = await croDemoResponse(request);
+  if (demo) return demo;
   const localPath = url.pathname.replace(/^\/api\/store\/?/, '');
   const storeEnv = {
-    ...env,
+    ...croPreviewEnv(env, url.origin),
     DB: env.ECOSYSTEM_STORE_DB,
     ECOSYSTEM_CLIENT: 'store',
     ECOSYSTEM_STORE_ORIGIN: url.origin,

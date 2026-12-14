@@ -1,3 +1,4 @@
+import { croPreviewEnv } from '../../../shared/cro-preview'
 import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from '../../../shared/growth-meta'
 import { recordGrowthAuth } from '../../../shared/growth-server'
 import { BASIC_ACTIVITIES, BASIC_MONTHLY_PRICE, normalizeTransferPhone, validTransferPhone } from '../../../src/lib/hub-basic'
@@ -10,7 +11,8 @@ import {syncStoreResource} from '../../../matjari/lib/ecosystem'
 const encoder = new TextEncoder()
 const DAY = 86400000
 
-export async function onRequest({ request, env }: { request: Request; env: Env }) {
+export async function onRequest({ request, env: bindings }: { request: Request; env: Env }) {
+  const env = croPreviewEnv(bindings, new URL(request.url).origin)
   if (!env.DB) return json({ error: 'قاعدة بيانات البوابة غير مربوطة على Cloudflare.' }, 503)
   const path = new URL(request.url).pathname.replace(/^\/api\/hub\/?/, '').replace(/\/$/, '')
   const now = Date.now()

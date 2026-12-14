@@ -195,6 +195,45 @@ async function test(){
  assert.equal((await hub.onRequest({request:request('hub','/api/hub/login','POST',{email:'conflict@example.test',password:'conflict password 123',link_identity:true},googleCookie),env:hubEnv})).status,409);
  assert.equal(center.sqlite.prepare('SELECT COUNT(*) AS n FROM ec_links').get().n,before);
  assert.ok((await data(await ec('hub','session',cookie(conflicting)))).user);
+ // The isolated CRO preview never uses the legacy Hub hostname or provider credentials.
+ const {CRO_PREVIEW_ORIGIN,croPreviewEnv}=load('shared/cro-preview.ts');
+ const {croDemoResponse}=load('functions/lib/cro-demo.ts');
+ const reviewEnv=croPreviewEnv({...hubEnv,KASHIER_MODE:'live',MATJARI_META_ENABLED:'1'},CRO_PREVIEW_ORIGIN);
+ assert.equal(reviewEnv.ECOSYSTEM_HUB_ORIGIN,CRO_PREVIEW_ORIGIN);
+ assert.equal(reviewEnv.HUB_GOOGLE_CLIENT_ID,undefined);
+ assert.equal(reviewEnv.KASHIER_MODE,'test');
+ assert.equal(reviewEnv.MATJARI_META_ENABLED,'0');
+ assert.equal(croPreviewEnv(hubEnv,'https://daidarsoluations.com'),hubEnv);
+ assert.equal(croPreviewEnv(hubEnv,CRO_PREVIEW_ORIGIN+'.evil.example'),hubEnv);
+ const previewStoreEndpoint=load('functions/api/store/[[path]].ts');
+ const previewHubEndpoint=load('functions/api/ecosystem/[[path]].ts');
+ const destination='/ar/hub/stores/?view=store_owner&onboarding=1';
+ const begin=await previewStoreEndpoint.onRequest({request:new Request(CRO_PREVIEW_ORIGIN+'/api/store/ecosystem/login?via=hub&mode=signup&return_to='+encodeURIComponent(destination)),env:mountedPreviewEnv()});
+ function mountedPreviewEnv(){return {...hubEnv,ECOSYSTEM_STORE_DB:storeDB}}
+ const handoff=new URL(begin.headers.get('location'));
+ assert.equal(handoff.origin,CRO_PREVIEW_ORIGIN);
+ const emailEntry=await previewHubEndpoint.onRequest({request:new Request(handoff),env:hubEnv});
+ assert.equal(emailEntry.headers.get('location'),CRO_PREVIEW_ORIGIN+'/ar/hub/login?ecosystem_resume=1&mode=signup&surface=matjari');
+ const config=await data(await previewHubEndpoint.onRequest({request:new Request(CRO_PREVIEW_ORIGIN+'/api/ecosystem/config'),env:hubEnv}));
+ assert.equal(config.google,false);
+ const publicId='store-55c04c47-a228-4e26-96cd-d6b1f616998e';
+ const previewDemoPath='/api/store/store?id='+publicId;
+ let fetched=0;
+ const fakePublic=async(url,options)=>{
+  fetched++;
+  assert.equal(String(url),'https://daidarsoluations.com'+previewDemoPath);
+  assert.equal(options.redirect,'error');
+  assert.equal(new Headers(options.headers).has('authorization'),false);
+  assert.equal(new Headers(options.headers).has('cookie'),false);
+  return Response.json({store:{id:publicId,name:'SIMT',whatsapp_number:'012345',email:'private@example.test'}});
+ };
+ assert.equal(await croDemoResponse(new Request('https://daidarsoluations.com'+previewDemoPath),fakePublic),null);
+ assert.equal(await croDemoResponse(new Request(CRO_PREVIEW_ORIGIN+previewDemoPath,{method:'POST'}),fakePublic),null);
+ const publicDemo=await data(await croDemoResponse(new Request(CRO_PREVIEW_ORIGIN+previewDemoPath,{headers:{Authorization:'fixture',Cookie:'fixture=1'}}),fakePublic));
+ assert.equal(publicDemo.store.name,'SIMT');
+ assert.equal(publicDemo.store.whatsapp_number,'');
+ assert.equal(publicDemo.store.email,undefined);
+ assert.equal(fetched,1);
  // Unified customer data, safe destinations and the real administrative bridge.
  const rootRoute=load('functions/api/ecosystem/[[path]].ts'),mountedStoreRoute=load('functions/api/store/[[path]].ts'),navigation=load('shared/hub-navigation.ts'),customerModel=load('shared/ecosystem-customer.ts');
  const root=(p,c='',method='GET',body)=>rootRoute.onRequest({request:request('hub','/api/ecosystem/'+p,method,body,c),env:hubEnv});
