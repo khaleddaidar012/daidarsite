@@ -1,0 +1,93 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const { DatabaseSync } = require('node:sqlite');
+
+const modules = new Map();
+function load(file) {
+  const absolute = path.resolve(file);
+  if (modules.has(absolute)) return modules.get(absolute).exports;
+  const mod = { exports: {} };
+  modules.set(absolute, mod);
+  const source = ts.transpileModule(fs.readFileSync(absolute, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function('require', 'module', 'exports', source)(
+    name => name.startsWith('.') ? load(path.resolve(path.dirname(absolute), name) + '.ts') : require(name),
+    mod, mod.exports,
+  );
+  return mod.exports;
+}
+
+async function main() {
+  const sqlite = new DatabaseSync(':memory:');
+  for (const file of ['0001_initial_schema.sql','0014_orders_idempotency_and_analytics.sql','0017_growth_measurement.sql']) {
+    sqlite.exec(fs.readFileSync('matjari/migrations/' + file, 'utf8'));
+  }
+  sqlite.exec('CREATE TABLE deleted_stores(store_id TEXT,restored_at TEXT)');
+  const db = { prepare(sql) {
+    const query = sqlite.prepare(sql);
+    return { bind(...args) { return { run:async()=>query.run(...args) }; },
+      first:async()=>query.get(), all:async()=>({results:query.all()}) };
+  } };
+  const privacy = load('shared/growth-context.ts');
+  const { saveGrowthContext, recordGrowthAuth } = load('shared/growth-server.ts');
+  const { growthReport } = load('matjari/lib/growth-report.ts');
+  const { metaLandingEvent, sendMetaGrowth } = load('shared/growth-meta.ts');
+  const data = {
+    visitor:crypto.randomUUID(), session:crypto.randomUUID(),
+    first:{utm_source:'instagram'}, last:{utm_source:'facebook',utm_campaign:'winter',campaign_id:'120123456789123',utm_term:'john@example.com'},
+    referrer:'www.facebook.com', landing:'/ar/hub/stores', device:'mobile', browser:'facebook',
+  };
+  const contextCookie = privacy.GROWTH_CONTEXT + '=' + encodeURIComponent(JSON.stringify(data));
+  const request = consent => new Request('https://daidarsoluations.com/api/store/events', {
+    headers: { Cookie:privacy.GROWTH_CONSENT+'='+consent+'; '+contextCookie, 'User-Agent':'Synthetic Browser' },
+  });
+  assert.equal(privacy.growthContextFromCookies(request('essential').headers.get('cookie')), null);
+  const allowed = privacy.growthContextFromCookies(request('marketing').headers.get('cookie'));
+  assert.equal(allowed.last.utm_term, undefined);
+  assert.equal(allowed.last.campaign_id, data.last.campaign_id);
+  assert.equal(allowed.first.utm_source,'instagram');
+  const metaEnv = {MATJARI_META_ENABLED:'1',MATJARI_META_PIXEL_ID:'123456',MATJARI_META_GRAPH_VERSION:'v25.0',MATJARI_META_CAPI_TOKEN:'fixture'};
+  assert.equal(metaLandingEvent(metaEnv,request('analytics'),'campaign_visit','test-a'),null);
+  assert.equal(metaLandingEvent({},request('marketing'),'campaign_visit','test-a'),null);
+  const meta = metaLandingEvent(metaEnv,request('marketing'),'campaign_visit','test-a');
+  const originalFetch = global.fetch;
+  let sent;
+  global.fetch = async (_url, options) => { sent=JSON.parse(options.body).data[0]; return new Response('{}'); };
+  try { await sendMetaGrowth(metaEnv,request('marketing'),meta); }
+  finally { global.fetch = originalFetch; }
+  assert.equal(sent.event_id,meta.eventId);
+  assert.equal(sent.event_name,'PageView');
+  assert.equal(sent.user_data.client_ip_address,undefined);
+  assert.equal(sent.user_data.external_id[0].length,64);
+
+  const add = sqlite.prepare("INSERT INTO conversion_events(id,dedupe_key,event_name,source,store_id,is_test,is_demo,created_at,meta_json) VALUES(?,?,?,'server',?,?,?,datetime('now',?),?)");
+  for(const [key,event,store,time,demo] of [
+    ['visit','campaign_visit',null,'-5 minutes',0],['start','start_clicked',null,'-4 minutes',0],
+    ['store_created:shop-test','store_created','shop-test','-3 minutes',0],
+    ['trial','trial_published','shop-test','-2 minutes',0],['product','first_product_added','shop-test','-1 minute',0],
+    ['paid','paid_activated','shop-test','-1 minute',0],['demo','demo_opened',null,'+0 seconds',1],
+  ]) add.run(key,key,event,store,0,demo,time,event==='paid_activated' ? '{"value_egp":400}' : null);
+  add.run('test','test','campaign_visit',null,1,0,'+0 seconds',null);
+  for(const key of ['visit','start','store_created:shop-test','demo']) await saveGrowthContext(db,request('analytics'),key);
+  await recordGrowthAuth(db,request('analytics'),'auth_succeeded',{actor:'merchant',store:'shop-test'});
+  await recordGrowthAuth(db,request('analytics'),'auth_succeeded',{actor:'merchant',store:'shop-test'});
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM conversion_events WHERE event_name='auth_succeeded'").get().n,1);
+  sqlite.exec("INSERT INTO growth_campaign_spend VALUES('facebook','winter',date('now'),20000)");
+  sqlite.exec("INSERT INTO stores(id,name,activity_type,is_active) VALUES('shop-test','Demo test store','Fashion',1); INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes) VALUES('sub','shop-test','Trial','trial',datetime('now','-1 day'),datetime('now','+1 day'),0,'{\"is_trial\":true}')");
+  const result = await growthReport(db,"datetime('now','-30 days')",false);
+  assert.equal(result.totals.visits,1);
+  assert.equal(result.totals.visitors,1);
+  assert.equal(result.journey.created,1);
+  assert.equal(result.journey.trial_rate,100);
+  assert.equal(result.campaigns[0].cac,200);
+  assert.equal(result.campaigns[0].roas,2);
+  assert.equal(result.campaigns[0].cost_per_registration,null);
+  assert.equal(result.cohorts[0].ended_unconverted,0);
+  assert.equal(result.followup[0].state,'ending');
+  sqlite.close();
+  console.log('Growth SQL, cohort intersections, cost ratios, consent, and Meta deduplication contract passed.');
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

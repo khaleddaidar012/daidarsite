@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { STORE_THEMES } from '../../../shared/store-themes';
 import type { ReactNode } from 'react';
 import { Check, ChevronDown, Eye, Headphones, LayoutDashboard, MessageCircle, Monitor, Palette, QrCode, ShoppingBag, SlidersHorizontal, Store as StoreIcon, UserPlus } from 'lucide-react';
 import { STORE_PLANS } from '../../lib/subscription-plans';
@@ -153,4 +155,39 @@ export function LandingFinalCall({ text, signedIn, onStart, onDemo }: { text: Te
       </div>
     </section>
   );
+}
+
+interface Review { id:string; client_name:string; client_role:string; comment:string; rating:number }
+
+export function LandingProof({ text }: { text: Text }) {
+  const [reviews,setReviews] = useState<Review[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/reviews',{signal:controller.signal})
+      .then(response => response.ok ? response.json() : {reviews:[]})
+      .then(data => {
+        const results: Review[] = Array.isArray(data.reviews) ? data.reviews : [];
+        setReviews(results.filter(review => /(?:متجري|matjari)/i.test(review.client_role+' '+review.comment)).slice(0,3));
+      }).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  return <section className="ml-wrap ml-section" aria-label={text('تصميمات متجري','Matjari designs')}>
+    <h2 className="ml-proof-title">{text('خمسة تصميمات لمتجرك','Five designs for your store')}</h2>
+    <ul className="ml-theme-list">
+      {STORE_THEMES.map(theme => <li key={theme.id}>
+        <div className="ml-swatches" aria-hidden="true">{theme.swatches.map(color => <i key={color} style={{backgroundColor:color}} />)}</div>
+        <strong>{text(theme.nameAr,theme.nameEn)}</strong>
+        <p>{text(theme.taglineAr,theme.taglineEn)}</p>
+      </li>)}
+    </ul>
+    {!!reviews.length && <>
+      <h2 className="ml-proof-title">{text('آراء عملاء متجري','Matjari customer reviews')}</h2>
+      <div className="ml-theme-list">
+        {reviews.map(review => <figure key={review.id}>
+          <blockquote>{review.comment}</blockquote>
+          <figcaption>{review.client_name} · {review.rating}/5</figcaption>
+        </figure>)}
+      </div>
+    </>}
+  </section>;
 }

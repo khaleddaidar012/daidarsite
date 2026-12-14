@@ -1,3 +1,4 @@
+import { STORE_PLANS } from '../../lib/subscription-plans';
 import { ArrowLeft, ArrowRight, ChevronDown, Download, Eye, Globe, LogOut, Menu, Store as StoreIcon } from 'lucide-react';
 
 type Translate = (ar: string, en: string) => string;
@@ -89,7 +90,11 @@ export function LandingHero({ isArabic, signedIn, trialDays, onStart, onDemo }: 
           {text('ابدأ متجرك الإلكتروني', 'Start your online store')}<br />
           <mark>{text('مجانًا', 'for free')}</mark> {text('خلال دقائق', 'in minutes')}
         </h1>
-        <p className="ml-hero-lead">{text('اعرض منتجاتك واستقبل طلبات العملاء من متجر جاهز يشتغل على الموبايل والكمبيوتر.', 'Showcase your products and take orders from a storefront built for phones and computers.')}</p>
+        <p className="ml-hero-lead">{text('اعرض منتجاتك واستقبل الطلبات من الموبايل والكمبيوتر.', 'Showcase your products and take orders from a storefront built for phones and computers.')}</p>
+        <p className="ml-hero-offer">{text(
+          `بدون دفع مقدم · بعد التجربة: ${STORE_PLANS.basic.monthlyPrice} ج.م شهريًا للباقة الأساسية · بدون عمولة على المبيعات`,
+          `No upfront payment · Basic: EGP ${STORE_PLANS.basic.monthlyPrice}/month after trial · No sales commission`,
+        )}</p>
         <div className="ml-hero-actions">
           <button type="button" className="ml-button ml-button-primary ml-hero-cta" onClick={onStart}>
             <span>

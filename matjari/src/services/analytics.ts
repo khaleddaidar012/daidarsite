@@ -1,5 +1,5 @@
 import { type ClientEventName, sanitizeEventMeta } from '../../../shared/conversion-events';
-import { readStoredUtm } from '../../../shared/utm';
+import { captureGrowthContext } from '../../../shared/growth-context';
 
 const SESSION_KEY = 'matjari:funnel_sid:v1';
 
@@ -10,13 +10,13 @@ function getSessionToken(): string {
     if (!sid) {
       sid =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID().slice(0, 16)
+          ? crypto.randomUUID()
           : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
       window.sessionStorage.setItem(SESSION_KEY, sid);
     }
     return sid;
   } catch {
-    return 'anon';
+    return crypto.randomUUID();
   }
 }
 
@@ -31,7 +31,8 @@ export function trackMatjariEvent(
   }
 ): void {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return;
-  const utm = readStoredUtm();
+  const context = captureGrowthContext();
+  const utm = context?.last;
   const sid = getSessionToken();
   const dedupeKey = options?.dedupeKey || `${eventName}:${options?.storeId || 'global'}:${sid}`;
   const payload = {
@@ -50,6 +51,13 @@ export function trackMatjariEvent(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       keepalive: true,
+    }).then(async response => {
+      if (!response.ok) return;
+      const { meta } = await response.json();
+      if (meta) {
+        const { sendBrowserMeta } = await import('./meta-pixel');
+        sendBrowserMeta(meta);
+      }
     }).catch(() => {});
   } catch {
     // Analytics must never interrupt user flows.

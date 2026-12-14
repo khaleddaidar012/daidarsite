@@ -22,13 +22,18 @@ run(npm, ['--prefix', 'matjari', 'run', 'build'], {
   MATJARI_MOUNTED_IN_HUB: '1',
   VITE_MATJARI_HUB_INTEGRATED: '1',
 })
+const matjariOutput = path.join(root, 'public', 'matjari')
+const matjariHtml = fs.readFileSync(path.join(matjariOutput, 'index.html'), 'utf8')
+const matjariEntry = matjariHtml.match(/src="\/matjari\/(assets\/matjari-[\w-]+\.js)"/)?.[1]
+if (!matjariEntry) throw new Error('Matjari entry bundle was not found in its build output')
 const assetHash = crypto.createHash('sha256')
-  .update(fs.readFileSync(path.join(root, 'public', 'matjari', 'assets', 'matjari.js')))
+  .update(fs.readFileSync(path.join(matjariOutput, matjariEntry)))
   .update(fs.readFileSync(path.join(root, 'public', 'matjari', 'assets', 'matjari.css')))
   .digest('hex')
   .slice(0, 16)
 run(process.execPath, [path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next'), 'build'], {
   MATJARI_ASSET_VERSION: assetHash,
+  MATJARI_ENTRY_ASSET: matjariEntry,
 })
 
 // The Pages project is configured to publish Vercel's static-output path.

@@ -1,3 +1,5 @@
+import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from '../../../shared/growth-meta'
+import { recordGrowthAuth } from '../../../shared/growth-server'
 import { BASIC_ACTIVITIES, BASIC_MONTHLY_PRICE, normalizeTransferPhone, validTransferPhone } from '../../../src/lib/hub-basic'
 import { hash, json, sameOrigin, type Env } from '../../lib/store'
 import { ecoLogin, ecoLogout, ecoRead, ecoRevokeLocal, ecoUser, ecosystem } from '../../../shared/ecosystem'
@@ -88,7 +90,13 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
       const userId = crypto.randomUUID()
       const passHash = await passwordHash(password, salt)
       await env.DB.prepare('INSERT INTO hub_users(id,email,name,password_hash,created_at) VALUES(?,?,?,?,?)').bind(userId, email, name, `${salt}:${passHash}`, now).run()
-      return await sessionResponse(request, env, userId, now)
+      const signedIn=await sessionResponse(request, env, userId, now)
+      if(signedIn.ok&&ecoRead(request,'__Host-eco_pending')){
+        await recordGrowthAuth(env.ECOSYSTEM_STORE_DB,request,'registration_completed',{attempt:userId})
+        const meta = metaLandingEvent(env as MetaGrowthEnv,request,'registration_completed','registration_completed:'+userId)
+        if (meta) await sendMetaGrowth(env as MetaGrowthEnv,request,meta)
+      }
+      return signedIn
     }
     if (path === 'login' && request.method === 'POST') {
       const body = await readBody(request)

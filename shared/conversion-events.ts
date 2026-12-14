@@ -12,13 +12,19 @@ export const CLIENT_ALLOWED_EVENTS = [
   'start_clicked',
   'demo_opened',
   'auth_started',
-  'auth_completed',
   'store_previewed',
   'share_used',
   'subscription_started',
 ] as const;
 
 export const SERVER_AUTHORITATIVE_EVENTS = [
+  'auth_succeeded',
+  'auth_failed',
+  'registration_completed',
+  'theme_selected',
+  'store_published',
+  'subscription_renewed',
+  'subscription_checkout_started',
   'store_created',
   'first_product_added',
   'order_contact_ready',
@@ -47,16 +53,22 @@ export const FUNNEL_STAGE_ORDER: readonly {
   { event: 'start_clicked', labelAr: 'ضغط زر البدء', labelEn: 'Start clicked', authoritative: 'client' },
   { event: 'demo_opened', labelAr: 'فتح المتجر التجريبي', labelEn: 'Demo store opened', authoritative: 'client' },
   { event: 'auth_started', labelAr: 'بدء الدخول / التسجيل', labelEn: 'Auth started', authoritative: 'client' },
-  { event: 'auth_completed', labelAr: 'إتمام الدخول / التسجيل', labelEn: 'Auth completed', authoritative: 'client' },
+  { event: 'auth_succeeded', labelAr: 'إتمام الدخول الموثق', labelEn: 'Verified sign-in', authoritative: 'server' },
+  { event: 'auth_failed', labelAr: 'تعذر الدخول', labelEn: 'Sign-in failed', authoritative: 'server' },
+  { event: 'registration_completed', labelAr: 'إنشاء الحساب', labelEn: 'Account created', authoritative: 'server' },
   { event: 'store_created', labelAr: 'إنشاء متجر', labelEn: 'Store created', authoritative: 'server' },
   { event: 'first_product_added', labelAr: 'إضافة أول منتج', labelEn: 'First product added', authoritative: 'server' },
+  { event: 'theme_selected', labelAr: 'اختيار التصميم', labelEn: 'Theme selected', authoritative: 'server' },
   { event: 'order_contact_ready', labelAr: 'تجهيز استقبال الطلبات', labelEn: 'Order contact ready', authoritative: 'server' },
   { event: 'store_previewed', labelAr: 'معاينة المتجر', labelEn: 'Store previewed', authoritative: 'client' },
-  { event: 'trial_published', labelAr: 'نشر المتجر / بدء التجربة 14 يومًا', labelEn: 'Store published / 14-day trial', authoritative: 'server' },
+  { event: 'store_published', labelAr: 'نشر المتجر', labelEn: 'Store published', authoritative: 'server' },
+  { event: 'trial_published', labelAr: 'بدء التجربة', labelEn: 'Trial started', authoritative: 'server' },
   { event: 'share_used', labelAr: 'استخدام المشاركة (نسخ/واجهة)', labelEn: 'Share UI used (copy/QR)', authoritative: 'client' },
   { event: 'first_real_order', labelAr: 'أول طلب حقيقي', labelEn: 'First real order', authoritative: 'server' },
   { event: 'subscription_started', labelAr: 'بدء شاشة الاشتراك', labelEn: 'Subscription started', authoritative: 'client' },
+  { event: 'subscription_checkout_started', labelAr: 'بدء دفع الاشتراك', labelEn: 'Payment checkout started', authoritative: 'server' },
   { event: 'payment_proof_submitted', labelAr: 'تقديم إيصال دفع (قيد المراجعة)', labelEn: 'Payment proof submitted (pending)', authoritative: 'server' },
+  { event: 'subscription_renewed', labelAr: 'تجديد الاشتراك المدفوع', labelEn: 'Paid renewal', authoritative: 'server' },
   { event: 'paid_activated', labelAr: 'اعتماد الدفع وتفعيل المدفوع', labelEn: 'Paid subscription activated', authoritative: 'server' },
 ];
 
@@ -76,6 +88,7 @@ const ALLOWED_META_KEYS = new Set([
   'plan_tier',
   'trial_source',
   'months',
+  'value_egp',
 ]);
 
 const PII_VALUE_PATTERN = /@|:\/\/|bearer\s+|eyJ[A-Za-z0-9_-]{8,}|\+?\d[\d\s-]{6,}\d/i;

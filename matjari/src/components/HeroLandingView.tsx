@@ -3,16 +3,18 @@ import type { User } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { TRIAL_DURATION_DAYS } from '../../lib/store-status';
 import { trackMatjariEvent } from '../services/analytics';
+import { captureGrowthContext, growthConsent, setGrowthConsent, type GrowthConsent } from '../../../shared/growth-context';
 import { StoreDraftModal } from './StoreDraftModal';
 import { LandingHeader, LandingHero } from './LandingMasthead';
-import { LandingFaq, LandingFeatures, LandingFinalCall, LandingLaunchSteps, LandingPricing } from './LandingContent';
+import { LandingFaq, LandingFeatures, LandingFinalCall, LandingLaunchSteps, LandingPricing, LandingProof } from './LandingContent';
 import './matjari-landing.css';
 
 interface HeroLandingViewProps {
   currentUser?: User | null;
   hasStore: boolean;
+  signInFirst: boolean;
   onOpenDashboard: () => void;
-  onOpenDemo?: () => void;
+  onOpenDemo?: (source: string) => void;
   onOpenSetup: () => void;
   onOpenMerchantLogin: () => void;
   onLogout?: () => void;
@@ -24,9 +26,16 @@ interface HeroLandingViewProps {
 }
 
 export function HeroLandingView({
-  currentUser, hasStore, onOpenDashboard, onOpenDemo, onOpenSetup, onOpenMerchantLogin, onLogout, pwaInstall,
+  currentUser, hasStore, signInFirst, onOpenDashboard, onOpenDemo, onOpenSetup, onOpenMerchantLogin, onLogout, pwaInstall,
 }: HeroLandingViewProps) {
   const [draftOpen, setDraftOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [consent, setConsent] = useState<GrowthConsent>();
+  useEffect(() => {
+    const previous = growthConsent(document.cookie);
+    setConsent(previous);
+    if (!previous) setPrivacyOpen(true);
+  }, []);
   const { toggleLang, isArabic } = useLanguage();
   const locale = isArabic ? 'ar' : 'en';
   const text = (ar: string, en: string) => isArabic ? ar : en;
@@ -39,12 +48,12 @@ export function HeroLandingView({
   const start = (source: string) => {
     trackMatjariEvent('start_clicked', { meta: { locale, source_cta: source } });
     if (signedIn) onOpenDashboard();
+    else if (signInFirst) onOpenSetup();
     else setDraftOpen(true);
   };
 
   const demo = onOpenDemo ? (source: string) => {
-    trackMatjariEvent('demo_opened', { isDemo: true, meta: { locale, source_cta: source } });
-    onOpenDemo();
+    onOpenDemo(source);
   } : undefined;
 
   return (
@@ -59,7 +68,27 @@ export function HeroLandingView({
         onLogout={onLogout}
       />
       <LandingHero isArabic={isArabic} signedIn={signedIn} trialDays={TRIAL_DURATION_DAYS} onStart={() => start('hero_primary')} onDemo={demo && (() => demo('hero_demo'))} />
+      <section className="ml-wrap ml-privacy" aria-label={text('خصوصية القياس', 'Measurement privacy')}>
+        <button type="button" onClick={() => setPrivacyOpen(!privacyOpen)} aria-expanded={privacyOpen}>
+          {text('خيارات الخصوصية', 'Privacy choices')}
+        </button>
+        {privacyOpen && <div>
+          <p>{text('اختار هل تسمح بقياس رحلة التسجيل، وهل تسمح بقياس الإعلانات مع Meta.', 'Choose whether to allow signup analytics and Meta ad measurement.')}</p>
+          {([
+            ['essential', text('الأساسية فقط', 'Essential only')],
+            ['analytics', text('قياس المنصة', 'Platform analytics')],
+            ['marketing', text('قياس المنصة والإعلانات', 'Analytics and ad measurement')],
+          ] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={consent === value} onClick={() => {
+            setGrowthConsent(value);
+            setConsent(value);
+            const context = captureGrowthContext();
+            if (context) trackMatjariEvent('campaign_visit', { meta: { locale } });
+            setPrivacyOpen(false);
+          }}>{label}</button>)}
+        </div>}
+      </section>
       <LandingFeatures text={text} />
+      <LandingProof text={text} />
       <LandingPricing text={text} signedIn={signedIn} onStart={() => start('pricing_primary')} />
       <LandingLaunchSteps text={text} />
       <LandingFaq text={text} />

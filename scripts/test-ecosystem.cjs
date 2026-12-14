@@ -121,10 +121,10 @@ async function test(){
   const signupStart=await mounted.onRequest({request:request('hub','/api/store/ecosystem/login?mode=signup&return_to='+encodeURIComponent(startPath)),env:storeEnv});
   const bridgeUrl=new URL(signupStart.headers.get('location'));
   const bridge=await rootAuth.onRequest({request:request('hub',bridgeUrl.pathname+bridgeUrl.search),env:hubEnv});
-  assert.equal(bridge.headers.get('location'),'https://hub.example/en/hub/login?ecosystem_resume=1&mode=signup');
+  assert.equal(bridge.headers.get('location'),'https://hub.example/en/hub/login?ecosystem_resume=1&mode=signup&surface=matjari');
   const bridgeCookies=cookie(signupStart)+'; '+cookie(bridge);
   const cancelled=await rootAuth.onRequest({request:new Request('https://hub.example/api/ecosystem/google/callback?error=access_denied',{headers:{Accept:'text/html',Cookie:bridgeCookies}}),env:hubEnv});
-  assert.equal(cancelled.headers.get('location'),'https://hub.example/en/hub/login?oauth=cancelled&ecosystem_resume=1&mode=signup');
+  assert.equal(cancelled.headers.get('location'),'https://hub.example/en/hub/login?oauth=cancelled&ecosystem_resume=1&mode=signup&surface=matjari');
   const signupGoogle=await rootAuth.onRequest({request:request('hub','/api/ecosystem/google?resume=1&locale=en&return_to=%2Fen%2Fhub%2Fdashboard','GET',undefined,bridgeCookies),env:hubEnv});
   assert.ok(!cookie(signupGoogle).includes('__Host-eco_return'));
   const signupGoogleUrl=new URL(signupGoogle.headers.get('location'));
@@ -202,7 +202,7 @@ async function test(){
  const guestStoreLogin=await mountedStoreRoute.onRequest({request:request('hub','/api/store/ecosystem/login?via=hub'),env:mountedStoreEnv});
  const guestHubAuthorizeUrl=new URL(guestStoreLogin.headers.get('location'));
  const guestHubAuthorize=await rootRoute.onRequest({request:request('hub',guestHubAuthorizeUrl.pathname+guestHubAuthorizeUrl.search),env:hubEnv});
- assert.equal(guestHubAuthorize.headers.get('location'),'https://hub.example/ar/hub/login?ecosystem_resume=1');
+ assert.equal(guestHubAuthorize.headers.get('location'),'https://hub.example/ar/hub/login?ecosystem_resume=1&surface=matjari');
  const resumeCookies=cookie(guestStoreLogin)+'; '+cookie(guestHubAuthorize)+'; '+hubCookie;
  const resume=await rootRoute.onRequest({request:request('hub','/api/ecosystem/continue','GET',undefined,resumeCookies),env:hubEnv});
  assert.equal(new URL(resume.headers.get('location')).pathname,'/api/ecosystem/authorize');

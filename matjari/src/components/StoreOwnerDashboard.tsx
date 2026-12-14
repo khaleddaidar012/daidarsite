@@ -173,6 +173,22 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   const [slugStatus, setSlugStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
   const [slugMessage, setSlugMessage] = useState('');
   const [hasPreviewedStore, setHasPreviewedStore] = useState(false);
+  const [setupThemeChosen, setSetupThemeChosen] = useState(false);
+  const [setupShared, setSetupShared] = useState(false);
+  useEffect(() => {
+    if (!store?.id) return;
+    try {
+      setSetupThemeChosen(localStorage.getItem('matjari:setup:theme:' + store.id) === '1');
+      setSetupShared(localStorage.getItem('matjari:setup:shared:' + store.id) === '1');
+    } catch {}
+  }, [store?.id]);
+
+  function markSetupStep(step: 'theme' | 'shared') {
+    if (!store?.id) return;
+    if (step === 'theme') setSetupThemeChosen(true);
+    else setSetupShared(true);
+    try { localStorage.setItem('matjari:setup:' + step + ':' + store.id, '1'); } catch {}
+  }
   const createLockRef = useRef(false);
   const createRequestIdRef = useRef<string>(
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -516,6 +532,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       const url=await preferredStorefrontUrl(store.id);setPreferredUrl(url);
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      markSetupStep('shared');
       trackMatjariEvent('share_used', { storeId: store.id, meta: { channel: 'copy_link' } });
       showToast(text('تم نسخ رابط المتجر', 'Store link copied'));
       window.setTimeout(() => setCopied(false), 2000);
@@ -543,6 +560,8 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
           text: text(`تسوّق الآن من متجر ${store?.name || ''}`, `Shop now at ${store?.name || 'our store'}`),
           url: shareUrl,
         });
+        markSetupStep('shared');
+        trackMatjariEvent('share_used', { storeId: store.id, meta: { channel: 'native_share' } });
         return;
       } catch {
         // user cancelled or unsupported — fall through to copy
@@ -679,7 +698,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       );
       return;
     }
-    const desiredSlug = normalizeSlugInput(draftSlug || suggestSlugFromStoreName(cleanName));
+    const desiredSlug = draftSlugTouched ? normalizeSlugInput(draftSlug) : '';
     if (desiredSlug) {
       const slugCheck = validateStoreSlug(desiredSlug);
       if (!slugCheck.valid) {
@@ -713,6 +732,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
   async function saveStoreTheme(nextTheme: StoreThemeId) {
     const saved = await api.updateStoreTheme(nextTheme);
+    markSetupStep('theme');
     setStore((current) => (current ? { ...current, theme_id: saved } : current));
     setPendingSettingsTheme(saved);
   }
@@ -1124,8 +1144,8 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
             </h2>
             <p className="mt-1.5 text-sm leading-7 text-slate-500">
               {text(
-                'حسابك في دعيدر هب جاهز. راجع اسم المتجر والرابط وأضف رقم واتساب لاستقبال وتأكيد الطلبات.',
-                'Your Daidar Hub account is ready. Review your store name, link, and WhatsApp number for orders.'
+                'اكتب اسم المتجر ونوع نشاطك. تقدر تضيف الشعار وتختار التصميم بعد الإنشاء.',
+                'Enter your store name and business activity. You can add a logo and choose a theme later.'
               )}
             </p>
             <form onSubmit={create} className="mt-5 space-y-5">
@@ -1159,8 +1179,10 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                 </label>
               </div>
 
+              <details className="rounded-xl border border-slate-200 p-3">
+                <summary className="cursor-pointer font-bold">{text('تخصيص رابط أو شعار المتجر اختياريًا', 'Customize your store link or logo')}</summary>
               {/* Editable Readable Slug + Live Server Availability */}
-              <div>
+              <div className="mt-3">
                 <label className="block text-sm font-extrabold text-slate-800">
                   {text('رابط متجرك المقترح (قابل للتعديل)', 'Store link (editable)')}
                 </label>
@@ -1196,19 +1218,6 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   </p>
                 )}
               </div>
-
-              <label className="block text-sm font-extrabold text-slate-800">
-                {text('رقم واتساب للطلبات (اختياري)', 'WhatsApp number for orders (optional)')}
-                <input
-                  name="whatsapp_number"
-                  dir="ltr"
-                  type="tel"
-                  value={draftWhatsapp}
-                  onChange={(e) => setDraftWhatsapp(e.target.value)}
-                  placeholder="01012345678"
-                  className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm font-mono"
-                />
-              </label>
 
               {/* Optional Store Logo with Name-Initial Fallback */}
               <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1266,8 +1275,22 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   'Preview any theme now; you can switch anytime from Settings.'
                 )}
               />
+              </details>
+              <label className="block text-sm font-extrabold text-slate-800">
+                {text('رقم واتساب للطلبات (اختياري)', 'WhatsApp number for orders (optional)')}
+                <input
+                  name="whatsapp_number"
+                  dir="ltr"
+                  type="tel"
+                  value={draftWhatsapp}
+                  onChange={(e) => setDraftWhatsapp(e.target.value)}
+                  placeholder="01012345678"
+                  className="mt-2 min-h-[46px] w-full rounded-xl border border-slate-300 px-3.5 text-base sm:text-sm font-mono"
+                />
+              </label>
+
               <button
-                disabled={saving || slugStatus === 'taken' || slugStatus === 'invalid'}
+                disabled={saving || (draftSlugTouched && (slugStatus === 'taken' || slugStatus === 'invalid'))}
                 className="w-full min-h-[50px] rounded-2xl bg-[#0084d6] hover:bg-[#0074bd] p-3 font-black text-white disabled:opacity-50 cursor-pointer"
               >
                 {saving ? text('جارٍ إنشاء متجرك…', 'Creating your store…') : text('إنشاء متجري', 'Create my store')}
@@ -1397,7 +1420,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                 </section>
 
                 {/* M08: Empty Store First-Product & Data-Driven Readiness Checklist (shown before KPIs / install prompts) */}
-                {!loading && (products.length === 0 || !active || !hasPreviewedStore || !normalizeWhatsAppPhone(store.whatsapp_number)) && (
+                {!loading && (products.length === 0 || !active || !setupThemeChosen || !store.logo_data || !hasValidWhatsapp || !setupShared || !hasPreviewedStore) && (
                   <section
                     aria-label={text('تجهيز متجرك لأول طلب', 'Store launch checklist')}
                     className="rounded-3xl border border-sky-200 bg-white p-5 sm:p-6 shadow-sm space-y-4"
@@ -1405,7 +1428,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
                         <span className="inline-block rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-[11px] font-black text-[#0084d6]">
-                          {active ? text('جاهزية المتجر للبيع', 'Storefront readiness') : text('خطوات التجهيز قبل النشر', 'Setup before publishing')}
+                          {text('مبروك! متجرك أصبح جاهزًا للتجهيز.', 'Your store is ready to set up!')}
                         </span>
                         <h3 className="mt-2 text-base sm:text-lg font-black text-[#071B33]">
                           {products.length === 0
@@ -1457,8 +1480,12 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                       ) : null}
                     </div>
 
-                    {/* Data-driven checklist (completion comes from actual store data, persisted automatically) */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <progress className="mb-3 h-2 w-full accent-sky-600"
+                      aria-label={text('تقدم تجهيز المتجر', 'Store setup progress')}
+                      value={[products.length > 0, setupThemeChosen, Boolean(store.logo_data), hasValidWhatsapp, active, setupShared].filter(Boolean).length}
+                      max={6}
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                       {[
                         {
                           done: products.length > 0,
@@ -1473,14 +1500,19 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                           },
                         },
                         {
-                          done: hasValidWhatsapp,
-                          label: text('بيانات استقبال الطلبات', 'Order contact details'),
+                          done: setupThemeChosen,
+                          label: text('اختيار التصميم', 'Choose a theme'),
                           onClick: () => openTab('settings'),
                         },
                         {
-                          done: hasPreviewedStore,
-                          label: text('معاينة المتجر', 'Preview your store'),
-                          onClick: () => handleOwnerPreview(store.id),
+                          done: Boolean(store.logo_data),
+                          label: text('الشعار (اختياري)', 'Logo (optional)'),
+                          onClick: () => openTab('settings'),
+                        },
+                        {
+                          done: hasValidWhatsapp,
+                          label: text('تجهيز استقبال الطلبات', 'Set up orders'),
+                          onClick: () => openTab('settings'),
                         },
                         {
                           done: active,
@@ -1496,6 +1528,11 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                               openTab('subscription');
                             }
                           },
+                        },
+                        {
+                          done: setupShared,
+                          label: text('مشاركة رابط المتجر', 'Share store link'),
+                          onClick: () => setIsShareModalOpen(true),
                         },
                       ].map((step) => (
                         <button

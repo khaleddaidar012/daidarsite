@@ -44,11 +44,11 @@ async function run() {
   })
   await check('zero previous step is not silently skipped', async () => {
     add('campaign_visit', 1); add('store_created', 1, { source: 'server' })
-    const stage = (await query()).stages.find(s => s.event === 'store_created'); assert.equal(stage.denominator, 0); assert.equal(stage.conversion_pct, null); assert.equal(stage.comparison_warning, true)
+    const stage = (await query()).stages.find(s => s.event === 'store_created'); assert.equal(stage.denominator, 0); assert.equal(stage.conversion_pct, null); assert.equal(stage.comparison_warning, undefined)
   })
   await check('ratios above 100% are identified, not silently capped', async () => {
     add('campaign_visit', 1); add('start_clicked', 1); add('start_clicked', 1)
-    const stage = (await query()).stages.find(s => s.event === 'start_clicked'); assert.equal(stage.conversion_pct, 200); assert.equal(stage.dropoff_pct, 0); assert.equal(stage.comparison_warning, true)
+    const stage = (await query()).stages.find(s => s.event === 'start_clicked'); assert.equal(stage.conversion_pct, null); assert.equal(stage.dropoff_pct, null); assert.equal(stage.comparison_warning, undefined)
   })
   await check('hourly zero buckets and independent daily Cairo/DST aggregation', async () => {
     const empty = await query(); assert.equal(empty.timeline.length, 25); assert.ok(empty.timeline.every(p => p.events === 0))

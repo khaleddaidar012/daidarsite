@@ -1,3 +1,5 @@
+import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from './growth-meta';
+import { recordGrowthAuth } from './growth-server';
 import {subscriptionChange} from './ecosystem-subscriptions';
 import {customerOverview} from './ecosystem-customer';
 import {safeHubReturn} from './hub-navigation';
@@ -18,6 +20,7 @@ export interface EcoAdapter {
   sync(user:Identity,localId:string):Promise<void>;
   googleLocal?(subject:string):Promise<LocalIdentity|null>;
   verifyGoogle?(token:string,clientId:string):Promise<Record<string,unknown>>;
+  authenticated?(user: Identity, localId: string, request: Request): Promise<void>;
 }
 const SESSION='__Host-daidar_ecosystem';
 export const ecoCookie=(name:string,value:string,age=604800)=>`${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${age}`;
@@ -133,8 +136,9 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       const target=url.searchParams.get('client') as 'hub'|'store',state=url.searchParams.get('state')||'',challenge=url.searchParams.get('challenge')||'';
       const loc:'ar'|'en'=url.searchParams.get('locale')==='en'||ecoRead(request,'__Host-eco_locale')==='en'?'en':'ar';
       const mode=url.searchParams.get('mode')==='signup'?'&mode=signup':'';
+      const surface=target==='store'&&sameSite?'&surface=matjari':'';
       if(!allowed[target]||!/^[a-f0-9-]{72}$/.test(state)||!/^[-\w]{43}$/.test(challenge))reject('طلب دخول غير صحيح');
-      if(!user)return redirect(allowed[client]+(client==='store'?storeLocation(sameSite,'?view=merchant_login&ecosystem_resume=1',loc):`/${loc}/hub/login?ecosystem_resume=1${mode}`),[ecoCookie('__Host-eco_pending',encodeURIComponent(url.search),600),ecoCookie('__Host-eco_locale',loc,600)]);
+      if(!user)return redirect(allowed[client]+(client==='store'?storeLocation(sameSite,'?view=merchant_login&ecosystem_resume=1',loc):`/${loc}/hub/login?ecosystem_resume=1${mode}${surface}`),[ecoCookie('__Host-eco_pending',encodeURIComponent(url.search),600),ecoCookie('__Host-eco_locale',loc,600)]);
       const code=ecoRandom();await db.prepare('INSERT INTO ec_codes(code,family_id,client,challenge,expires_at) VALUES(?,?,?,?,?)').bind(await ecoHash(code),user.family,target,challenge,Date.now()+60000).run();
       const callback=new URL(clientApiRoot(target,sameSite)+'/callback',allowed[target]);callback.search=new URLSearchParams({code,state}).toString();return redirect(callback.toString(),[ecoCookie('__Host-eco_pending','',0)]);
     }
@@ -157,6 +161,7 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       let id:string;
       try{id=await adapter.ensureLocal(identity)}catch(error:any){if(error.status!==409)throw error;return redirect(allowed[client]+(client==='store'?storeLocation(sameSite,'?view=merchant_login&ecosystem_link=1',loc):`/${loc}/hub?ecosystem_link=1`),[await familyCookie(e,identity.id,identity.family),ecoCookie('__Host-eco_state','',0),ecoCookie('__Host-eco_pkce','',0)])}
       await adapter.sync(identity,id);
+      await adapter.authenticated?.(identity,id,request);
       const destination=client==='hub'?rawReturn:(client==='store'&&sameSite&&rawReturn&&/^\/(ar|en)\/hub\/stores/.test(rawReturn)?rawReturn:null);
       return redirect(allowed[client]+(destination||homepage(client,sameSite,loc)),[await familyCookie(e,identity.id,identity.family),ecoCookie('__Host-eco_state','',0),ecoCookie('__Host-eco_pkce','',0),ecoCookie('__Host-eco_return','',0),ecoCookie('__Host-eco_locale','',0)]);
     }
@@ -171,12 +176,14 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
         return params.get('state')===state ? params : null;
       } catch { return null }
     };
-    const oauthFailRedirect=(reason:'failed'|'cancelled'|'unavailable'|'conflict')=>{
+    const oauthFailRedirect=async (reason:'failed'|'cancelled'|'unavailable'|'conflict')=>{
       const loginQuery=new URLSearchParams({oauth:reason});
       const pending=pendingAuthorization();
+      if(pending?.get('client')==='store')await recordGrowthAuth(e.ECOSYSTEM_STORE_DB,request,'auth_failed',{reason});
       if(pending){
         loginQuery.set('ecosystem_resume','1');
         if(pending.get('mode')==='signup')loginQuery.set('mode','signup');
+        if(sameSite&&pending.get('client')==='store')loginQuery.set('surface','matjari');
       }else{
         const destination=safeHubReturn(url.searchParams.get('return_to')||ecoRead(request,'__Host-eco_return'));
         if(destination)loginQuery.set('return_to',destination);
@@ -217,10 +224,11 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       if(pending.user_id&&(!user||user.id!==pending.user_id)){if(wantsHtml)return oauthFailRedirect('failed');reject('أعد تسجيل الدخول قبل ربط Google',401)}
       if(linked&&pending.user_id&&linked.user_id!==pending.user_id){if(wantsHtml)return oauthFailRedirect('conflict');reject('حساب Google مرتبط بهوية أخرى',409)}
       let id=linked?.user_id||pending.user_id;
+      let registered=false;
       // A verified legacy Google subject is proof of that local account, not an email match.
       // The current central session and signed Google response prove both sides of this link.
       if(pending.user_id&&!linked){const legacy=await adapter.googleLocal?.(payload.sub);if(legacy)id=await ecoBind(e,client,legacy,pending.user_id,true)}
-      if(!id){const legacy=await adapter.googleLocal?.(payload.sub);if(legacy)id=await ecoBind(e,client,legacy);else{id=crypto.randomUUID();await db.prepare('INSERT INTO ec_users(id,email,name,created_at) VALUES(?,?,?,?)').bind(id,normalizedEmail,String(payload.name||normalizedEmail).slice(0,120),Date.now()).run()}}
+      if(!id){const legacy=await adapter.googleLocal?.(payload.sub);if(legacy)id=await ecoBind(e,client,legacy);else{id=crypto.randomUUID();registered=true;await db.prepare('INSERT INTO ec_users(id,email,name,created_at) VALUES(?,?,?,?)').bind(id,normalizedEmail,String(payload.name||normalizedEmail).slice(0,120),Date.now()).run()}}
       if(!linked)await db.prepare('INSERT INTO ec_google(subject,user_id) VALUES(?,?)').bind(payload.sub,id).run();
       const profile={id,email:normalizedEmail,name:String(payload.name||normalizedEmail),family:'',platform_admin:false};
       const loc=oauthLocale();
@@ -233,6 +241,11 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
         if(!pendingFlow&&!platformAdmin){
           return redirect(`${allowed.hub}/${loc}/hub?ecosystem_link=1`,[await familyCookie(e,id),ecoCookie('__Host-eco_google','',0),ecoCookie('__Host-eco_return','',0),ecoCookie('__Host-eco_locale','',0)]);
         }
+      }
+      if(registered&&pendingFlow?.get('client')==='store'){
+        await recordGrowthAuth(e.ECOSYSTEM_STORE_DB,request,'registration_completed',{attempt:id});
+        const meta=metaLandingEvent(e as MetaGrowthEnv,request,'registration_completed','registration_completed:'+id);
+        if(meta)await sendMetaGrowth(e as MetaGrowthEnv,request,meta);
       }
       await ecoAudit(e,id,'google-login',id);
       const next=pendingFlow?'/api/ecosystem/continue':destination||homepage('hub',sameSite,loc);

@@ -137,13 +137,18 @@ async function run() {
   }
   assert.equal((await call('events', 'POST', { event_name: 'made_up_event' })).status, 400);
 
+  const analyticsCookie = 'matjari_growth_consent=analytics; matjari_growth_context=' + encodeURIComponent(JSON.stringify({
+    visitor: crypto.randomUUID(), session: crypto.randomUUID(), first: { utm_source: 'facebook' },
+    last: { utm_source: 'facebook', utm_campaign: 'launch-q4', utm_medium: 'bad@email.com' },
+    landing: '/ar/hub/stores', browser: 'facebook', device: 'mobile',
+  }));
   const ev1 = await jsonOk(
     await call('events', 'POST', {
       event_name: 'campaign_visit',
       dedupe_key: 'visit:sess-1',
       utm: { utm_source: 'facebook', utm_campaign: 'launch-q4', utm_medium: 'bad@email.com' },
       meta: { locale: 'ar', password: 'secret', customer_name: 'Ali' },
-    })
+    }, analyticsCookie)
   );
   assert.equal(ev1.recorded, true);
   // Replay with same dedupe_key -> deduplicated!
@@ -297,7 +302,7 @@ async function run() {
 
   // ── 5. Payment Proof Submitted vs Paid Activated (distinct & recorded strictly once!) ──
   const receipt = 'data:image/png;base64,iVBORw0KGgo=';
-  const payReqRes = await call('subscription-requests', 'POST', { features: ['main_store'], proof: receipt }, mCookie);
+  const payReqRes = await call('subscription-requests', 'POST', { plan_id: 'basic', proof: receipt }, mCookie);
   assert.equal(payReqRes.status, 201);
   const payReqId = (await payReqRes.json()).request.id;
 
@@ -317,9 +322,10 @@ async function run() {
   // Verify complete real funnel & exclusions
   const funnelAfter = await jsonOk(await call('admin/funnel?range=30d', 'GET', undefined, adminCookie));
   const stage = (ev) => funnelAfter.funnel.stages.find((s) => s.event === ev)?.count;
-  assert.equal(funnelAfter.funnel.stages.length, 15);
+  assert.equal(funnelAfter.funnel.stages.length, conv.FUNNEL_STAGE_ORDER.length);
   assert.equal(stage('campaign_visit'), 1);
   assert.equal(stage('start_clicked'), 1);
+  assert.equal(stage('demo_opened'), 1);
   assert.equal(stage('store_created'), 1);
   assert.equal(stage('first_product_added'), 1);
   assert.equal(stage('order_contact_ready'), 1);
@@ -328,7 +334,7 @@ async function run() {
   assert.equal(stage('payment_proof_submitted'), 1);
   assert.equal(stage('paid_activated'), 1);
   assert.equal(funnelAfter.funnel.excluded.internal, 1);
-  assert.equal(funnelAfter.funnel.excluded.demo, 1);
+  assert.equal(funnelAfter.funnel.excluded.demo, 0);
   assert.equal(funnelAfter.funnel.excluded.test, 1);
   assert.ok(funnelAfter.funnel.utm_campaigns.some((u) => u.utm_source === 'facebook' && u.utm_campaign === 'launch-q4'));
 

@@ -757,7 +757,7 @@ export default defineConfig(({ command }) => ({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        entryFileNames: 'assets/matjari.js',
+        entryFileNames: 'assets/matjari-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: (assetInfo) => assetInfo.name?.endsWith('.css') ? 'assets/matjari.css' : 'assets/[name]-[hash][extname]',
       },

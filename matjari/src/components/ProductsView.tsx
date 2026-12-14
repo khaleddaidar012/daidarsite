@@ -217,10 +217,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setIsModalOpen(true);
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) void loadImage(file);
+  };
+
+  const loadImage = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       setFormError(isArabic ? 'اختر ملف صورة بصيغة PNG أو JPG أو WebP.' : 'Choose a PNG, JPG, or WebP image.');
       return;
@@ -816,15 +819,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </div>
               )}
 
-              {/* Image Upload Block with Progress Bar */}
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-4">
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-4"
+                onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const file = event.dataTransfer.files[0];
+                  if (file) void loadImage(file);
+                }}
+              >
                 <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-2.5">
                   {t('product_image')} {!editingProduct && <span className="text-rose-500">*</span>}
                 </label>
                 <div className="flex items-center gap-3.5">
                   <div className="w-20 h-20 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shrink-0">
                     {imageData ? (
-                      <img src={imageData} alt="Preview" className="w-full h-full object-cover" />
+                      <img src={imageData} alt={isArabic ? 'معاينة صورة المنتج' : 'Product image preview'} className="w-full h-full object-contain" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-slate-400">
                         <ImageIcon className="w-7 h-7" />
@@ -847,8 +856,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <Upload className="w-4 h-4 shrink-0" />
                       <span>{imageData ? (isArabic ? 'تغيير الصورة' : 'Change image') : t('choose_image')}</span>
                     </label>
+                    <input type="file" id="capture-product-img" accept="image/*" capture="environment" onChange={handleImageUpload} className="sr-only peer" />
+                    <label htmlFor="capture-product-img" className="mt-2 inline-block cursor-pointer text-xs font-bold text-sky-700 underline peer-focus-visible:outline">
+                      {isArabic ? 'التقط صورة بالموبايل' : 'Take a photo'}
+                    </label>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
-                      {isArabic ? 'ضغط تلقائي لسرعة التحميل (حتى ١٢ ميجابايت)' : 'Auto-optimized up to 12 MB'}
+                      {isArabic ? 'اسحب صورة هنا أو اخترها من جهازك (حتى ١٢ ميجابايت)' : 'Drop an image here or choose a file (up to 12 MB)'}
                     </p>
                   </div>
                 </div>

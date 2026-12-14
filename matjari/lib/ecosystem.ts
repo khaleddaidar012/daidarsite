@@ -1,3 +1,4 @@
+import { recordGrowthAuth } from '../../shared/growth-server';
 import { ecoBind, ecoLocalId, ecoPublish, type EcoEnv, type Identity, type EcoAdapter } from '../../shared/ecosystem';
 import { displayStorePlan, effectiveStoreStatus, isPaidStoreSubscription, isTrialStoreSubscription, parseSubscriptionTimestamp } from './store-status';
 export type StoreEcoEnv=EcoEnv & {DB:any};
@@ -8,6 +9,11 @@ export const storeAdapter=(env:StoreEcoEnv):EcoAdapter=>({
   if(await env.DB.prepare("SELECT id FROM users WHERE email=? AND email!=''").bind(user.email).first())throw Object.assign(new Error('لديك حساب متجر بهذا البريد. ادخل ببياناته ثم اختر ربط الحساب.'),{status:409});
   const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO users(id,username,email,password,role,is_active) VALUES(?,?,?,?,'merchant',1)").bind(id,'ecosystem-'+user.id,user.email,crypto.randomUUID()).run();
   await ecoBind(env,'store',{id,email:user.email,name:user.name},user.id);return id;
+ },
+ async authenticated(user,localId,request){
+  if(user.platform_admin)return;
+  const actor=await env.DB.prepare("SELECT store_id FROM users WHERE id=? AND role='merchant' AND is_active=1").bind(localId).first();
+  if(actor)await recordGrowthAuth(env.DB,request,'auth_succeeded',{actor:localId,store:actor.store_id});
  },
  async sync(user,localId){
   const row=await env.DB.prepare('SELECT u.store_id,u.is_active AS user_active,s.is_active FROM users u LEFT JOIN stores s ON s.id=u.store_id WHERE u.id=?').bind(localId).first();if(!row?.store_id)return;

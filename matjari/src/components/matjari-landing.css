@@ -169,3 +169,17 @@
 @media (prefers-reduced-motion: reduce) {
   .ml-page *, .ml-page *::before, .ml-page *::after { scroll-behavior: auto; }
 }
+
+.ml-hero-offer { margin-block-start: 7px; font-size: 13px; line-height: 1.65; color: var(--ml-copy); }
+
+.ml-privacy { margin-block: 18px 0; font-size: 13px; }
+.ml-privacy p { margin-block: 9px; }
+.ml-privacy button { margin: 3px; padding: 5px 10px; border: 1px solid var(--ml-line); border-radius: 6px; background: #fff; }
+.ml-privacy button[aria-pressed="true"] { border-color: var(--ml-blue); }
+
+.ml-proof-title { font-size: clamp(18px,2.5vw,27px); font-weight: 850; margin: 0 0 12px; }
+.ml-theme-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 10px; margin: 0 0 18px; }
+.ml-theme-list > * { background: #fff; border: 1px solid var(--ml-line); border-radius: 12px; padding: 12px; font-size: 13px; }
+.ml-swatches { display: flex; gap: 4px; margin-block-end: 6px; }
+.ml-swatches i { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--ml-line); }
+.ml-theme-list blockquote { margin-block-end: 8px; }

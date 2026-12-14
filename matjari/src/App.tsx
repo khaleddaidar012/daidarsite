@@ -2,13 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Store, Product, CartItem, User, Subscription } from './types';
 import { api } from './services/api';
 import { HeroLandingView } from './components/HeroLandingView';
-import { LoginView } from './components/LoginView';
-import { MerchantLoginView } from './components/MerchantLoginView';
-import { SuperAdminDashboard } from './components/SuperAdminDashboard';
-import { StoreOwnerDashboard } from './components/StoreOwnerDashboard';
-import { PublicStorefront } from './components/PublicStorefront';
-import { ExploreStoresView } from './components/ExploreStoresView';
-import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
 import FloatingWhatsAppButton from '../../shared/FloatingWhatsAppButton';
 import { buildDaidarSupportWhatsAppUrl } from '../../shared/whatsapp';
@@ -26,6 +19,14 @@ import { DEMO_STORE_ID, getDemoProducts, getDemoStore, isDemoStoreId } from '../
 import { captureUtmFromSearch } from '../../shared/utm';
 import { clearStoreDraft, readStoreDraft } from '../../shared/store-draft';
 import { trackMatjariEvent } from './services/analytics';
+
+const LoginView = React.lazy(() => import('./components/LoginView').then(module => ({ default: module.LoginView })));
+const MerchantLoginView = React.lazy(() => import('./components/MerchantLoginView').then(module => ({ default: module.MerchantLoginView })));
+const SuperAdminDashboard = React.lazy(() => import('./components/SuperAdminDashboard').then(module => ({ default: module.SuperAdminDashboard })));
+const StoreOwnerDashboard = React.lazy(() => import('./components/StoreOwnerDashboard').then(module => ({ default: module.StoreOwnerDashboard })));
+const PublicStorefront = React.lazy(() => import('./components/PublicStorefront').then(module => ({ default: module.PublicStorefront })));
+const ExploreStoresView = React.lazy(() => import('./components/ExploreStoresView').then(module => ({ default: module.ExploreStoresView })));
+const CartDrawer = React.lazy(() => import('./components/CartDrawer').then(module => ({ default: module.CartDrawer })));
 
 export type AppView = 'landing' | 'login' | 'merchant_login' | 'super_admin' | 'store_owner' | 'storefront' | 'explore_stores';
 const integratedWithHub = import.meta.env.VITE_MATJARI_HUB_INTEGRATED === '1';
@@ -158,6 +159,11 @@ export const App: React.FC = () => {
   };
 
   const initialized = useRef(false);
+  useEffect(() => {
+    if (view !== 'explore_stores') return;
+    void api.getStores().then(setAllStores).catch(() => {});
+  }, [view]);
+
   // Initialize App & Routing
   useEffect(() => {
     if (initialized.current) return;
@@ -220,17 +226,10 @@ export const App: React.FC = () => {
           const demo = await loadPublicDemo(demoLangIsAr);
           setStorefrontStore(demo.store);
           setStorefrontProducts(demo.products);
+          trackMatjariEvent('demo_opened', { meta: { locale: demoLangIsAr ? 'ar' : 'en', source_cta: 'direct_demo' } });
           setView('storefront');
           setIsLoading(false);
           return;
-        }
-
-        // Fetch all stores for explore/showcase
-        try {
-          const stores = await api.getStores();
-          setAllStores(stores);
-        } catch {
-          // ignore
         }
 
         // Restore identity only from the server's HttpOnly session cookie.
@@ -435,7 +434,7 @@ export const App: React.FC = () => {
   };
 
   // Open safe public demo storefront (no login, no real orders/reports)
-  const handleOpenDemo = async () => {
+  const handleOpenDemo = async (source = 'direct_demo') => {
     setIsLoading(true);
     try {
       const demo = await loadPublicDemo(isArabic);
@@ -443,6 +442,7 @@ export const App: React.FC = () => {
       setStorefrontStore(demo.store);
       setStorefrontProducts(demo.products);
       navigateTo('storefront', { storeId: DEMO_STORE_ID });
+      trackMatjariEvent('demo_opened', { meta: { locale: isArabic ? 'ar' : 'en', source_cta: source } });
     } catch {
       window.alert(isArabic ? 'متجر سِمت التجريبي غير متاح حاليًا. جرّب مرة أخرى.' : 'The SIMT demo store is currently unavailable. Please try again.');
     } finally {
@@ -868,6 +868,7 @@ export const App: React.FC = () => {
       <HeroLandingView
         currentUser={currentUser}
         hasStore={Boolean(currentStore)}
+        signInFirst={integratedWithHub}
         onOpenDemo={handleOpenDemo}
         onOpenDashboard={() => {
           const lang = isArabic ? 'ar' : 'en';

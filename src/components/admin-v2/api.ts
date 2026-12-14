@@ -96,6 +96,11 @@ export const adminApi = {
     const data = await requestJson<{ funnel?: StoreFunnelPayload }>(`/api/ecosystem/admin/store/admin/funnel?${qs}`)
     return data.funnel || null
   },
+  saveCampaignSpend(payload: { source: string; campaign: string; day: string; spend_piasters: number }) {
+    return requestJson<{ success: boolean }>('/api/ecosystem/admin/store/admin/funnel/spend', {
+      method: 'POST', body: JSON.stringify(payload),
+    })
+  },
   createMerchant(payload: {
     store_name: string
     activity_type: string

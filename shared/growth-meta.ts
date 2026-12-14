@@ -1,0 +1,55 @@
+import { growthConsent, growthContextFromCookies } from './growth-context';
+
+export interface MetaGrowthEnv {
+  MATJARI_META_PIXEL_ID?: string;
+  MATJARI_META_CAPI_TOKEN?: string;
+  MATJARI_META_GRAPH_VERSION?: string;
+  MATJARI_META_TEST_EVENT_CODE?: string;
+  MATJARI_META_ENABLED?: string;
+}
+
+export function metaLandingEvent(env: MetaGrowthEnv, request: Request, event: string, eventId: string) {
+  const names: Record<string, string> = {
+    campaign_visit:'PageView', demo_opened:'ViewContent', registration_completed:'CompleteRegistration',
+    trial_published:'StartTrial', subscription_checkout_started:'InitiateCheckout',
+    subscription_activated:'Subscribe', paid_purchase:'Purchase',
+  };
+  const name = names[event];
+  const pixelId = env.MATJARI_META_PIXEL_ID;
+  if (!name || env.MATJARI_META_ENABLED !== '1' || !pixelId || !/^\d{5,24}$/.test(pixelId)) return null;
+  if (growthConsent(request.headers.get('Cookie') || '') !== 'marketing') return null;
+  return { name, eventId, pixelId };
+}
+
+export async function sendMetaGrowth(
+  env: MetaGrowthEnv, request: Request,
+  event: { name: string; eventId: string; pixelId: string; value?: number },
+) {
+  const token = env.MATJARI_META_CAPI_TOKEN;
+  const version = env.MATJARI_META_GRAPH_VERSION;
+  const cookie = request.headers.get('Cookie') || '';
+  if (!token || !version || !/^v\d+\.\d+$/.test(version) || growthConsent(cookie) !== 'marketing') return false;
+  const context = growthContextFromCookies(cookie);
+  if (!context) return false;
+  try {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(context.visitor));
+    const visitorHash = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+    const response = await fetch(`https://graph.facebook.com/${version}/${event.pixelId}/events`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        data: [{
+          event_name:event.name, event_id:event.eventId, event_time:Math.floor(Date.now()/1000),
+          event_source_url:'https://daidarsoluations.com'+context.landing, action_source:'website',
+          user_data:{ external_id:[visitorHash], client_user_agent:(request.headers.get('User-Agent') || '').slice(0,512) },
+          ...(event.value !== undefined ? { custom_data:{value:event.value,currency:'EGP'} } : {}),
+        }],
+        ...(env.MATJARI_META_TEST_EVENT_CODE ? { test_event_code:env.MATJARI_META_TEST_EVENT_CODE } : {}),
+      }),
+      signal:AbortSignal.timeout(1800),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}

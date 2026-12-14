@@ -1,6 +1,8 @@
 'use client'
 
 import SystemManagementService from './SystemManagementService'
+import { growthHandoff } from '../../../shared/growth-context'
+import { buildAndroidChromeIntentUrl, detectInAppBrowser } from '../../../matjari/src/lib/pwa-browser'
 import BasicOrderFlow from './BasicOrderFlow'
 import EcosystemPanel from '../../../shared/EcosystemPanel'
 import {safeHubReturn} from '../../../shared/hub-navigation'
@@ -254,13 +256,26 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
   )
   useEffect(() => { const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; if (reduce) return; const timer = setInterval(() => setTag(v => (v + 1) % 2), 4200); return () => clearInterval(timer) }, [])
   const [googleHref, setGoogleHref] = useState<string>()
+  const [externalLogin, setExternalLogin] = useState<{ url: string; android: string }>()
+  const [linkCopied, setLinkCopied] = useState(false)
   useEffect(() => {
     const loginQuery = new URLSearchParams(location.search)
     const googleQuery = new URLSearchParams({ locale })
     if (loginQuery.has('ecosystem_resume')) googleQuery.set('resume', '1')
     else googleQuery.set('return_to', safeHubReturn(loginQuery.get('return_to')) || `/${locale}/hub/dashboard`)
     const endpoint = process.env.NEXT_PUBLIC_ECOSYSTEM_ENABLED === '1' ? '/api/ecosystem/google' : '/api/hub/google'
-    setGoogleHref(endpoint + '?' + googleQuery.toString())
+    const inApp = detectInAppBrowser({ referrer: document.referrer })
+    if (!inApp.isInApp && !loginQuery.has('external_browser_required')) {
+      setGoogleHref(endpoint + '?' + googleQuery.toString())
+      return
+    }
+    const authMode = loginQuery.get('mode') === 'signup' ? 'signup' : 'login'
+    const returnTo = safeHubReturn(loginQuery.get('return_to'))
+    const path = loginQuery.get('surface') === 'matjari'
+      ? `/${locale}/hub/stores/?view=store_owner${authMode === 'signup' ? '&onboarding=1' : ''}`
+      : `/${locale}/hub/login?${new URLSearchParams({ mode: authMode, ...(returnTo ? { return_to: returnTo } : {}) })}`
+    const url = growthHandoff(new URL(path, location.origin)).href
+    setExternalLogin({ url, android: /Android/i.test(navigator.userAgent) ? buildAndroidChromeIntentUrl(url, false) : '' })
   }, [locale])
   const title = mode === 'login' ? t.login : mode === 'signup' ? t.signup : mode === 'set-password' ? (ar ? 'اختيار كلمة مرور جديدة' : 'Choose a new password') : t.reset
   const subtitle = mode === 'reset'
@@ -323,8 +338,20 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
               </button>
             </div>
 
-            {/* Clean Google Sign-In Button */}
-            <a
+            {externalLogin ? (
+              <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm">
+                <p>{ar ? 'كمّل بالبريد وكلمة المرور هنا، أو افتح المتصفح الخارجي للدخول بـGoogle.' : 'Continue with email and password here, or open your browser for Google sign-in.'}</p>
+                <p className="text-xs">{ar ? 'على آيفون انسخ رابط المتابعة أدناه وافتحه في Safari. على أندرويد استخدم زر Chrome أو انسخ الرابط.' : 'On iPhone, copy the link below into Safari. On Android, use the Chrome button or copy the link.'}</p>
+                <div className="flex flex-wrap gap-3 font-bold text-sky-800">
+                  {externalLogin.android && <a href={externalLogin.android} className="underline">{ar ? 'فتح في Chrome' : 'Open in Chrome'}</a>}
+                  <button type="button" className="underline" onClick={async () => {
+                    try { await navigator.clipboard.writeText(externalLogin.url); setLinkCopied(true) }
+                    catch { document.querySelector<HTMLInputElement>('#hub-external-signin-link')?.select() }
+                  }}>{linkCopied ? (ar ? 'تم النسخ' : 'Copied') : (ar ? 'انسخ رابط المتابعة' : 'Copy sign-in link')}</button>
+                </div>
+                <input id="hub-external-signin-link" readOnly value={externalLogin.url} dir="ltr" aria-label={ar ? 'رابط المتابعة في المتصفح' : 'External browser sign-in link'} className="w-full rounded border bg-white p-2 text-xs" />
+              </div>
+            ) : <a
               href={googleHref}
               className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-extrabold text-slate-800 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/15"
             >
@@ -335,7 +362,7 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
                 <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.86 8.88 4.75 12 4.75Z" />
               </svg>
               <span>{t.signupGoogle}</span>
-            </a>
+            </a>}
 
             {/* Divider */}
             <div className="flex items-center gap-3">

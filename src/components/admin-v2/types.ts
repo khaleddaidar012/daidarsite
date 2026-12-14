@@ -277,6 +277,7 @@ export interface StoreFunnelStage {
 
 export interface StoreFunnelPayload {
   range: FunnelRange
+  growth?: import('./views/GrowthDashboard').GrowthData | null
   include_test: boolean
   denominator_definition: string
   stages: StoreFunnelStage[]

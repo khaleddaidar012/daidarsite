@@ -1,5 +1,10 @@
 import { storeFunnelAnalytics } from '../../lib/funnel-analytics';
 import { currentActor, publicUser, newSession, passwordHash, passwordMatches, digest, token, cookie, rateLimit, type Actor } from '../../lib/auth';
+import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from '../../../shared/growth-meta';
+import { growthReport } from '../../lib/growth-report';
+import { sanitizeUtmValue } from '../../../shared/utm';
+import { growthContextFromCookies } from '../../../shared/growth-context';
+import { saveGrowthContext } from '../../../shared/growth-server';
 import { ecoLogout, type EcoEnv, type EcoDB } from '../../../shared/ecosystem';
 import { syncStoreResource } from '../../lib/ecosystem';
 import {
@@ -45,7 +50,7 @@ import {
   type KashierEnv,
 } from '../../lib/kashier';
 // Cloudflare Pages Function with Cloudflare D1 Binding
-export interface Env extends EcoEnv, DomainEnv, KashierEnv {
+export interface Env extends EcoEnv, DomainEnv, KashierEnv, MetaGrowthEnv {
   DB: EcoDB;
   READ_ONLY_PREVIEW?: string;
   KASHIER_FETCH?: typeof fetch;
@@ -301,6 +306,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const store=await db.prepare('SELECT id FROM stores WHERE id=?').bind(actor.store_id).first();
       if(!store)return fail('المتجر غير موجود',404);
       await saveStoreThemeId(db,actor.store_id,b.theme_id);
+      await recordConversionEvent(db,{event_name:'theme_selected',dedupe_key:`theme_selected:${actor.store_id}`,source:'server',store_id:actor.store_id,actor_id:actor.id,actor_type:'merchant',meta:{theme_id:b.theme_id}});
       return new Response(JSON.stringify({success:true,theme_id:b.theme_id}),{headers});
     }
     if(path==='logo'&&method==='PUT'){
@@ -399,9 +405,15 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       if(ownerRow.store_id!==id){
         return new Response(JSON.stringify({success:true,already_exists:true,store_id:ownerRow.store_id,theme_id:themeId}),{headers});
       }
-      await recordConversionEvent(db,{event_name:'store_created',dedupe_key:`store_created:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm,meta:{theme_id:themeId,auto_trial:autoStartTrial}});
+      await recordConversionEvent(db,{event_name:'store_created',dedupe_key:`store_created:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:growthContextFromCookies(request.headers.get('Cookie')||'')?.last,meta:{theme_id:themeId,auto_trial:autoStartTrial}});
+      await saveGrowthContext(db, request, `store_created:${id}`);
       if(autoStartTrial){
+        await recordConversionEvent(db,{event_name:'store_published',dedupe_key:`store_published:${id}`,source:'server',store_id:id,actor_id:actor.id,actor_type:'merchant'});
         await recordConversionEvent(db,{event_name:'trial_published',dedupe_key:`trial_published:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm,meta:{duration_days:TRIAL_DURATION_DAYS,end_date:trialEndIso,auto_started:true}});
+      }
+      if(autoStartTrial){
+        const meta=metaLandingEvent(env,request,'trial_published',`trial_published:${id}`);
+        if(meta)await sendMetaGrowth(env,request,meta);
       }
       if(normalizeWhatsAppPhone(b.whatsapp_number)){
         await recordConversionEvent(db,{event_name:'order_contact_ready',dedupe_key:`order_contact_ready:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm});
@@ -484,6 +496,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         throw err;
       }
       await syncStoreResource(env,actor.store_id);
+      await recordConversionEvent(db,{event_name:'store_published',dedupe_key:`store_published:${actor.store_id}`,source:'server',store_id:actor.store_id,actor_id:actor.id,actor_type:'merchant'});
       await recordConversionEvent(db,{event_name:'trial_published',dedupe_key:`trial_published:${actor.store_id}`,source:'server',actor_type:'merchant',store_id:actor.store_id,actor_id:actor.id,meta:{trial_source:'self_publish'}});
       const updatedStore=await db.prepare('SELECT * FROM stores WHERE id=?').bind(actor.store_id).first() as any;
       const updatedSub=await db.prepare('SELECT * FROM subscriptions WHERE id=?').bind(subId).first() as any;
@@ -614,6 +627,11 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         created.status
       ).run();
 
+      const checkoutKey=`subscription_checkout_started:${orderId}`;
+      await recordConversionEvent(db,{event_name:'subscription_checkout_started',dedupe_key:checkoutKey,source:'server',store_id:actor.store_id,actor_id:actor.id,actor_type:'merchant',is_test:kashierConfig.mode==='test'});
+      await saveGrowthContext(db,request,checkoutKey);
+      const meta=kashierConfig.mode==='test' ? null : metaLandingEvent(env,request,'subscription_checkout_started',checkoutKey);
+      if(meta)await sendMetaGrowth(env,request,meta);
       return new Response(JSON.stringify({
         success: true,
         orderId,
@@ -635,6 +653,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const sessionRow = await db.prepare('SELECT * FROM kashier_payment_sessions WHERE id=? AND store_id=?').bind(orderId, actor.store_id).first() as any;
       if (!sessionRow) return fail('عملية الدفع غير موجودة', 404);
       if (sessionRow.activated_subscription_id) {
+        await sendConfirmedGrowthPayment(db,env,request,sessionRow);
         return new Response(JSON.stringify({
           success: true,
           status: 'paid',
@@ -657,6 +676,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
           return fail('المبلغ المدفوع أقل من قيمة الاشتراك المطلوبة', 409);
         }
         const activation = await activateKashierPaidSession(db, env, sessionRow, verified);
+        if(activation.activated)await sendConfirmedGrowthPayment(db,env,request,sessionRow);
         return new Response(JSON.stringify({ success: true, status: 'paid', ...activation, mode: sessionRow.mode }), { headers });
       }
       const nextStatus = /EXPIRE/i.test(verified.rawStatus) ? 'expired' : /FAIL|DECLIN/i.test(verified.rawStatus) ? 'failed' : /CANCEL/i.test(verified.rawStatus) ? 'cancelled' : 'pending';
@@ -674,9 +694,9 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         return fail('نوع الحدث غير مدعوم', 400);
       }
       const dedupeKey = sanitizeDedupeKey(body?.dedupe_key) || `${eventName}:${crypto.randomUUID()}`;
-      const storeId = typeof body?.store_id === 'string' && body.store_id.trim() ? body.store_id.trim().slice(0, 80) : null;
+      const storeId = actor?.store_id && actor.store_id === body?.store_id ? actor.store_id : null;
       const isInternal = actor?.role === 'super_admin' || body?.is_internal === true;
-      const isDemo = Boolean(body?.is_demo || isDemoStoreId(storeId));
+      const isDemo = eventName !== 'demo_opened' && Boolean(body?.is_demo || isDemoStoreId(storeId));
       const isTest = Boolean(body?.is_test);
       const recorded = await recordConversionEvent(db, {
         event_name: eventName,
@@ -688,10 +708,15 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         is_test: isTest,
         store_id: storeId,
         actor_id: actor?.id || null,
-        utm: body?.utm,
+        utm: growthContextFromCookies(request.headers.get('Cookie') || '')?.last,
         meta: body?.meta,
       });
-      return new Response(JSON.stringify({ success: true, recorded, deduplicated: !recorded }), { headers });
+      await saveGrowthContext(db, request, dedupeKey);
+      const meta = !isInternal && !isDemo && !isTest
+        ? metaLandingEvent(env, request, eventName, dedupeKey)
+        : null;
+      if (meta && recorded) await sendMetaGrowth(env, request, meta);
+      return new Response(JSON.stringify({ success: true, recorded, deduplicated: !recorded, meta:recorded ? meta : null }), { headers });
     }
     if (path === 'orders/track' && method === 'GET') {
       await ensureM14M15Tables(db);
@@ -811,7 +836,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const reviewed=await db.prepare('SELECT status,review_token FROM employee_store_renewal_requests WHERE id=?').bind(renewal.id).first() as any;
         if(reviewed?.status!=='approved'||reviewed?.review_token!==paymentReviewToken)return fail('تمت مراجعة الطلب من مسؤول آخر. حدّث القائمة.',409);
         await syncStoreResource(env,renewal.store_id);
-        await recordConversionEvent(db,{event_name:'paid_activated',dedupe_key:`paid_activated:${sourcePayment.id}`,source:'server',actor_type:'super_admin',store_id:renewal.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',months:1}});
+        await recordConversionEvent(db,{event_name:isPaidStoreSubscription(currentSub)?'subscription_renewed':'paid_activated',dedupe_key:`paid_activated:${sourcePayment.id}`,source:'server',actor_type:'super_admin',store_id:renewal.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',value_egp:monthlyTotal + annualTotal,months:1}});
         return new Response(JSON.stringify({success:true,status:'approved'}),{headers});
       }
       const existingSub=await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(renewal.store_id).first() as any;
@@ -845,7 +870,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const reviewed=await db.prepare('SELECT status,review_token FROM employee_store_renewal_requests WHERE id=?').bind(renewal.id).first() as any;
       if(reviewed?.status!=='approved'||reviewed?.review_token!==reviewToken)return fail('تمت مراجعة الطلب من مسؤول آخر. حدّث القائمة.',409);
       await syncStoreResource(env,renewal.store_id);
-      await recordConversionEvent(db,{event_name:'paid_activated',dedupe_key:`paid_activated:${renewal.id}`,source:'server',actor_type:'super_admin',store_id:renewal.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',months}});
+      await recordConversionEvent(db,{event_name:isPaidStoreSubscription(existingSub)?'subscription_renewed':'paid_activated',dedupe_key:`paid_activated:${renewal.id}`,source:'server',actor_type:'super_admin',store_id:renewal.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',months}});
       return new Response(JSON.stringify({success:true,status:'approved'}),{headers});
     }
     const proofMatch=path.match(/^admin\/subscription-requests\/([^/]+)\/proof$/);
@@ -893,7 +918,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(payRequest.store_id,payRequest.id,reviewToken),
       ]);
       await syncStoreResource(env,payRequest.store_id);
-      await recordConversionEvent(db,{event_name:'paid_activated',dedupe_key:`paid_activated:${payRequest.id}`,source:'server',actor_type:'super_admin',store_id:payRequest.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',months:1}});
+      await recordConversionEvent(db,{event_name:isPaidStoreSubscription(currentSub)?'subscription_renewed':'paid_activated',dedupe_key:`paid_activated:${payRequest.id}`,source:'server',actor_type:'super_admin',store_id:payRequest.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',value_egp:monthlyTotal + annualTotal,months:1}});
       return new Response(JSON.stringify({success:true,status:'approved'}),{headers});
     }
     if (['simulate-visit','simulate-order','reset-stats'].includes(path)) return fail('هذه العملية غير متاحة', 404);
@@ -1266,9 +1291,9 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         }
 
         await syncStoreResource(env, storeId);
-        await recordConversionEvent(db, { event_name: 'store_created', dedupe_key: `store_created:${storeId}`, source: 'server', actor_type: 'super_admin', store_id: storeId, actor_id: actor!.id });
+        await recordConversionEvent(db, { event_name: 'store_created', dedupe_key: `store_created:${storeId}`, source: 'server', actor_type: 'super_admin', is_internal: true, store_id: storeId, actor_id: actor!.id });
         if (shouldActivateTrial) {
-          await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'super_admin', store_id: storeId, actor_id: actor!.id, meta: { trial_source: 'admin_create' } });
+          await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'super_admin', is_internal: true, store_id: storeId, actor_id: actor!.id, meta: { trial_source: 'admin_create' } });
         }
         const createdStore = await db.prepare('SELECT * FROM stores WHERE id = ?').bind(storeId).first();
         const createdUser = await db.prepare('SELECT id, username, role, is_active FROM users WHERE id = ?').bind(userId).first();
@@ -1328,7 +1353,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       );
       await db.batch(stmts);
       await syncStoreResource(env, storeId);
-      await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'super_admin', store_id: storeId, actor_id: actor!.id, meta: { trial_source: 'admin_grant' } });
+      await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'super_admin', is_internal: true, store_id: storeId, actor_id: actor!.id, meta: { trial_source: 'admin_grant' } });
       const updatedStore = await db.prepare('SELECT * FROM stores WHERE id=?').bind(storeId).first() as any;
       const updatedSub = await db.prepare('SELECT * FROM subscriptions WHERE id=?').bind(subId).first() as any;
       return new Response(JSON.stringify({
@@ -1563,9 +1588,27 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const months = await db.prepare("SELECT strftime('%Y-%m',created_at) AS month,COUNT(*) AS amount FROM orders GROUP BY month").all();
       return new Response(JSON.stringify({success:true,analytics:{totalOrders:orders.n,totalProducts:products.n,monthMap:Object.fromEntries((months.results||[]).map((r:any)=>[r.month,r.amount]))}}),{headers});
     }
+    if (path === 'admin/funnel/spend' && method === 'POST') {
+      const input = await request.json().catch(() => ({})) as any;
+      const source = sanitizeUtmValue(input.source);
+      const campaign = sanitizeUtmValue(input.campaign) || (/^\d{4,22}$/.test(String(input.campaign)) ? String(input.campaign) : null);
+      const day = typeof input.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.day) ? input.day : '';
+      const spend = Number(input.spend_piasters);
+      if(!source||!campaign||!day||!Number.isSafeInteger(spend)||spend<0||spend>10000000000)return fail('أدخل بيانات تكلفة صحيحة',400);
+      await db.prepare('INSERT INTO growth_campaign_spend(source,campaign,day,spend_piasters) VALUES(?,?,?,?) ON CONFLICT(source,campaign,day) DO UPDATE SET spend_piasters=excluded.spend_piasters').bind(source,campaign,day,spend).run();
+      return Response.json({success:true},{headers});
+    }
     if (path === 'admin/funnel' && method === 'GET') {
       await ensureM14M15Tables(db);
-      return new Response(JSON.stringify({ success: true, funnel: await storeFunnelAnalytics(db, url) }), { headers });
+      const funnel = await storeFunnelAnalytics(db, url);
+      let growth = null;
+      try {
+        await ensureTrialAndSoftDeleteTables(db);
+        growth = await growthReport(db, `'${funnel.window.from}'`, funnel.include_test);
+      } catch {
+        // The existing timeline remains available before the additive tracking migration.
+      }
+      return new Response(JSON.stringify({ success: true, funnel: { ...funnel, growth } }), { headers });
     }
     if (path === 'stores') {
       if (method === 'GET') {
@@ -2061,17 +2104,38 @@ async function activateKashierPaidSession(
   if (wonRace) {
     await syncStoreResource(env, sessionRow.store_id);
     await recordConversionEvent(db, {
-      event_name: 'paid_activated',
+      event_name: isPaidStoreSubscription(currentSub) ? 'subscription_renewed' : 'paid_activated',
       dedupe_key: `paid_activated:${sessionRow.id}`,
       source: 'server',
       actor_type: 'merchant',
       is_test: sessionRow.mode === 'test',
       store_id: sessionRow.store_id,
       actor_id: sessionRow.user_id,
-      meta: { plan_tier: 'paid', months, channel: 'kashier' },
+      meta: { plan_tier: 'paid', months, channel: 'kashier', value_egp: Number(sessionRow.amount) },
     });
   }
   return { activated: true, already_activated: !wonRace, subscription_id: finalSubId };
+}
+
+async function sendConfirmedGrowthPayment(db: any, env: MetaGrowthEnv, request: Request, session: { id: string; mode: string; amount: number; currency: string }) {
+  if (session.mode !== 'live' || session.currency !== 'EGP' || !Number.isFinite(Number(session.amount)) || Number(session.amount) <= 0 || !env.MATJARI_META_CAPI_TOKEN) return;
+  const acceptedAt = Date.now();
+  await Promise.all(['subscription_activated', 'paid_purchase'].map(async (name) => {
+    const key = name + ':' + session.id;
+    const event = metaLandingEvent(env,request,name,key);
+    if (!event) return;
+    try {
+      const claim = await db.prepare(`INSERT INTO growth_meta_delivery(event_id,claimed_at)
+        VALUES(?,?) ON CONFLICT(event_id) DO UPDATE SET claimed_at=excluded.claimed_at
+        WHERE sent_at IS NULL AND claimed_at<? RETURNING event_id`).bind(key,acceptedAt,acceptedAt-60000).first();
+      if (!claim) return;
+      if (await sendMetaGrowth(env,request,{...event,value:Number(session.amount)})) {
+        await db.prepare('UPDATE growth_meta_delivery SET sent_at=? WHERE event_id=?').bind(Date.now(),key).run();
+      }
+    } catch {
+      // Marketing delivery cannot interfere with a confirmed payment.
+    }
+  }));
 }
 
 async function ensureM14M15Tables(db: any) {
