@@ -15,18 +15,18 @@ export function Footer({ locale }: FooterProps) {
 
   const serviceLinks = isAr
     ? [
-        { href: `/${locale}/request?service=website`, label: 'المواقع الإلكترونية' },
-        { href: `/${locale}/request?service=ecommerce`, label: 'متجر إلكتروني مخصص' },
-        { href: `/${locale}/request?service=system`, label: 'أنظمة ERP و CRM' },
-        { href: `/${locale}/request?service=system`, label: 'أنظمة الحجوزات والمواعيد' },
-        { href: `/${locale}/request?service=saas`, label: 'الحلول البرمجية المخصصة' },
+        { href: `/${locale}/services/websites`, label: 'المواقع الإلكترونية' },
+        { href: `/${locale}/services/ecommerce-stores`, label: 'المتاجر الإلكترونية' },
+        { href: `/${locale}/services/erp-crm-systems`, label: 'أنظمة ERP و CRM' },
+        { href: `/${locale}/services/booking-systems`, label: 'أنظمة الحجوزات والمواعيد' },
+        { href: `/${locale}/services`, label: 'كل خدماتنا' },
       ]
     : [
-        { href: `/${locale}/request?service=website`, label: 'Business Websites' },
-        { href: `/${locale}/request?service=ecommerce`, label: 'Custom Online Stores' },
-        { href: `/${locale}/request?service=system`, label: 'ERP & CRM Systems' },
-        { href: `/${locale}/request?service=system`, label: 'Booking Systems' },
-        { href: `/${locale}/request?service=saas`, label: 'Custom Software & SaaS' },
+        { href: `/${locale}/services/websites`, label: 'Business Websites' },
+        { href: `/${locale}/services/ecommerce-stores`, label: 'Online Stores' },
+        { href: `/${locale}/services/erp-crm-systems`, label: 'ERP & CRM Systems' },
+        { href: `/${locale}/services/booking-systems`, label: 'Booking Systems' },
+        { href: `/${locale}/services`, label: 'All Services' },
       ]
 
   const productLinks = isAr

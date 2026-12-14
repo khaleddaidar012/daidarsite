@@ -143,3 +143,28 @@ export function buildFreeToolJsonLd(params: {
     },
   }
 }
+
+export function buildServiceJsonLd(params: {
+  name: string
+  description: string
+  path: string
+  locale: Locale
+}) {
+  const isArabic = params.locale === 'ar'
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: params.name,
+    description: params.description,
+    url: `${SITE_URL}${params.path}`,
+    areaServed: {
+      '@type': 'Country',
+      name: 'Egypt',
+    },
+    provider: {
+      '@type': 'Organization',
+      name: isArabic ? BRAND_NAME.ar : BRAND_NAME.en,
+      url: SITE_URL,
+    },
+  }
+}

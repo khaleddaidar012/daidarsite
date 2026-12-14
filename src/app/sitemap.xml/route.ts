@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getPublishedProjects } from '@/data/projects'
+import { SERVICE_PAGES } from '@/data/services'
 import { FREE_TOOLS } from '@/data/tools'
 import { SITE_URL } from '@/lib/seo'
 
@@ -15,6 +16,7 @@ const STATIC_ENTRIES: SitemapEntry[] = [
   { subPath: '', changefreq: 'weekly', priority: '1.0' },
   { subPath: '/hub/stores', changefreq: 'weekly', priority: '0.9' },
   { subPath: '/hub', changefreq: 'weekly', priority: '0.8' },
+  { subPath: '/services', changefreq: 'weekly', priority: '0.9' },
   { subPath: '/portfolio', changefreq: 'monthly', priority: '0.8' },
   { subPath: '/articles', changefreq: 'weekly', priority: '0.8' },
   { subPath: '/tools', changefreq: 'weekly', priority: '0.9' },
@@ -51,13 +53,19 @@ export async function GET() {
     priority: '0.7',
   }))
 
+  const serviceEntries: SitemapEntry[] = SERVICE_PAGES.map((service) => ({
+    subPath: `/services/${service.slug}`,
+    changefreq: 'monthly',
+    priority: '0.9',
+  }))
+
   const toolEntries: SitemapEntry[] = FREE_TOOLS.map((tool) => ({
     subPath: `/tools/${tool.slug}`,
     changefreq: 'monthly',
     priority: '0.8',
   }))
 
-  const urls = [...STATIC_ENTRIES, ...toolEntries, ...projectEntries]
+  const urls = [...STATIC_ENTRIES, ...serviceEntries, ...toolEntries, ...projectEntries]
     .map((entry) => renderEntry(entry, lastmod))
     .join('\n')
 

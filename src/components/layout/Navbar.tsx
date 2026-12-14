@@ -88,20 +88,20 @@ export function Navbar({ locale }: NavbarProps) {
 
   const serviceDropdownItems = isAr
     ? [
-        { icon: Globe, title: 'المواقع الإلكترونية', desc: 'مواقع سريعة ومتجاوبة للشركات', href: withUtm(`/${locale}/request?service=website`) },
-        { icon: ShoppingCart, title: 'متجر إلكتروني مخصص', desc: 'برمجة متجر خاص حسب متطلباتك', href: withUtm(`/${locale}/request?service=ecommerce`) },
-        { icon: Layers, title: 'أنظمة ERP و CRM', desc: 'إدارة المبيعات والمخزون والحسابات', href: withUtm(`/${locale}/request?service=system`) },
-        { icon: CalendarCheck, title: 'أنظمة الحجوزات', desc: 'تنظيم المواعيد والرحلات والمدفوعات', href: withUtm(`/${locale}/request?service=system`) },
+        { icon: Globe, title: 'المواقع الإلكترونية', desc: 'مواقع سريعة ومتجاوبة للشركات', href: withUtm(`/${locale}/services/websites`) },
+        { icon: ShoppingCart, title: 'المتاجر الإلكترونية', desc: 'متجري الجاهز أو برمجة متجر مخصص', href: withUtm(`/${locale}/services/ecommerce-stores`) },
+        { icon: Layers, title: 'أنظمة ERP و CRM', desc: 'إدارة المبيعات والمخزون والحسابات', href: withUtm(`/${locale}/services/erp-crm-systems`) },
+        { icon: CalendarCheck, title: 'أنظمة الحجوزات', desc: 'تنظيم المواعيد والرحلات والمدفوعات', href: withUtm(`/${locale}/services/booking-systems`) },
         { icon: Code2, title: 'الحلول المخصصة و SaaS', desc: 'برمجة مصممة خصيصًا لنشاطك', href: withUtm(`/${locale}/request?service=saas`) },
-        { icon: Sparkles, title: 'اكتشف الحل المناسب', desc: 'أداة سريعة لتحديد الخدمة الأنسب', href: `/${locale}#solution-finder` },
+        { icon: Sparkles, title: 'كل خدماتنا', desc: 'استعراض كامل خدمات دعيدر', href: `/${locale}/services` },
       ]
     : [
-        { icon: Globe, title: 'Websites', desc: 'Fast, responsive company sites', href: withUtm(`/${locale}/request?service=website`) },
-        { icon: ShoppingCart, title: 'Custom Online Store', desc: 'Bespoke e-commerce development', href: withUtm(`/${locale}/request?service=ecommerce`) },
-        { icon: Layers, title: 'ERP & CRM Systems', desc: 'Sales, inventory & finance control', href: withUtm(`/${locale}/request?service=system`) },
-        { icon: CalendarCheck, title: 'Booking Systems', desc: 'Appointments & reservations', href: withUtm(`/${locale}/request?service=system`) },
+        { icon: Globe, title: 'Websites', desc: 'Fast, responsive company sites', href: withUtm(`/${locale}/services/websites`) },
+        { icon: ShoppingCart, title: 'Online Stores', desc: 'Ready-made Matjari or custom build', href: withUtm(`/${locale}/services/ecommerce-stores`) },
+        { icon: Layers, title: 'ERP & CRM Systems', desc: 'Sales, inventory & finance control', href: withUtm(`/${locale}/services/erp-crm-systems`) },
+        { icon: CalendarCheck, title: 'Booking Systems', desc: 'Appointments & reservations', href: withUtm(`/${locale}/services/booking-systems`) },
         { icon: Code2, title: 'Custom & SaaS', desc: 'Tailored cloud applications', href: withUtm(`/${locale}/request?service=saas`) },
-        { icon: Sparkles, title: 'Solution Finder', desc: 'Match your goal to the right service', href: `/${locale}#solution-finder` },
+        { icon: Sparkles, title: 'All Services', desc: 'Browse all Daidar services', href: `/${locale}/services` },
       ]
 
   const productDropdownItems = isAr
