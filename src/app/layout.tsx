@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import '../styles/globals.css'
 import { ThemeProvider } from '@/components/providers/ThemeProvider'
 import { VisitTracker } from '@/components/providers/VisitTracker'
+import { SITE_URL } from '@/lib/seo'
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -10,10 +11,10 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://daidarsolutions.com'),
+  metadataBase: new URL(SITE_URL),
   title: {
-    template: '%s | دعيدر للحلول البرمجية',
     default: 'دعيدر للحلول البرمجية | Daidar Solutions',
+    template: '%s',
   },
   description:
     'دعيدر للحلول البرمجية — شريكك التقني لتطوير شغلك. نصمم مواقع إلكترونية، متاجر، أنظمة مخصصة وحلول SaaS احترافية.',

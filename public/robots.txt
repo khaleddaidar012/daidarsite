@@ -4,5 +4,16 @@ Disallow: /admin
 Disallow: /api/admin/
 Disallow: /employee
 Disallow: /api/employee/
+Disallow: /ar/hub/admin/
+Disallow: /en/hub/admin/
+Disallow: /track
+Disallow: /store-login
+Disallow: /share-review-dr9x4k
+Disallow: /preview-v2/
+Disallow: /api/ecosystem/
+Disallow: /api/hub/
+Disallow: /api/store/
+Disallow: /api/tracking
+Disallow: /api/visit
 
-Sitemap: https://daidarsolutions.com/sitemap.xml
+Sitemap: https://daidarsoluations.com/sitemap.xml

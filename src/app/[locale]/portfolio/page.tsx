@@ -3,6 +3,7 @@ import type { Locale } from '@/types'
 import { getTranslations } from '@/locales'
 import { getPublishedProjects } from '@/data/projects'
 import { PortfolioGrid } from '@/components/portfolio/PortfolioGrid'
+import { buildAlternates, buildBreadcrumbJsonLd } from '@/lib/seo'
 
 type Props = {
   params: Promise<{ locale: string }>
@@ -17,6 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: isArabic
       ? 'استعرض مشاريع دعيدر للحلول البرمجية — مواقع، متاجر، وأنظمة مخصصة.'
       : 'Browse Daidar Solutions portfolio — websites, e-commerce, and custom systems.',
+    alternates: buildAlternates(locale, '/portfolio'),
   }
 }
 
@@ -26,8 +28,17 @@ export default async function PortfolioPage({ params }: Props) {
   const t = getTranslations(locale)
   const projects = getPublishedProjects()
 
+  const breadcrumb = buildBreadcrumbJsonLd([
+    { name: locale === 'ar' ? 'الرئيسية' : 'Home', path: `/${locale}` },
+    { name: locale === 'ar' ? 'أعمالنا' : 'Portfolio', path: `/${locale}/portfolio` },
+  ])
+
   return (
     <div className="pt-24 pb-20">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+      />
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         {/* Page Header */}
         <div className="text-center mb-16">

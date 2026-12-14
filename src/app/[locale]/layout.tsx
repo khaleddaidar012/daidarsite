@@ -21,16 +21,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = (rawLocale === 'en' ? 'en' : 'ar') as Locale
   const isArabic = locale === 'ar'
   return {
-    alternates: {
-      canonical: `/${locale}`,
-      languages: {
-        'ar': '/ar',
-        'en': '/en',
-      },
+    title: {
+      template: isArabic ? '%s | دعيدر للحلول البرمجية' : '%s | Daidar Solutions',
+      default: isArabic ? 'دعيدر للحلول البرمجية' : 'Daidar Solutions',
     },
     openGraph: {
       locale: isArabic ? 'ar_EG' : 'en_US',
       alternateLocale: isArabic ? 'en_US' : 'ar_EG',
+      siteName: isArabic ? 'دعيدر للحلول البرمجية' : 'Daidar Solutions',
     },
   }
 }

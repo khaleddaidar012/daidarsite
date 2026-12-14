@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import type { Locale } from '@/types'
 import { getProjectBySlug, getPublishedProjects } from '@/data/projects'
 import { ProjectDetail } from '@/components/portfolio/ProjectDetail'
+import { buildAlternates, buildBreadcrumbJsonLd } from '@/lib/seo'
 
 type Props = {
   params: Promise<{ locale: string; slug: string }>
@@ -26,6 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: isArabic ? project.titleAr : project.titleEn,
     description: isArabic ? project.descriptionAr : project.descriptionEn,
+    alternates: buildAlternates(locale, `/portfolio/${slug}`),
   }
 }
 
@@ -35,5 +37,19 @@ export default async function ProjectPage({ params }: Props) {
   const project = getProjectBySlug(slug)
   if (!project) notFound()
 
-  return <ProjectDetail locale={locale} project={project} />
+  const breadcrumb = buildBreadcrumbJsonLd([
+    { name: locale === 'ar' ? 'الرئيسية' : 'Home', path: `/${locale}` },
+    { name: locale === 'ar' ? 'أعمالنا' : 'Portfolio', path: `/${locale}/portfolio` },
+    { name: locale === 'ar' ? project.titleAr : project.titleEn, path: `/${locale}/portfolio/${slug}` },
+  ])
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+      />
+      <ProjectDetail locale={locale} project={project} />
+    </>
+  )
 }

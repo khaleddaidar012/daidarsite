@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import type { Locale } from '@/types'
+import { buildAlternates, buildOrganizationJsonLd, buildWebSiteJsonLd } from '@/lib/seo'
 import { HeroSection } from '@/components/sections/HeroSection'
 import { ServicesSection } from '@/components/sections/ServicesSection'
 import { HubBannerSection } from '@/components/sections/HubBannerSection'
@@ -23,12 +24,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const isArabic = locale === 'ar'
 
   return {
-    title: isArabic
-      ? 'دعيدر للحلول البرمجية | نحوّل أفكارك إلى حلول رقمية تنمّي أعمالك'
-      : 'Daidar Solutions | Turning Your Ideas Into Digital Solutions',
+    title: {
+      absolute: isArabic
+        ? 'دعيدر للحلول البرمجية | نحوّل أفكارك إلى حلول رقمية تنمّي أعمالك'
+        : 'Daidar Solutions | Turning Your Ideas Into Digital Solutions',
+    },
     description: isArabic
       ? 'نطوّر مواقع إلكترونية ومتاجر رقمية وأنظمة إدارة أعمال متكاملة (ERP / CRM) ومنظومة دعيدر هب ومنصة متجري لمساعدة نشاطك على النمو بثقة.'
       : 'Daidar Solutions builds custom websites, online stores, ERP/CRM systems, SaaS platforms, and the Daidar Hub cloud ecosystem.',
+    alternates: buildAlternates(locale, ''),
   }
 }
 
@@ -36,8 +40,14 @@ export default async function HomePage({ params }: Props) {
   const { locale: rawLocale } = await params
   const locale = (rawLocale === 'en' ? 'en' : 'ar') as Locale
 
+  const jsonLd = [buildOrganizationJsonLd(locale), buildWebSiteJsonLd(locale)]
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <HeroSection locale={locale} />
       <ServicesSection locale={locale} />
       <HubBannerSection locale={locale} />

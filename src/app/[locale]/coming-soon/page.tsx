@@ -8,6 +8,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: locale === 'ar' ? 'دعيدر هب | قريبًا' : 'Daidar Hub | Coming Soon',
     description: locale === 'ar' ? 'دعيدر هب — أدوات وأنظمة تساعدك تدير شغلك من مكان واحد. قريبًا.' : 'Daidar Hub — tools and systems for your business, together in one place. Coming soon.',
+    robots: { index: false, follow: false },
     alternates: { canonical: `/${locale}/coming-soon`, languages: { ar: '/ar/coming-soon', en: '/en/coming-soon' } },
   }
 }

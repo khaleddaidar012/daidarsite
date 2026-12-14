@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react'
 import type { Locale } from '@/types'
 import { getTranslations } from '@/locales'
 import { RequestForm } from '@/components/forms/RequestForm'
+import { buildAlternates } from '@/lib/seo'
 
 type Props = {
   params: Promise<{ locale: string }>
@@ -18,6 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: isArabic
       ? 'أرسل لنا تفاصيل مشروعك وسنتواصل معك في أقرب وقت ممكن.'
       : 'Send us your project details and we\'ll get back to you as soon as possible.',
+    alternates: buildAlternates(locale, '/request'),
   }
 }
 

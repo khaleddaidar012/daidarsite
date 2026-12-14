@@ -1,60 +1,67 @@
-import { NextRequest, NextResponse } from 'next/server'
-
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://daidarsolutions.com'
+import { NextResponse } from 'next/server'
+import { getPublishedProjects } from '@/data/projects'
+import { SITE_URL } from '@/lib/seo'
 
 export const dynamic = 'force-static'
 
-export async function GET(req: NextRequest) {
+type SitemapEntry = {
+  subPath: string
+  changefreq: 'daily' | 'weekly' | 'monthly' | 'yearly'
+  priority: string
+}
+
+const STATIC_ENTRIES: SitemapEntry[] = [
+  { subPath: '', changefreq: 'weekly', priority: '1.0' },
+  { subPath: '/hub/stores', changefreq: 'weekly', priority: '0.9' },
+  { subPath: '/hub', changefreq: 'weekly', priority: '0.8' },
+  { subPath: '/portfolio', changefreq: 'monthly', priority: '0.8' },
+  { subPath: '/articles', changefreq: 'weekly', priority: '0.8' },
+  { subPath: '/request', changefreq: 'monthly', priority: '0.7' },
+]
+
+function renderEntry(entry: SitemapEntry, lastmod: string): string {
+  const arUrl = `${SITE_URL}/ar${entry.subPath}`
+  const enUrl = `${SITE_URL}/en${entry.subPath}`
+  const links = `
+    <xhtml:link rel="alternate" hreflang="ar" href="${arUrl}"/>
+    <xhtml:link rel="alternate" hreflang="en" href="${enUrl}"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="${arUrl}"/>`
+
+  return `  <url>
+    <loc>${arUrl}</loc>${links}
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>${entry.changefreq}</changefreq>
+    <priority>${entry.priority}</priority>
+  </url>
+  <url>
+    <loc>${enUrl}</loc>${links}
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>${entry.changefreq}</changefreq>
+    <priority>${entry.priority}</priority>
+  </url>`
+}
+
+export async function GET() {
+  const lastmod = new Date().toISOString().split('T')[0]
+  const projectEntries: SitemapEntry[] = getPublishedProjects().map((project) => ({
+    subPath: `/portfolio/${project.slug}`,
+    changefreq: 'monthly',
+    priority: '0.7',
+  }))
+
+  const urls = [...STATIC_ENTRIES, ...projectEntries]
+    .map((entry) => renderEntry(entry, lastmod))
+    .join('\n')
+
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
-  <url>
-    <loc>${siteUrl}/ar</loc>
-    <xhtml:link rel="alternate" hreflang="ar" href="${siteUrl}/ar"/>
-    <xhtml:link rel="alternate" hreflang="en" href="${siteUrl}/en"/>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>${siteUrl}/en</loc>
-    <xhtml:link rel="alternate" hreflang="ar" href="${siteUrl}/ar"/>
-    <xhtml:link rel="alternate" hreflang="en" href="${siteUrl}/en"/>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>${siteUrl}/ar/portfolio</loc>
-    <xhtml:link rel="alternate" hreflang="ar" href="${siteUrl}/ar/portfolio"/>
-    <xhtml:link rel="alternate" hreflang="en" href="${siteUrl}/en/portfolio"/>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>${siteUrl}/en/portfolio</loc>
-    <xhtml:link rel="alternate" hreflang="ar" href="${siteUrl}/ar/portfolio"/>
-    <xhtml:link rel="alternate" hreflang="en" href="${siteUrl}/en/portfolio"/>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>${siteUrl}/ar/request</loc>
-    <xhtml:link rel="alternate" hreflang="ar" href="${siteUrl}/ar/request"/>
-    <xhtml:link rel="alternate" hreflang="en" href="${siteUrl}/en/request"/>
-    <changefreq>yearly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>${siteUrl}/en/request</loc>
-    <xhtml:link rel="alternate" hreflang="ar" href="${siteUrl}/ar/request"/>
-    <xhtml:link rel="alternate" hreflang="en" href="${siteUrl}/en/request"/>
-    <changefreq>yearly</changefreq>
-    <priority>0.7</priority>
-  </url>
+${urls}
 </urlset>`
 
   return new NextResponse(sitemap, {
     headers: {
-      'Content-Type': 'application/xml',
+      'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control': 'public, max-age=86400',
     },
   })
