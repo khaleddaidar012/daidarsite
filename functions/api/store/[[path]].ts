@@ -8,7 +8,7 @@ type StoreEnv = Record<string, any> & { ECOSYSTEM_STORE_DB?: any };
 
 export async function onRequest({ request, env }: { request: Request; env: StoreEnv }) {
   const url = new URL(request.url);
-  const demo = await croDemoResponse(request);
+  const demo = await croDemoResponse(request, env.ECOSYSTEM_STORE_DB);
   if (demo) return demo;
   const localPath = url.pathname.replace(/^\/api\/store\/?/, '');
   const storeEnv = {

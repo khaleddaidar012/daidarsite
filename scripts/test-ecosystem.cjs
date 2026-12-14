@@ -218,22 +218,19 @@ async function test(){
  assert.equal(config.google,false);
  const publicId='store-55c04c47-a228-4e26-96cd-d6b1f616998e';
  const previewDemoPath='/api/store/store?id='+publicId;
- let fetched=0;
- const fakePublic=async(url,options)=>{
-  fetched++;
-  assert.equal(String(url),'https://daidarsoluations.com'+previewDemoPath);
-  assert.equal(options.redirect,'error');
-  assert.equal(new Headers(options.headers).has('authorization'),false);
-  assert.equal(new Headers(options.headers).has('cookie'),false);
-  return Response.json({store:{id:publicId,name:'SIMT',whatsapp_number:'012345',email:'private@example.test'}});
- };
- assert.equal(await croDemoResponse(new Request('https://daidarsoluations.com'+previewDemoPath),fakePublic),null);
- assert.equal(await croDemoResponse(new Request(CRO_PREVIEW_ORIGIN+previewDemoPath,{method:'POST'}),fakePublic),null);
- const publicDemo=await data(await croDemoResponse(new Request(CRO_PREVIEW_ORIGIN+previewDemoPath,{headers:{Authorization:'fixture',Cookie:'fixture=1'}}),fakePublic));
+ let reads=0;
+ const fixtureDb={prepare(sql){assert.match(sql,/cro_preview_demo_snapshot/);return {bind(key){return {async first(){
+  reads++;
+  assert.equal(key,'store');
+  return {payload:JSON.stringify({store:{id:publicId,name:'SIMT',whatsapp_number:'012345',email:'private@example.test'}})};
+ }}}}}};
+ assert.equal(await croDemoResponse(new Request('https://daidarsoluations.com'+previewDemoPath),fixtureDb),null);
+ assert.equal(await croDemoResponse(new Request(CRO_PREVIEW_ORIGIN+previewDemoPath,{method:'POST'}),fixtureDb),null);
+ const publicDemo=await data(await croDemoResponse(new Request(CRO_PREVIEW_ORIGIN+previewDemoPath),fixtureDb));
  assert.equal(publicDemo.store.name,'SIMT');
  assert.equal(publicDemo.store.whatsapp_number,'');
  assert.equal(publicDemo.store.email,undefined);
- assert.equal(fetched,1);
+ assert.equal(reads,1);
  // Unified customer data, safe destinations and the real administrative bridge.
  const rootRoute=load('functions/api/ecosystem/[[path]].ts'),mountedStoreRoute=load('functions/api/store/[[path]].ts'),navigation=load('shared/hub-navigation.ts'),customerModel=load('shared/ecosystem-customer.ts');
  const root=(p,c='',method='GET',body)=>rootRoute.onRequest({request:request('hub','/api/ecosystem/'+p,method,body,c),env:hubEnv});
