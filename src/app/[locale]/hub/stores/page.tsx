@@ -52,7 +52,55 @@ export default async function MatjariHubPage({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <link rel="stylesheet" href={`/matjari/assets/matjari.css?v=${assetVersion}`} />
-      <div id="root" className="min-h-[70vh] w-full" />
+      <div id="root" className="min-h-[70vh] w-full">
+        <main className="mx-auto max-w-4xl px-6 py-16 text-slate-900">
+          {locale === 'en' ? (
+            <>
+              <h1 className="text-3xl font-extrabold tracking-tight">
+                Matjari by Daidar — Launch Your Online Store in Egypt
+              </h1>
+              <p className="mt-4 text-base leading-relaxed text-slate-600">
+                Create a fast, mobile-ready online store in minutes with 5 professional storefront themes, a 14-day free trial, product and order management, and zero sales commission. Paid plans start from 200 EGP/month.
+              </p>
+              <ul className="mt-6 list-disc space-y-2 ps-5 text-sm text-slate-700">
+                <li>Five responsive Arabic &amp; English storefront themes tailored for retail businesses.</li>
+                <li>Instant store creation with an automatic 14-day free trial to test products and orders.</li>
+                <li>Direct order management, custom short links, and optional custom domain linking.</li>
+              </ul>
+              <div className="mt-8 flex flex-wrap gap-4 text-sm font-semibold">
+                <a href="/en/services/ecommerce-stores" className="text-sky-700 underline">
+                  Compare Matjari vs Custom E-Commerce
+                </a>
+                <a href="/en/hub" className="text-sky-700 underline">
+                  Explore Daidar Hub
+                </a>
+              </div>
+            </>
+          ) : (
+            <>
+              <h1 className="text-3xl font-extrabold tracking-tight">
+                متجري من دعيدر — أنشئ متجرك الإلكتروني الاحترافي في مصر خلال دقائق
+              </h1>
+              <p className="mt-4 text-base leading-relaxed text-slate-600">
+                ابدأ بيع منتجاتك أونلاين بمتجر إلكتروني سريع ومتجاوب مع الموبايل يضم 5 ثيمات احترافية، وتجربة مجانية لمدة 14 يومًا، ولوحة سهلة لإدارة المنتجات والطلبات بدون عمولة على المبيعات وبباقات تبدأ من 200 جنيه شهريًا.
+              </p>
+              <ul className="mt-6 list-disc space-y-2 ps-5 text-sm text-slate-700">
+                <li>خمسة ثيمات احترافية متجاوبة للعرض على الموبايل والكمبيوتر باللغتين العربية والإنجليزية.</li>
+                <li>إنشاء فوري للمتجر مع تجربة مجانية 14 يومًا لتجربة إضافة المنتجات واستقبال الطلبات.</li>
+                <li>إدارة الطلبات ورابط مختصر للمتجر وإمكانية ربط دومين خاص لمتجرك.</li>
+              </ul>
+              <div className="mt-8 flex flex-wrap gap-4 text-sm font-semibold">
+                <a href="/ar/services/ecommerce-stores" className="text-sky-700 underline">
+                  تعرّف على خدمة إنشاء المتاجر الإلكترونية
+                </a>
+                <a href="/ar/hub" className="text-sky-700 underline">
+                  تصفّح دعيدر هب
+                </a>
+              </div>
+            </>
+          )}
+        </main>
+      </div>
       {entry && <Script src={`/matjari/${entry}`} strategy="afterInteractive" type="module" />}
     </>
   )
