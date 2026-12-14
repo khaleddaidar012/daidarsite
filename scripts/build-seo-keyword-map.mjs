@@ -45,6 +45,12 @@ function add(entry) {
   seen.add(nk)
   const detectedLocale = entry.locale || (/[a-z]/i.test(keyword) && !/[\u0600-\u06FF]/.test(keyword) ? 'en' : 'ar')
   const resolvedRegister = detectedLocale === 'en' ? 'english' : (entry.register || 'msa')
+  let resolvedUrl = entry.url
+  if (detectedLocale === 'en' && /^\/ar(\/|$)/.test(resolvedUrl)) {
+    resolvedUrl = resolvedUrl.replace(/^\/ar(\/|$)/, '/en$1')
+  } else if (detectedLocale === 'en' && /^PLANNED:\/ar(\/|$)/.test(resolvedUrl)) {
+    resolvedUrl = resolvedUrl.replace(/^PLANNED:\/ar(\/|$)/, 'PLANNED:/en$1')
+  }
   rows.push({
     keyword,
     normalized_key: nk,
@@ -57,7 +63,7 @@ function add(entry) {
     funnel_stage: entry.funnel,
     target_industry: entry.industry || 'general_sme',
     target_location: entry.location || 'Egypt',
-    target_url: entry.url,
+    target_url: resolvedUrl,
     business_value: entry.value || 'medium',
     priority: entry.priority || 'P1',
     search_volume: 'NOT_CONNECTED_REQUIRES_ACCESS',
@@ -261,29 +267,29 @@ addGroup(
 )
 
 const ECOMM_SECTORS = [
-  ['للملابس', 'fashion_apparel', 'PLANNED:/ar/industries/fashion-retail'],
-  ['للعطور', 'perfumes_cosmetics', 'PLANNED:/ar/industries/fashion-retail'],
-  ['للأثاث', 'furniture_damietta', 'PLANNED:/ar/industries/furniture-damietta'],
-  ['للموبايلات', 'mobile_electronics', 'PLANNED:/ar/industries/electronics-retail'],
-  ['للأكل', 'food_grocery', '/ar/hub/stores'],
-  ['لمستحضرات التجميل', 'perfumes_cosmetics', 'PLANNED:/ar/industries/fashion-retail'],
-  ['للأحذية والشنط', 'fashion_apparel', 'PLANNED:/ar/industries/fashion-retail'],
-  ['للإكسسوارات والهدايا', 'fashion_apparel', 'PLANNED:/ar/industries/fashion-retail'],
-  ['للعطارة والمنتجات الغذائية', 'food_grocery', '/ar/hub/stores'],
-  ['للأدوات المنزلية', 'retail_shop', '/ar/hub/stores'],
-  ['لقطع غيار السيارات', 'retail_shop', '/ar/services/ecommerce-stores'],
-  ['للإلكترونيات والأجهزة', 'mobile_electronics', 'PLANNED:/ar/industries/electronics-retail'],
-  ['للمفروشات والستائر', 'furniture_damietta', 'PLANNED:/ar/industries/furniture-damietta'],
-  ['للنظارات والساعات', 'fashion_apparel', '/ar/hub/stores'],
-  ['للمنتجات اليدوية الهاند ميد', 'retail_shop', '/ar/hub/stores'],
-  ['للأدوات المكتبية والكتب', 'retail_shop', '/ar/hub/stores'],
-  ['لمستلزمات الأطفال والألعاب', 'retail_shop', '/ar/hub/stores'],
-  ['للأدوات الرياضية', 'retail_shop', '/ar/hub/stores'],
+  ['للملابس', 'fashion_apparel', 'CL-IND-FASHION', 'PLANNED:/ar/industries/fashion-retail'],
+  ['للعطور', 'perfumes_cosmetics', 'CL-IND-FASHION', 'PLANNED:/ar/industries/fashion-retail'],
+  ['للأثاث', 'furniture_damietta', 'CL-IND-FURNITURE', 'PLANNED:/ar/industries/furniture-damietta'],
+  ['للموبايلات', 'mobile_electronics', 'CL-IND-ELECTRONICS', 'PLANNED:/ar/industries/electronics-retail'],
+  ['للأكل', 'food_grocery', 'CL-MATJARI-CORE', '/ar/hub/stores'],
+  ['لمستحضرات التجميل', 'perfumes_cosmetics', 'CL-IND-FASHION', 'PLANNED:/ar/industries/fashion-retail'],
+  ['للأحذية والشنط', 'fashion_apparel', 'CL-IND-FASHION', 'PLANNED:/ar/industries/fashion-retail'],
+  ['للإكسسوارات والهدايا', 'fashion_apparel', 'CL-IND-FASHION', 'PLANNED:/ar/industries/fashion-retail'],
+  ['للعطارة والمنتجات الغذائية', 'food_grocery', 'CL-MATJARI-CORE', '/ar/hub/stores'],
+  ['للأدوات المنزلية', 'retail_shop', 'CL-MATJARI-CORE', '/ar/hub/stores'],
+  ['لقطع غيار السيارات', 'retail_shop', 'CL-ECOMM-CUSTOM', '/ar/services/ecommerce-stores'],
+  ['للإلكترونيات والأجهزة', 'mobile_electronics', 'CL-IND-ELECTRONICS', 'PLANNED:/ar/industries/electronics-retail'],
+  ['للمفروشات والستائر', 'furniture_damietta', 'CL-IND-FURNITURE', 'PLANNED:/ar/industries/furniture-damietta'],
+  ['للنظارات والساعات', 'fashion_apparel', 'CL-MATJARI-CORE', '/ar/hub/stores'],
+  ['للمنتجات اليدوية الهاند ميد', 'retail_shop', 'CL-MATJARI-CORE', '/ar/hub/stores'],
+  ['للأدوات المكتبية والكتب', 'retail_shop', 'CL-MATJARI-CORE', '/ar/hub/stores'],
+  ['لمستلزمات الأطفال والألعاب', 'retail_shop', 'CL-MATJARI-CORE', '/ar/hub/stores'],
+  ['للأدوات الرياضية', 'retail_shop', 'CL-MATJARI-CORE', '/ar/hub/stores'],
 ]
-for (const [label, industry, url] of ECOMM_SECTORS) {
-  add({ keyword: `متجر إلكتروني ${label}`, cluster: 'CL-ECOMM-SECTORS', intent: 'commercial', funnel: 'Solution Discovery', industry, url, register: 'msa', role: 'secondary', value: 'high', priority: 'P1' })
-  add({ keyword: `إنشاء متجر إلكتروني ${label} في مصر`, cluster: 'CL-ECOMM-SECTORS', intent: 'transactional', funnel: 'Purchase', industry, url, register: 'msa', role: 'long_tail', value: 'high', priority: 'P1' })
-  add({ keyword: `تصميم متجر ${label} أونلاين`, cluster: 'CL-ECOMM-SECTORS', intent: 'commercial', funnel: 'Solution Discovery', industry, url, register: 'msa', role: 'long_tail', value: 'medium', priority: 'P1' })
+for (const [label, industry, cluster, url] of ECOMM_SECTORS) {
+  add({ keyword: `متجر إلكتروني ${label}`, cluster, intent: 'commercial', funnel: 'Solution Discovery', industry, url, register: 'msa', role: 'secondary', value: 'high', priority: 'P1' })
+  add({ keyword: `إنشاء متجر إلكتروني ${label} في مصر`, cluster, intent: 'transactional', funnel: 'Purchase', industry, url, register: 'msa', role: 'long_tail', value: 'high', priority: 'P1' })
+  add({ keyword: `تصميم متجر ${label} أونلاين`, cluster, intent: 'commercial', funnel: 'Solution Discovery', industry, url, register: 'msa', role: 'long_tail', value: 'medium', priority: 'P1' })
 }
 
 addGroup(
@@ -660,19 +666,25 @@ addGroup(
 )
 
 addGroup(
-  { cluster: 'CL-PRODUCTS-HUB-FLOW', intent: 'commercial', funnel: 'Solution Discovery', industry: 'retail_shop', url: 'PLANNED:/ar/products/daidar-flow', register: 'msa', value: 'high', priority: 'P1' },
+  { cluster: 'CL-PRODUCT-FLOW', intent: 'commercial', funnel: 'Solution Discovery', industry: 'retail_shop', url: 'PLANNED:/ar/products/daidar-flow', register: 'msa', value: 'high', priority: 'P1' },
   [
     { keyword: 'برنامج إدارة مخزون سطح المكتب بدون إنترنت', role: 'primary' },
     'برنامج جرد مخازن يعمل أوفلاين على ويندوز',
     'برنامج تسجيل أصناف وباركود على الكمبيوتر بدون نت',
     'برنامج مخزون بسيط للمحلات على ويندوز',
     'برنامج مخزون محلي بقاعدة بيانات SQLite آمنة',
-    'نظام اشتراكات رقمية موحد لإدارة الأنظمة والخدمات',
+    'offline desktop inventory software Windows Egypt',
+    'barcode inventory tracker Windows offline',
+  ]
+)
+
+addGroup(
+  { cluster: 'CL-PRODUCT-HUB', intent: 'commercial', funnel: 'Solution Discovery', industry: 'general_sme', url: '/ar/hub', register: 'msa', value: 'high', priority: 'P1' },
+  [
+    { keyword: 'نظام اشتراكات رقمية موحد لإدارة الأنظمة والخدمات', role: 'primary' },
     'بوابة عملاء لإدارة اشتراكات الأنظمة البرمجية',
     'متابعة حالة تنفيذ المشروع البرمجي أونلاين',
     'منصة موحدة لإدارة المتجر الإلكتروني والأنظمة الإدارية',
-    'offline desktop inventory software Windows Egypt',
-    'barcode inventory tracker Windows offline',
     'unified customer portal for software subscriptions',
   ]
 )
@@ -706,10 +718,10 @@ addGroup(
   { cluster: 'CL-LOCAL-EGYPT-CITIES', intent: 'local', funnel: 'Purchase', industry: 'general_sme', url: '/ar/services/websites', register: 'msa', value: 'high', priority: 'P1' },
   [
     { keyword: 'شركة برمجة وتصميم مواقع في القاهرة', location: 'Cairo & Giza', role: 'secondary' },
-    { keyword: 'شركة تصميم متاجر إلكترونية في القاهرة والجيزة', location: 'Cairo & Giza' },
-    { keyword: 'شركة تطوير أنظمة ERP في القاهرة', location: 'Cairo & Giza', url: '/ar/services/erp-crm-systems' },
+    { keyword: 'شركة تصميم متاجر إلكترونية في القاهرة والجيزة', location: 'Cairo & Giza', cluster: 'CL-ECOMM-CUSTOM', url: '/ar/services/ecommerce-stores' },
+    { keyword: 'شركة تطوير أنظمة ERP في القاهرة', location: 'Cairo & Giza', cluster: 'CL-ERP-CRM-AR', url: '/ar/services/erp-crm-systems' },
     { keyword: 'شركة تصميم مواقع في الإسكندرية', location: 'Alexandria', role: 'secondary' },
-    { keyword: 'إنشاء متجر إلكتروني في الإسكندرية', location: 'Alexandria', url: '/ar/hub/stores' },
+    { keyword: 'إنشاء متجر إلكتروني في الإسكندرية', location: 'Alexandria', cluster: 'CL-MATJARI-CORE', url: '/ar/hub/stores' },
     { keyword: 'شركة برمجة في المنصورة والدلتا', location: 'Delta Egypt' },
     { keyword: 'تصميم مواقع إلكترونية في المنصورة', location: 'Delta Egypt' },
     { keyword: 'شركة تصميم مواقع في بورسعيد والإسماعيلية', location: 'Delta Egypt' },
@@ -717,8 +729,8 @@ addGroup(
     { keyword: 'شركة برمجة في الشرقية والعاشر من رمضان', location: 'Delta Egypt' },
     { keyword: 'software development company Cairo Egypt', location: 'Cairo & Giza', locale: 'en', register: 'english', url: '/en/services/websites' },
     { keyword: 'web design agency Alexandria Egypt', location: 'Alexandria', locale: 'en', register: 'english', url: '/en/services/websites' },
-    { keyword: 'custom ERP developers Cairo Egypt', location: 'Cairo & Giza', locale: 'en', register: 'english', url: '/en/services/erp-crm-systems' },
-    { keyword: 'ecommerce agency Cairo Giza Egypt', location: 'Cairo & Giza', locale: 'en', register: 'english', url: '/en/services/ecommerce-stores' },
+    { keyword: 'custom ERP developers Cairo Egypt', location: 'Cairo & Giza', locale: 'en', register: 'english', cluster: 'CL-ERP-CRM-EN', url: '/en/services/erp-crm-systems' },
+    { keyword: 'ecommerce agency Cairo Giza Egypt', location: 'Cairo & Giza', locale: 'en', register: 'english', cluster: 'CL-ECOMM-CUSTOM-EN', url: '/en/services/ecommerce-stores' },
   ]
 )
 
@@ -1732,13 +1744,13 @@ const EN_LONG_TAIL = [
   ['medical center appointment portal development Egypt', 'CL-IND-CLINICS', 'commercial', 'Solution Discovery', 'PLANNED:/en/industries/clinics-centers'],
   ['logistics parcel tracking web platform Egypt', 'CL-IND-LOGISTICS', 'commercial', 'Solution Discovery', 'PLANNED:/en/industries/logistics-shipping'],
   ['construction project tracking client portal Egypt', 'CL-IND-CONTRACTING', 'commercial', 'Solution Discovery', 'PLANNED:/en/industries/engineering-contracting'],
-  ['free business calculators for Egyptian merchants', 'CL-TOOL-NET-PROFIT', 'informational', 'Awareness', '/en/tools'],
-  ['free Arabic Excel templates for small shops', 'CL-TOOL-EXCEL-INV', 'informational', 'Awareness', '/en/tools'],
+  ['free business calculators for Egyptian merchants', 'CL-TOOLS-HUB', 'informational', 'Awareness', '/en/tools'],
+  ['free Arabic Excel templates for small shops', 'CL-TOOLS-HUB', 'informational', 'Awareness', '/en/tools'],
   ['how to reduce website load time in Egypt', 'CL-CONTENT-SOFTWARE-GUIDES', 'informational', 'Problem Discovery', 'PLANNED:/en/articles/software-guides'],
   ['website SEO audit checklist for Egyptian companies', 'CL-CONTENT-SOFTWARE-GUIDES', 'informational', 'Awareness', 'PLANNED:/en/articles/software-guides'],
   ['cloud vs on premise ERP for Egyptian businesses', 'CL-COMPARE-EN', 'commercial', 'Comparison', 'PLANNED:/en/compare/ecommerce-platforms-egypt'],
   ['affordable software development partner in Egypt', 'CL-WEB-DEV-EN', 'commercial', 'Comparison', '/en/services/websites'],
-  ['client payment history and project tracker Egypt', 'CL-PRODUCTS-HUB-FLOW', 'commercial', 'Solution Discovery', '/en/hub'],
+  ['client payment history and project tracker Egypt', 'CL-PRODUCT-HUB', 'commercial', 'Solution Discovery', '/en/hub'],
   ['launch ecommerce store in 14 day free trial Egypt', 'CL-MATJARI-EN', 'transactional', 'Purchase', '/en/hub/stores'],
   ['create shareable product catalog link for WhatsApp', 'CL-TOOL-CATALOG', 'informational', 'Solution Discovery', '/en/tools/product-catalog-builder'],
   ['free online quotation and invoice PDF generator Egypt', 'CL-TOOL-INVOICE', 'informational', 'Awareness', '/en/tools/printable-invoice-generator'],
@@ -1756,27 +1768,27 @@ for (const [kw, cluster, intent, funnel, url] of EN_LONG_TAIL) {
 // Additional rich Arabic semantic & long-tail coverage across Hub, Systems Management, Payment Methods & Real Shop Workflows
 const EXTRA_AR_WORKFLOWS = [
   ['إدارة المتجر الإلكتروني بدون خبرة تقنية', 'CL-MATJARI-CORE', 'informational', 'Awareness', '/ar/hub/stores', 'msa'],
-  ['خدمة إدارة السيستم والمتابعة اليومية في مصر', 'CL-PRODUCTS-HUB-FLOW', 'transactional', 'Purchase', '/ar/hub', 'msa'],
-  ['تأجير موظف إدارة سيستم ومخزون شهريًا في مصر', 'CL-PRODUCTS-HUB-FLOW', 'commercial', 'Solution Discovery', '/ar/hub', 'colloquial_eg'],
-  ['متابعة إدخال البيانات والطلبات يوميًا للمتاجر', 'CL-PRODUCTS-HUB-FLOW', 'commercial', 'Solution Discovery', '/ar/hub', 'msa'],
+  ['خدمة إدارة السيستم والمتابعة اليومية في مصر', 'CL-PRODUCT-HUB', 'transactional', 'Purchase', '/ar/hub', 'msa'],
+  ['تأجير موظف إدارة سيستم ومخزون شهريًا في مصر', 'CL-PRODUCT-HUB', 'commercial', 'Solution Discovery', '/ar/hub', 'colloquial_eg'],
+  ['متابعة إدخال البيانات والطلبات يوميًا للمتاجر', 'CL-PRODUCT-HUB', 'commercial', 'Solution Discovery', '/ar/hub', 'msa'],
   ['نظام تذاكر ودعم فني للعملاء والمشتركين', 'CL-ERP-CRM-AR', 'commercial', 'Solution Discovery', '/ar/services/erp-crm-systems', 'msa'],
-  ['تسجيل دخول موحد SSO للأنظمة والمتاجر', 'CL-PRODUCTS-HUB-FLOW', 'informational', 'Solution Discovery', '/ar/hub', 'mixed'],
-  ['تتبع مراحل تنفيذ الموقع والتطبيق أونلاين للعميل', 'CL-PRODUCTS-HUB-FLOW', 'informational', 'Retention', '/ar/hub', 'msa'],
-  ['إظهار سجل الدفعات والمتبقي لعملاء المشاريع', 'CL-PRODUCTS-HUB-FLOW', 'informational', 'Retention', '/ar/hub', 'msa'],
-  ['آراء وتقييمات عملاء شركات البرمجة في مصر', 'CL-CASE-STUDIES', 'commercial', 'Comparison', '/ar', 'msa'],
+  ['تسجيل دخول موحد SSO للأنظمة والمتاجر', 'CL-PRODUCT-HUB', 'informational', 'Solution Discovery', '/ar/hub', 'mixed'],
+  ['تتبع مراحل تنفيذ الموقع والتطبيق أونلاين للعميل', 'CL-PRODUCT-HUB', 'informational', 'Retention', '/ar/hub', 'msa'],
+  ['إظهار سجل الدفعات والمتبقي لعملاء المشاريع', 'CL-PRODUCT-HUB', 'informational', 'Retention', '/ar/hub', 'msa'],
+  ['آراء وتقييمات عملاء شركات البرمجة في مصر', 'CL-BRAND-DAIDAR', 'commercial', 'Comparison', '/ar', 'msa'],
   ['تطوير صفحة هبوط لحملات فيسبوك وإنستجرام', 'CL-WEB-DEV-AR', 'transactional', 'Purchase', '/ar/services/websites', 'msa'],
   ['تطوير صفحة هبوط لحملات جوجل أدز في مصر', 'CL-WEB-DEV-AR', 'transactional', 'Purchase', '/ar/services/websites', 'mixed'],
-  ['إنشاء متجر إلكتروني لبيع منتجات التجميل أونلاين', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع القهوة والمحامص في مصر', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', '/ar/hub/stores', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع العسل والتمور في مصر', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', '/ar/hub/stores', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع الملابس الرياضية', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع ملابس الأطفال في مصر', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع العبايات والملابس الحريمي', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع الملابس الرجالي والكاجوال', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع قطع الديكور والانتيكات', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/furniture-damietta', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع الأجهزة الكهربائية والمنزلية', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/electronics-retail', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع مستلزمات الحيوانات الأليفة', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', '/ar/hub/stores', 'msa'],
-  ['إنشاء متجر إلكتروني لبيع قطع غيار الموبايلات', 'CL-ECOMM-SECTORS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/electronics-retail', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع منتجات التجميل أونلاين', 'CL-IND-FASHION', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع القهوة والمحامص في مصر', 'CL-MATJARI-CORE', 'transactional', 'Purchase', '/ar/hub/stores', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع العسل والتمور في مصر', 'CL-MATJARI-CORE', 'transactional', 'Purchase', '/ar/hub/stores', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع الملابس الرياضية', 'CL-IND-FASHION', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع ملابس الأطفال في مصر', 'CL-IND-FASHION', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع العبايات والملابس الحريمي', 'CL-IND-FASHION', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع الملابس الرجالي والكاجوال', 'CL-IND-FASHION', 'transactional', 'Purchase', 'PLANNED:/ar/industries/fashion-retail', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع قطع الديكور والانتيكات', 'CL-IND-FURNITURE', 'transactional', 'Purchase', 'PLANNED:/ar/industries/furniture-damietta', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع الأجهزة الكهربائية والمنزلية', 'CL-IND-ELECTRONICS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/electronics-retail', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع مستلزمات الحيوانات الأليفة', 'CL-MATJARI-CORE', 'transactional', 'Purchase', '/ar/hub/stores', 'msa'],
+  ['إنشاء متجر إلكتروني لبيع قطع غيار الموبايلات', 'CL-IND-ELECTRONICS', 'transactional', 'Purchase', 'PLANNED:/ar/industries/electronics-retail', 'msa'],
   ['إنشاء متجر إلكتروني لمصنع ملابس جملة في مصر', 'CL-IND-WHOLESALE', 'transactional', 'Purchase', 'PLANNED:/ar/industries/wholesale-distribution', 'msa'],
   ['إنشاء متجر إلكتروني لمصنع أحذية وجلود في مصر', 'CL-IND-WHOLESALE', 'transactional', 'Purchase', 'PLANNED:/ar/industries/wholesale-distribution', 'msa'],
   ['نظام إدارة مبيعات وعملاء لمكاتب العقارات في مصر', 'CL-ERP-CRM-AR', 'commercial', 'Solution Discovery', '/ar/services/erp-crm-systems', 'msa'],
@@ -1861,7 +1873,7 @@ const EXTRA_INTENT_QUERIES = [
   ['نظام إدارة رواتب وخصومات وإجازات الموظفين في مصر', 'CL-ERP-CRM-AR', 'commercial', 'Solution Discovery', '/ar/services/erp-crm-systems', 'msa'],
   ['نظام إدارة علاقات العملاء ومتابعة الليدز من الإعلانات', 'CL-ERP-CRM-AR', 'commercial', 'Solution Discovery', '/ar/services/erp-crm-systems', 'mixed'],
   ['ربط نموذج الموقع بنظام CRM وإشعارات فورية', 'CL-ERP-CRM-AR', 'commercial', 'Solution Discovery', '/ar/services/erp-crm-systems', 'mixed'],
-  ['تطوير بوابة تتبع الطلبات والمشاريع برقم أو رابط خاص', 'CL-PRODUCTS-HUB-FLOW', 'commercial', 'Solution Discovery', '/ar/hub', 'msa'],
+  ['تطوير بوابة تتبع الطلبات والمشاريع برقم أو رابط خاص', 'CL-PRODUCT-HUB', 'commercial', 'Solution Discovery', '/ar/hub', 'msa'],
   ['تصميم متجر إلكتروني بـ 5 ثيمات جاهزة للتبديل', 'CL-MATJARI-CORE', 'commercial', 'Solution Discovery', '/ar/hub/stores', 'msa'],
   ['فتح متجر أونلاين وتجربته قبل الاشتراك المدفوع', 'CL-MATJARI-CORE', 'transactional', 'Purchase', '/ar/hub/stores', 'msa'],
   ['إنشاء متجر إلكتروني مع رابط مختصر باسم البراند', 'CL-MATJARI-CORE', 'transactional', 'Purchase', '/ar/hub/stores', 'msa'],
@@ -1875,21 +1887,21 @@ const EXTRA_INTENT_QUERIES = [
   ['تصميم متجر أثاث مودرن وكلاسيك في دمياط الجديدة', 'CL-LOCAL-DAMIETTA', 'local', 'Purchase', 'PLANNED:/ar/local/damietta', 'msa'],
   ['برمجة نظام إدارة مصنع ومعرض موبليا في دمياط', 'CL-LOCAL-DAMIETTA', 'local', 'Purchase', 'PLANNED:/ar/local/damietta', 'msa'],
   ['شركة تطوير برمجيات في الدلتا ودمياط والمنصورة', 'CL-LOCAL-DAMIETTA', 'local', 'Purchase', 'PLANNED:/ar/local/damietta', 'msa'],
-  ['أفضل أدوات مجانية لأصحاب المتاجر الإلكترونية في مصر', 'CL-TOOL-NET-PROFIT', 'informational', 'Awareness', '/ar/tools', 'msa'],
-  ['أدوات حسابات وتسعير مجانية للتجار والمحلات بالعربي', 'CL-TOOL-MARGIN', 'informational', 'Awareness', '/ar/tools', 'msa'],
-  ['حاسبات تكلفة المواقع والمتاجر والأنظمة أونلاين مجانًا', 'CL-TOOL-WEB-COST', 'commercial', 'Solution Discovery', '/ar/tools', 'msa'],
-  ['نماذج Excel مجانية لإدارة المشاريع والمحلات بالعربي', 'CL-TOOL-EXCEL-INV', 'informational', 'Awareness', '/ar/tools', 'msa'],
-  ['أدوات مجانية لإنشاء الفواتير وعروض الأسعار والكتالوج', 'CL-TOOL-INVOICE', 'informational', 'Awareness', '/ar/tools', 'msa'],
+  ['أفضل أدوات مجانية لأصحاب المتاجر الإلكترونية في مصر', 'CL-TOOLS-HUB', 'informational', 'Awareness', '/ar/tools', 'msa'],
+  ['أدوات حسابات وتسعير مجانية للتجار والمحلات بالعربي', 'CL-TOOLS-HUB', 'informational', 'Awareness', '/ar/tools', 'msa'],
+  ['حاسبات تكلفة المواقع والمتاجر والأنظمة أونلاين مجانًا', 'CL-TOOLS-HUB', 'commercial', 'Solution Discovery', '/ar/tools', 'msa'],
+  ['نماذج Excel مجانية لإدارة المشاريع والمحلات بالعربي', 'CL-TOOLS-HUB', 'informational', 'Awareness', '/ar/tools', 'msa'],
+  ['أدوات مجانية لإنشاء الفواتير وعروض الأسعار والكتالوج', 'CL-TOOLS-HUB', 'informational', 'Awareness', '/ar/tools', 'msa'],
   ['مراجعة جودة وسرعة المواقع الإلكترونية للشركات في مصر', 'CL-CONTENT-SOFTWARE-GUIDES', 'informational', 'Problem Discovery', 'PLANNED:/ar/articles/software-guides', 'msa'],
-  ['كيفية تجهيز صور المنتجات لسرعة تحميل المتجر الإلكتروني', 'CL-CONTENT-ECOMM-GUIDES', 'informational', 'Retention', 'PLANNED:/ar/articles/store-growth-retention', 'msa'],
+  ['كيفية تجهيز صور المنتجات لسرعة تحميل المتجر الإلكتروني', 'CL-CONTENT-RETENTION', 'informational', 'Retention', 'PLANNED:/ar/articles/store-growth-retention', 'msa'],
   ['نصائح لكتابة صفحة من نحن وخدماتنا لتزويد ثقة العميل', 'CL-CONTENT-SOFTWARE-GUIDES', 'informational', 'Awareness', 'PLANNED:/ar/articles/software-guides', 'msa'],
   ['كيف تقيس عائد إعلاناتك على المتجر الإلكتروني بدقة', 'CL-CONTENT-RETENTION', 'informational', 'Retention', 'PLANNED:/ar/articles/store-growth-retention', 'msa'],
   ['كيف تمنع تضارب الكلمات المفتاحية في موقع شركتك', 'CL-CONTENT-SOFTWARE-GUIDES', 'informational', 'Retention', 'PLANNED:/ar/articles/software-guides', 'msa'],
-  ['فوائد ربط الدومين الخاص بمتجرك الإلكتروني لثقة المشتري', 'CL-CONTENT-ECOMM-GUIDES', 'informational', 'Retention', 'PLANNED:/ar/articles/store-growth-retention', 'msa'],
+  ['فوائد ربط الدومين الخاص بمتجرك الإلكتروني لثقة المشتري', 'CL-CONTENT-RETENTION', 'informational', 'Retention', 'PLANNED:/ar/articles/store-growth-retention', 'msa'],
   ['how to price handmade products in Egypt EGP', 'CL-TOOL-SELLING-PRICE', 'informational', 'Awareness', '/en/tools/selling-price-calculator', 'english'],
   ['calculate break even point for retail shop Egypt', 'CL-TOOL-BREAK-EVEN', 'informational', 'Awareness', '/en/tools/break-even-calculator', 'english'],
-  ['free Arabic English Excel templates for retail management', 'CL-TOOL-EXCEL-INV', 'informational', 'Awareness', '/en/tools', 'english'],
-  ['best free business tools for online merchants Egypt', 'CL-TOOL-NET-PROFIT', 'informational', 'Awareness', '/en/tools', 'english'],
+  ['free Arabic English Excel templates for retail management', 'CL-TOOLS-HUB', 'informational', 'Awareness', '/en/tools', 'english'],
+  ['best free business tools for online merchants Egypt', 'CL-TOOLS-HUB', 'informational', 'Awareness', '/en/tools', 'english'],
   ['custom software agency for logistics and shipping Egypt', 'CL-IND-LOGISTICS', 'transactional', 'Purchase', 'PLANNED:/en/industries/logistics-shipping', 'english'],
   ['bilingual ecommerce website for Egyptian exporters', 'CL-ECOMM-CUSTOM-EN', 'transactional', 'Purchase', '/en/services/ecommerce-stores', 'english'],
   ['custom admin panel with granular staff permissions Egypt', 'CL-ERP-CRM-EN', 'commercial', 'Solution Discovery', '/en/services/erp-crm-systems', 'english'],
@@ -1919,23 +1931,23 @@ for (const [kw, cluster, intent, funnel, url, register] of EXTRA_INTENT_QUERIES)
 // 16. REAL EGYPTIAN COMMERCIAL / INFORMATIONAL LONG-TAIL EXPANSION (Problem -> Solution -> Retention)
 // ============================================================================
 const SHOP_PROBLEM_QUERIES = [
-  ['محلات الملابس', 'fashion_apparel', 'PLANNED:/ar/industries/fashion-retail'],
-  ['معارض الأثاث والموبليا', 'furniture_damietta', 'PLANNED:/ar/industries/furniture-damietta'],
-  ['محلات الموبايلات والإكسسوارات', 'mobile_electronics', 'PLANNED:/ar/industries/electronics-retail'],
-  ['محلات العطور ومستحضرات التجميل', 'perfumes_cosmetics', 'PLANNED:/ar/industries/fashion-retail'],
-  ['محلات العطارة والسوبر ماركت', 'food_grocery', '/ar/hub/stores'],
-  ['شركات السياحة والرحلات', 'tourism_travel', '/ar/services/booking-systems'],
-  ['شركات الشحن والتوصيل', 'logistics_shipping', 'PLANNED:/ar/industries/logistics-shipping'],
-  ['العيادات والمراكز الطبية', 'clinics_centers', 'PLANNED:/ar/industries/clinics-centers'],
-  ['شركات المقاولات والهندسة', 'engineering_contracting', 'PLANNED:/ar/industries/engineering-contracting'],
-  ['شركات التوزيع والجملة', 'wholesale_distribution', 'PLANNED:/ar/industries/wholesale-distribution'],
+  ['محلات الملابس', 'fashion_apparel', 'CL-IND-FASHION', 'PLANNED:/ar/industries/fashion-retail'],
+  ['معارض الأثاث والموبليا', 'furniture_damietta', 'CL-IND-FURNITURE', 'PLANNED:/ar/industries/furniture-damietta'],
+  ['محلات الموبايلات والإكسسوارات', 'mobile_electronics', 'CL-IND-ELECTRONICS', 'PLANNED:/ar/industries/electronics-retail'],
+  ['محلات العطور ومستحضرات التجميل', 'perfumes_cosmetics', 'CL-IND-FASHION', 'PLANNED:/ar/industries/fashion-retail'],
+  ['محلات العطارة والسوبر ماركت', 'food_grocery', 'CL-MATJARI-CORE', '/ar/hub/stores'],
+  ['شركات السياحة والرحلات', 'tourism_travel', 'CL-BOOKING-AR', '/ar/services/booking-systems'],
+  ['شركات الشحن والتوصيل', 'logistics_shipping', 'CL-IND-LOGISTICS', 'PLANNED:/ar/industries/logistics-shipping'],
+  ['العيادات والمراكز الطبية', 'clinics_centers', 'CL-IND-CLINICS', 'PLANNED:/ar/industries/clinics-centers'],
+  ['شركات المقاولات والهندسة', 'engineering_contracting', 'CL-IND-CONTRACTING', 'PLANNED:/ar/industries/engineering-contracting'],
+  ['شركات التوزيع والجملة', 'wholesale_distribution', 'CL-IND-WHOLESALE', 'PLANNED:/ar/industries/wholesale-distribution'],
 ]
 
-for (const [sectorAr, ind, url] of SHOP_PROBLEM_QUERIES) {
+for (const [sectorAr, ind, sectorCluster, url] of SHOP_PROBLEM_QUERIES) {
   add({ keyword: `كيف تزود مبيعات ${sectorAr} أونلاين في مصر`, cluster: 'CL-CONTENT-ECOMM-GUIDES', intent: 'informational', funnel: 'Awareness', industry: ind, url: 'PLANNED:/ar/articles/ecommerce-guides', register: 'msa', role: 'long_tail', value: 'medium', priority: 'P2' })
-  add({ keyword: `تنظيم طلبات وحسابات ${sectorAr} إلكترونيًا`, cluster: 'CL-ERP-CRM-AR', intent: 'commercial', funnel: 'Problem Discovery', industry: ind, url, register: 'msa', role: 'long_tail', value: 'high', priority: 'P1' })
-  add({ keyword: `أفضل نظام رقمي لإدارة ${sectorAr} في مصر`, cluster: 'CL-ERP-CRM-AR', intent: 'commercial', funnel: 'Comparison', industry: ind, url, register: 'msa', role: 'long_tail', value: 'high', priority: 'P1' })
-  add({ keyword: `عرض منتجات وخدمات ${sectorAr} على الإنترنت`, cluster: 'CL-WEB-DEV-AR', intent: 'commercial', funnel: 'Solution Discovery', industry: ind, url, register: 'msa', role: 'long_tail', value: 'medium', priority: 'P1' })
+  add({ keyword: `تنظيم طلبات وحسابات ${sectorAr} إلكترونيًا`, cluster: sectorCluster, intent: 'commercial', funnel: 'Problem Discovery', industry: ind, url, register: 'msa', role: 'long_tail', value: 'high', priority: 'P1' })
+  add({ keyword: `أفضل نظام رقمي لإدارة ${sectorAr} في مصر`, cluster: sectorCluster, intent: 'commercial', funnel: 'Comparison', industry: ind, url, register: 'msa', role: 'long_tail', value: 'high', priority: 'P1' })
+  add({ keyword: `عرض منتجات وخدمات ${sectorAr} على الإنترنت`, cluster: sectorCluster, intent: 'commercial', funnel: 'Solution Discovery', industry: ind, url, register: 'msa', role: 'long_tail', value: 'medium', priority: 'P1' })
 }
 
 // ============================================================================
