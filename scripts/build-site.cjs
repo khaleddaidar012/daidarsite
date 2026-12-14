@@ -36,6 +36,30 @@ run(process.execPath, [path.join(root, 'node_modules', 'next', 'dist', 'bin', 'n
   MATJARI_ENTRY_ASSET: matjariEntry,
 })
 
+// Ensure exported English pages ship with <html lang="en" dir="ltr"> in initial HTML (SEO-012).
+function patchEnglishHtmlAttributes(dir) {
+  let count = 0
+  const enRootFile = path.join(dir, 'en.html')
+  const walk = (target) => {
+    if (!fs.existsSync(target)) return
+    const stat = fs.statSync(target)
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(target)) walk(path.join(target, entry))
+      return
+    }
+    if (!target.endsWith('.html')) return
+    const html = fs.readFileSync(target, 'utf8')
+    const updated = html.replace(/<html\s+lang="ar"\s+dir="rtl"/i, '<html lang="en" dir="ltr"')
+    if (updated !== html) {
+      fs.writeFileSync(target, updated, 'utf8')
+      count++
+    }
+  }
+  walk(enRootFile)
+  walk(path.join(dir, 'en'))
+  return count
+}
+
 // The Pages project is configured to publish Vercel's static-output path.
 // Next's `output: 'export'` writes the same static site to `out`, so mirror it
 // to the configured Pages path after confirming the export completed.
@@ -44,6 +68,8 @@ const pagesStaticOutput = path.join(root, '.vercel', 'output', 'static')
 if (!fs.existsSync(path.join(nextExport, 'index.html'))) {
   throw new Error(`Next.js static export was not found at ${nextExport}`)
 }
+const patchedEn = patchEnglishHtmlAttributes(nextExport)
+console.log(`Patched initial <html lang="en" dir="ltr"> on ${patchedEn} English HTML pages`)
 fs.mkdirSync(pagesStaticOutput, { recursive: true })
 fs.cpSync(nextExport, pagesStaticOutput, { recursive: true, force: true })
 if (!fs.existsSync(path.join(pagesStaticOutput, 'index.html'))) {

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import type { Locale } from '@/types'
 import { FREE_TOOLS, getFreeToolBySlug } from '@/data/tools'
-import { buildAlternates, buildBreadcrumbJsonLd } from '@/lib/seo'
+import { buildAlternates, buildBreadcrumbJsonLd, buildFaqJsonLd, buildFreeToolJsonLd } from '@/lib/seo'
 import { ToolShell } from '@/components/tools/ToolShell'
 import { ToolRenderer } from '@/components/tools/ToolRenderer'
 
@@ -49,11 +49,22 @@ export default async function FreeToolDetailPage({ params }: Props) {
     a: isAr ? f.aAr : f.aEn,
   }))
 
+  const jsonLd = [
+    breadcrumb,
+    buildFreeToolJsonLd({
+      name: isAr ? tool.titleAr : tool.titleEn,
+      description: isAr ? tool.seoDescAr : tool.seoDescEn,
+      path: `/${locale}/tools/${tool.slug}`,
+      locale,
+    }),
+    ...(faqs.length ? [buildFaqJsonLd(faqs)] : []),
+  ]
+
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <ToolShell
         locale={locale}

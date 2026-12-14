@@ -17,6 +17,7 @@ import {
   WhatsAppLinkTool,
 } from './UtilityGenerators'
 import { ExcelTemplatesTool } from './ExcelTemplatesTool'
+import { ReadyVsCustomTool, SoftwareNeedsTool } from './DecisionTools'
 
 export function ToolRenderer({ slug, locale }: { slug: string; locale: Locale }) {
   switch (slug) {
@@ -26,6 +27,10 @@ export function ToolRenderer({ slug, locale }: { slug: string; locale: Locale })
       return <StoreCostTool locale={locale} />
     case 'custom-system-cost-calculator':
       return <CustomSystemCostTool locale={locale} />
+    case 'software-needs-assessment-tool':
+      return <SoftwareNeedsTool locale={locale} />
+    case 'ready-vs-custom-cost-comparison-tool':
+      return <ReadyVsCustomTool locale={locale} />
     case 'shop-net-profit-calculator':
       return <ShopNetProfitTool locale={locale} />
     case 'profit-margin-calculator':

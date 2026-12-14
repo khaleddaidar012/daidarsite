@@ -99,3 +99,47 @@ export function buildBreadcrumbJsonLd(
     })),
   }
 }
+
+export function buildFaqJsonLd(faqs: Array<{ q: string; a: string }>) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.a,
+      },
+    })),
+  }
+}
+
+export function buildFreeToolJsonLd(params: {
+  name: string
+  description: string
+  path: string
+  locale: Locale
+}) {
+  const isArabic = params.locale === 'ar'
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: params.name,
+    description: params.description,
+    url: `${SITE_URL}${params.path}`,
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Web',
+    inLanguage: isArabic ? 'ar-EG' : 'en-US',
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'EGP',
+    },
+    provider: {
+      '@type': 'Organization',
+      name: isArabic ? BRAND_NAME.ar : BRAND_NAME.en,
+      url: SITE_URL,
+    },
+  }
+}
