@@ -47,6 +47,7 @@ export function Footer({ locale }: FooterProps) {
         { href: `/${locale}#about`, label: 'من نحن' },
         { href: `/${locale}/portfolio`, label: t.nav.portfolio },
         { href: `/${locale}/articles`, label: t.nav.articles },
+        { href: `/${locale}/tools`, label: 'الأدوات المجانية' },
         { href: `/${locale}#faq`, label: 'الأسئلة الشائعة' },
         { href: `/${locale}/request`, label: t.nav.requestService },
       ]
@@ -55,6 +56,7 @@ export function Footer({ locale }: FooterProps) {
         { href: `/${locale}#about`, label: 'About Us' },
         { href: `/${locale}/portfolio`, label: t.nav.portfolio },
         { href: `/${locale}/articles`, label: t.nav.articles },
+        { href: `/${locale}/tools`, label: 'Free Tools' },
         { href: `/${locale}#faq`, label: 'FAQ' },
         { href: `/${locale}/request`, label: t.nav.requestService },
       ]

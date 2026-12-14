@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getPublishedProjects } from '@/data/projects'
+import { FREE_TOOLS } from '@/data/tools'
 import { SITE_URL } from '@/lib/seo'
 
 export const dynamic = 'force-static'
@@ -16,6 +17,7 @@ const STATIC_ENTRIES: SitemapEntry[] = [
   { subPath: '/hub', changefreq: 'weekly', priority: '0.8' },
   { subPath: '/portfolio', changefreq: 'monthly', priority: '0.8' },
   { subPath: '/articles', changefreq: 'weekly', priority: '0.8' },
+  { subPath: '/tools', changefreq: 'weekly', priority: '0.9' },
   { subPath: '/request', changefreq: 'monthly', priority: '0.7' },
 ]
 
@@ -49,7 +51,13 @@ export async function GET() {
     priority: '0.7',
   }))
 
-  const urls = [...STATIC_ENTRIES, ...projectEntries]
+  const toolEntries: SitemapEntry[] = FREE_TOOLS.map((tool) => ({
+    subPath: `/tools/${tool.slug}`,
+    changefreq: 'monthly',
+    priority: '0.8',
+  }))
+
+  const urls = [...STATIC_ENTRIES, ...toolEntries, ...projectEntries]
     .map((entry) => renderEntry(entry, lastmod))
     .join('\n')
 
