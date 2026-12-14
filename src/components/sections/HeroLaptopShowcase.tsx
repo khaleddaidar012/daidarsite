@@ -135,10 +135,11 @@ export function HeroLaptopShowcase({ locale }: { locale: Locale }) {
       className="relative mx-auto w-full max-w-[660px] py-6 sm:py-10 select-none"
       style={{ perspective: '1400px' }}
     >
-      {/* Ambient Cyan Backlight */}
+      {/* Ambient Cyan Backlight (radial-gradient avoids expensive Gaussian blur rasterization) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 h-72 rounded-full bg-gradient-to-tr from-[#0099DC]/35 via-[#38D5FF]/30 to-[#103C68]/30 blur-[70px]"
+        className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 h-72 rounded-full"
+        style={{ background: 'radial-gradient(closest-side, rgba(56,213,255,0.3), rgba(0,153,220,0.16) 55%, transparent 78%)' }}
       />
 
       {/* Animated SVG Connection Paths linking Floating Systems to Central Laptop */}
@@ -182,36 +183,19 @@ export function HeroLaptopShowcase({ locale }: { locale: Locale }) {
           strokeWidth="1.6"
           strokeDasharray="5 6"
         />
-        {!prefersReduced && (
-          <>
-            <circle r="3.5" fill="#38D5FF">
-              <animateMotion dur="3.4s" repeatCount="indefinite" path="M 80 86 C 140 86, 150 155, 210 170" />
-            </circle>
-            <circle r="3.5" fill="#38D5FF">
-              <animateMotion dur="3.8s" repeatCount="indefinite" path="M 580 86 C 520 86, 510 155, 450 170" />
-            </circle>
-            <circle r="3.5" fill="#38D5FF">
-              <animateMotion dur="4.1s" repeatCount="indefinite" path="M 85 330 C 155 330, 165 265, 220 265" />
-            </circle>
-            <circle r="3.5" fill="#38D5FF">
-              <animateMotion dur="3.6s" repeatCount="indefinite" path="M 575 330 C 505 330, 495 265, 440 265" />
-            </circle>
-          </>
-        )}
       </svg>
 
-      {/* 4 Balanced Floating Interactive Mini-System Cards (Desktop/Tablet) */}
+      {/* 4 Balanced Floating Interactive Mini-System Cards (Desktop/Tablet, GPU CSS float) */}
       <div className="hidden sm:block">
         {/* Top Start: Store Mini-Card */}
-        <motion.button
+        <button
           type="button"
           onClick={() => setActive(1)}
-          animate={prefersReduced ? undefined : { y: [0, -7, 0] }}
-          transition={{ duration: 5.2, repeat: Infinity, ease: 'easeInOut' }}
-          className={`absolute top-1 -start-1 z-20 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-start backdrop-blur-xl transition-all cursor-pointer ${
+          style={{ animationDuration: '5.2s' }}
+          className={`daidar-float absolute top-1 -start-1 z-20 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-start transition-colors cursor-pointer ${
             active === 1
               ? 'bg-white text-[#071B33] border-[#38D5FF] shadow-[0_14px_34px_rgba(56,213,255,0.35)] scale-[1.03]'
-              : 'bg-[#0b2342]/85 text-white border-white/20 shadow-[0_12px_28px_rgba(3,12,26,0.4)] hover:border-[#38D5FF]/60'
+              : 'bg-[#0b2342]/92 text-white border-white/20 shadow-[0_12px_28px_rgba(3,12,26,0.4)] hover:border-[#38D5FF]/60'
           }`}
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#0099DC]/20 text-[#38D5FF]">
@@ -225,18 +209,17 @@ export function HeroLaptopShowcase({ locale }: { locale: Locale }) {
               {isAr ? 'بيع 24/7 + طلبات' : '24/7 Checkout'}
             </span>
           </div>
-        </motion.button>
+        </button>
 
         {/* Top End: Website Preview Mini-Card */}
-        <motion.button
+        <button
           type="button"
           onClick={() => setActive(0)}
-          animate={prefersReduced ? undefined : { y: [0, 6, 0] }}
-          transition={{ duration: 5.8, delay: 0.6, repeat: Infinity, ease: 'easeInOut' }}
-          className={`absolute top-2 -end-1 z-20 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-start backdrop-blur-xl transition-all cursor-pointer ${
+          style={{ animationDuration: '5.8s', animationDelay: '0.6s' }}
+          className={`daidar-float-down absolute top-2 -end-1 z-20 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-start transition-colors cursor-pointer ${
             active === 0
               ? 'bg-white text-[#071B33] border-[#38D5FF] shadow-[0_14px_34px_rgba(56,213,255,0.35)] scale-[1.03]'
-              : 'bg-[#0b2342]/85 text-white border-white/20 shadow-[0_12px_28px_rgba(3,12,26,0.4)] hover:border-[#38D5FF]/60'
+              : 'bg-[#0b2342]/92 text-white border-white/20 shadow-[0_12px_28px_rgba(3,12,26,0.4)] hover:border-[#38D5FF]/60'
           }`}
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#0099DC]/20 text-[#38D5FF]">
@@ -250,18 +233,17 @@ export function HeroLaptopShowcase({ locale }: { locale: Locale }) {
               {isAr ? 'حسابات · مخزون · عملاء' : 'Stock · Sales · Reports'}
             </span>
           </div>
-        </motion.button>
+        </button>
 
         {/* Bottom Start: Booking Card */}
-        <motion.button
+        <button
           type="button"
           onClick={() => setActive(2)}
-          animate={prefersReduced ? undefined : { y: [0, 7, 0] }}
-          transition={{ duration: 6.1, delay: 0.3, repeat: Infinity, ease: 'easeInOut' }}
-          className={`absolute bottom-14 -start-2 z-20 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-start backdrop-blur-xl transition-all cursor-pointer ${
+          style={{ animationDuration: '6.1s', animationDelay: '0.3s' }}
+          className={`daidar-float-down absolute bottom-14 -start-2 z-20 flex items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-start transition-colors cursor-pointer ${
             active === 2
               ? 'bg-white text-[#071B33] border-[#38D5FF] shadow-[0_14px_34px_rgba(56,213,255,0.35)] scale-[1.03]'
-              : 'bg-[#0b2342]/85 text-white border-white/20 shadow-[0_12px_28px_rgba(3,12,26,0.4)] hover:border-[#38D5FF]/60'
+              : 'bg-[#0b2342]/92 text-white border-white/20 shadow-[0_12px_28px_rgba(3,12,26,0.4)] hover:border-[#38D5FF]/60'
           }`}
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-500/20 text-emerald-400">
@@ -275,13 +257,12 @@ export function HeroLaptopShowcase({ locale }: { locale: Locale }) {
               {isAr ? 'تأكيد فوري ومنظم' : 'Instant Scheduling'}
             </span>
           </div>
-        </motion.button>
+        </button>
 
         {/* Bottom End: Responsive Web Badge */}
-        <motion.div
-          animate={prefersReduced ? undefined : { y: [0, -6, 0] }}
-          transition={{ duration: 5.5, delay: 0.9, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute bottom-14 -end-1 z-20 flex items-center gap-2.5 rounded-2xl border border-white/20 bg-[#0b2342]/90 px-3.5 py-2.5 text-white backdrop-blur-xl shadow-[0_12px_28px_rgba(3,12,26,0.4)]"
+        <div
+          style={{ animationDuration: '5.5s', animationDelay: '0.9s' }}
+          className="daidar-float absolute bottom-14 -end-1 z-20 flex items-center gap-2.5 rounded-2xl border border-white/20 bg-[#0b2342]/92 px-3.5 py-2.5 text-white shadow-[0_12px_28px_rgba(3,12,26,0.4)]"
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#38D5FF]/20 text-[#38D5FF]">
             <Globe size={17} />
@@ -294,7 +275,7 @@ export function HeroLaptopShowcase({ locale }: { locale: Locale }) {
               {isAr ? 'سريعة · متجاوبة · AR/EN' : 'Fast · Responsive · SEO'}
             </span>
           </div>
-        </motion.div>
+        </div>
       </div>
 
       {/* 3D Tilted Metallic Laptop Assembly */}

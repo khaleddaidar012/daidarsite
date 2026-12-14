@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { motion } from 'framer-motion'
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,7 +13,6 @@ import {
   Store,
 } from 'lucide-react'
 import type { Locale } from '@/types'
-import { EASE_PREMIUM, useSafeReducedMotion } from '@/components/motion/MotionPrimitives'
 import { HeroLaptopShowcase } from './HeroLaptopShowcase'
 
 interface HeroSectionProps {
@@ -23,7 +21,6 @@ interface HeroSectionProps {
 
 export function HeroSection({ locale }: HeroSectionProps) {
   const isAr = locale === 'ar'
-  const prefersReduced = useSafeReducedMotion()
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight
 
   // Section 6: Real, honest client value pillars — ZERO fabricated percentages
@@ -59,17 +56,20 @@ export function HeroSection({ locale }: HeroSectionProps) {
             backgroundSize: '44px 44px',
           }}
         />
-        <div className="absolute -top-36 start-1/4 h-[460px] w-[580px] rounded-full bg-[#0099DC]/25 blur-[120px]" />
-        <div className="absolute bottom-12 end-1/4 h-[380px] w-[520px] rounded-full bg-[#38D5FF]/20 blur-[110px]" />
+        <div
+          className="absolute -top-36 start-1/4 h-[460px] w-[580px] rounded-full"
+          style={{ background: 'radial-gradient(closest-side, rgba(0,153,220,0.28), transparent 72%)' }}
+        />
+        <div
+          className="absolute bottom-12 end-1/4 h-[380px] w-[520px] rounded-full"
+          style={{ background: 'radial-gradient(closest-side, rgba(56,213,255,0.22), transparent 72%)' }}
+        />
       </div>
 
       <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="grid lg:grid-cols-12 gap-8 lg:gap-6 items-center">
           {/* Copy Column */}
-          <motion.div
-            initial={prefersReduced ? false : { opacity: 0.92, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.48, ease: EASE_PREMIUM }}
+          <div
             className={`lg:col-span-6 space-y-6 ${isAr ? 'text-right' : 'text-left'}`}
           >
             {/* Eyebrow Badge */}
@@ -125,25 +125,17 @@ export function HeroSection({ locale }: HeroSectionProps) {
                 <ArrowIcon size={16} className="text-[#38D5FF]" />
               </Link>
             </div>
-          </motion.div>
+          </div>
 
           {/* Large 3D Tech Scene Column */}
-          <motion.div
-            initial={prefersReduced ? false : { opacity: 0.92, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.55, delay: 0.06, ease: EASE_PREMIUM }}
-            className="lg:col-span-6"
-          >
+          <div className="lg:col-span-6">
             <HeroLaptopShowcase locale={locale} />
-          </motion.div>
+          </div>
         </div>
 
         {/* Section 6: Visually Integrated Client Value Strip (Honest Facts, Seamless Glass Band) */}
-        <motion.div
-          initial={prefersReduced ? false : { opacity: 0.92, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.12, ease: EASE_PREMIUM }}
-          className="mt-10 lg:mt-12 rounded-3xl border border-white/15 bg-white/[0.07] backdrop-blur-xl p-4 sm:p-5 shadow-[0_20px_50px_rgba(3,12,28,0.32)]"
+        <div
+          className="mt-10 lg:mt-12 rounded-3xl border border-white/15 bg-white/[0.07] p-4 sm:p-5 shadow-[0_20px_50px_rgba(3,12,28,0.32)]"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
             {valuePillars.map(({ icon: Icon, title, sub }) => (
@@ -161,7 +153,7 @@ export function HeroSection({ locale }: HeroSectionProps) {
               </div>
             ))}
           </div>
-        </motion.div>
+        </div>
       </div>
     </section>
   )

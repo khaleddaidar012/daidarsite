@@ -100,6 +100,34 @@ main {
 }
 
 /* Reduced motion */
+@keyframes daidar-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes daidar-float-down {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
+.daidar-float {
+  animation: daidar-float 5.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.daidar-float-down {
+  animation: daidar-float-down 5.8s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

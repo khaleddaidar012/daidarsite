@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { motion, useReducedMotion, useScroll, useSpring } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import clsx from 'clsx'
 
 export const EASE_PREMIUM = [0.22, 1, 0.36, 1] as const
@@ -13,23 +13,40 @@ export function useSafeReducedMotion(): boolean {
   return mounted && Boolean(prefersReduced)
 }
 
-/** Subtle top scroll-progress bar matching Daidar Cyan Glow */
+/** Subtle top scroll-progress bar matching Daidar Cyan Glow (passive scroll listener, zero spring loop) */
 export function ScrollProgressBar() {
   const prefersReduced = useSafeReducedMotion()
-  const { scrollYProgress } = useScroll()
-  const scaleX = useSpring(scrollYProgress, {
-    stiffness: 180,
-    damping: 30,
-    restDelta: 0.001,
-  })
+  const barRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (prefersReduced) return
+    let rafId = 0
+    const update = () => {
+      rafId = 0
+      const el = barRef.current
+      if (!el) return
+      const max = document.documentElement.scrollHeight - window.innerHeight
+      const progress = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
+      el.style.transform = `scaleX(${progress})`
+    }
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (rafId) window.cancelAnimationFrame(rafId)
+    }
+  }, [prefersReduced])
 
   if (prefersReduced) return null
 
   return (
-    <motion.div
+    <div
+      ref={barRef}
       aria-hidden="true"
-      style={{ scaleX, transformOrigin: '0% 50%' }}
-      className="fixed top-0 inset-x-0 z-50 h-[3px] bg-gradient-to-r from-[#0099DC] via-[#38D5FF] to-[#0099DC] pointer-events-none"
+      style={{ transform: 'scaleX(0)', transformOrigin: '0% 50%' }}
+      className="fixed top-0 inset-x-0 z-50 h-[3px] bg-gradient-to-r from-[#0099DC] via-[#38D5FF] to-[#0099DC] pointer-events-none will-change-transform"
     />
   )
 }
@@ -111,11 +128,10 @@ export function SpotlightCard({
   )
 }
 
-/** Ambient gentle float wrapper that respects prefers-reduced-motion */
+/** Ambient gentle float wrapper using GPU CSS keyframes (zero JS main-thread loop) */
 export function GentleFloat({
   children,
   className,
-  offset = 6,
   duration = 5.5,
   delay = 0,
 }: {
@@ -125,16 +141,12 @@ export function GentleFloat({
   duration?: number
   delay?: number
 }) {
-  const prefersReduced = useSafeReducedMotion()
-  if (prefersReduced) return <div className={className}>{children}</div>
-
   return (
-    <motion.div
-      animate={{ y: [0, -offset, 0] }}
-      transition={{ duration, delay, repeat: Infinity, ease: 'easeInOut' }}
-      className={className}
+    <div
+      className={clsx('daidar-float', className)}
+      style={{ animationDuration: `${duration}s`, animationDelay: `${delay}s` }}
     >
       {children}
-    </motion.div>
+    </div>
   )
 }
