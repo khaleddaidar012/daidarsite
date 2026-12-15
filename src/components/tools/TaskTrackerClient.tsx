@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -56,6 +56,8 @@ export function TaskTrackerClient({
   const [groupFilter, setGroupFilter] = useState<string>('all')
   const [query, setQuery] = useState('')
   const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
+  const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const [copiedAgent, setCopiedAgent] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
   const [newTask, setNewTask] = useState<{
@@ -66,16 +68,69 @@ export function TaskTrackerClient({
     notes: string
   }>({ id: '', title: '', group: 'Custom', priority: 'P1', notes: '' })
 
+  const listTopRef = useRef<HTMLElement | null>(null)
+  const dragScrollSpeedRef = useRef<number>(0)
+
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved) {
         const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) setTasks(parsed)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const existingIds = new Set(parsed.map((t: TrackerTask) => t.id))
+          const newlyAdded = initialTasks.filter((t) => !existingIds.has(t.id))
+          setTasks(newlyAdded.length > 0 ? [...parsed, ...newlyAdded] : parsed)
+        }
       }
     } catch {}
     setHydrated(true)
-  }, [])
+  }, [initialTasks])
+
+  useEffect(() => {
+    if (dragIndex === null) {
+      dragScrollSpeedRef.current = 0
+      return
+    }
+
+    let rafId = 0
+    const step = () => {
+      if (dragScrollSpeedRef.current !== 0) {
+        window.scrollBy(0, dragScrollSpeedRef.current)
+      }
+      rafId = window.requestAnimationFrame(step)
+    }
+    rafId = window.requestAnimationFrame(step)
+
+    const onWindowDragOver = (e: DragEvent) => {
+      const edge = 120
+      const maxSpeed = 24
+      if (e.clientY < edge) {
+        const ratio = (edge - e.clientY) / edge
+        dragScrollSpeedRef.current = -Math.max(4, Math.round(ratio * maxSpeed))
+      } else if (e.clientY > window.innerHeight - edge) {
+        const ratio = (e.clientY - (window.innerHeight - edge)) / edge
+        dragScrollSpeedRef.current = Math.max(4, Math.round(ratio * maxSpeed))
+      } else {
+        dragScrollSpeedRef.current = 0
+      }
+    }
+
+    const stopScroll = () => {
+      dragScrollSpeedRef.current = 0
+    }
+
+    window.addEventListener('dragover', onWindowDragOver)
+    window.addEventListener('dragend', stopScroll)
+    window.addEventListener('drop', stopScroll)
+
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      dragScrollSpeedRef.current = 0
+      window.removeEventListener('dragover', onWindowDragOver)
+      window.removeEventListener('dragend', stopScroll)
+      window.removeEventListener('drop', stopScroll)
+    }
+  }, [dragIndex])
 
   useEffect(() => {
     if (!hydrated) return
@@ -117,14 +172,26 @@ export function TaskTrackerClient({
       })
   }, [tasks, statusFilter, groupFilter, query])
 
-  const moveItem = (from: number, to: number) => {
+  const moveItem = (from: number, to: number, scrollToTop = false) => {
     if (to < 0 || to >= tasks.length || from === to) return
+    const movedId = tasks[from]?.id ?? null
     setTasks((prev) => {
       const next = [...prev]
       const [moved] = next.splice(from, 1)
       next.splice(to, 0, moved)
       return next
     })
+    if (movedId) {
+      setHighlightedId(movedId)
+      setTimeout(() => {
+        setHighlightedId((cur) => (cur === movedId ? null : cur))
+      }, 1400)
+    }
+    if (scrollToTop) {
+      requestAnimationFrame(() => {
+        listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
+    }
   }
 
   const updateTask = (idx: number, patch: Partial<TrackerTask>) => {
@@ -357,21 +424,35 @@ export function TaskTrackerClient({
         </section>
 
         {/* Task List */}
-        <section className="space-y-3">
+        <section ref={listTopRef} className="space-y-3 scroll-mt-6">
           {filtered.map(({ task, idx }) => (
             <article
               key={`${task.id}-${idx}`}
               draggable
               onDragStart={() => setDragIndex(idx)}
-              onDragOver={(e) => e.preventDefault()}
+              onDragOver={(e) => {
+                e.preventDefault()
+                if (dragOverIndex !== idx) setDragOverIndex(idx)
+              }}
+              onDragEnd={() => {
+                setDragIndex(null)
+                setDragOverIndex(null)
+              }}
               onDrop={() => {
                 if (dragIndex !== null && dragIndex !== idx) moveItem(dragIndex, idx)
                 setDragIndex(null)
+                setDragOverIndex(null)
               }}
               className={`rounded-2xl border bg-white dark:bg-[#0c1d36] p-4 shadow-sm transition-all ${
-                task.status === 'done'
-                  ? 'border-emerald-200/80 dark:border-emerald-900/60 opacity-80'
-                  : 'border-slate-200 dark:border-slate-800 hover:border-[#0099DC]/60'
+                dragIndex === idx
+                  ? 'opacity-50 border-[#0099DC] ring-2 ring-[#0099DC]/40'
+                  : dragOverIndex === idx && dragIndex !== null
+                    ? 'border-[#0099DC] ring-2 ring-[#0099DC]/60'
+                    : highlightedId === task.id
+                      ? 'border-[#0099DC] ring-2 ring-[#0099DC]/60 bg-[#edf8fc] dark:bg-[#0f294a]'
+                      : task.status === 'done'
+                        ? 'border-emerald-200/80 dark:border-emerald-900/60 opacity-80'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-[#0099DC]/60'
               }`}
             >
               <div className="flex flex-wrap items-start gap-3">
@@ -385,7 +466,7 @@ export function TaskTrackerClient({
                   </span>
                   <button
                     type="button"
-                    onClick={() => moveItem(idx, 0)}
+                    onClick={() => moveItem(idx, 0, true)}
                     disabled={idx === 0}
                     title="نقل لأول القائمة"
                     className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30"
