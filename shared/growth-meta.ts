@@ -22,6 +22,11 @@ export function metaLandingEvent(env: MetaGrowthEnv, request: Request, event: st
   return { name, eventId, pixelId };
 }
 
+interface MetaDeliveryReceipt {
+  events_received?: number;
+  error?: { code?: number; error_subcode?: number };
+}
+
 export async function sendMetaGrowth(
   env: MetaGrowthEnv, request: Request,
   event: { name: string; eventId: string; pixelId: string; value?: number },
@@ -52,8 +57,22 @@ export async function sendMetaGrowth(
       }),
       signal:AbortSignal.timeout(1800),
     });
-    return response.ok;
-  } catch {
+    const receipt: MetaDeliveryReceipt | null = await response.json().catch(() => null);
+    const received = Number.isInteger(receipt?.events_received) ? receipt?.events_received : null;
+    const accepted = response.ok && received === 1;
+    const report = {
+      event: event.name,
+      httpStatus: response.status,
+      eventsReceived: received,
+      graphCode: typeof receipt?.error?.code === 'number' ? receipt.error.code : null,
+      graphSubcode: typeof receipt?.error?.error_subcode === 'number' ? receipt.error.error_subcode : null,
+    };
+    if (!accepted) console.warn('matjari-meta-delivery', report);
+    else if (request.headers.get('X-Matjari-Meta-Diagnostic') === '1') console.info('matjari-meta-delivery', report);
+    return accepted;
+  } catch (error) {
+    const reason = error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name) ? 'timeout' : 'request_failed';
+    console.warn('matjari-meta-delivery', { event:event.name, reason });
     return false;
   }
 }

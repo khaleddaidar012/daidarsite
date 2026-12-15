@@ -55,8 +55,8 @@ async function main() {
   const meta = metaLandingEvent(metaEnv,request('marketing'),'campaign_visit','test-a');
   const originalFetch = global.fetch;
   let sent;
-  global.fetch = async (_url, options) => { sent=JSON.parse(options.body); return new Response('{}'); };
-  try { await sendMetaGrowth(metaEnv,request('marketing'),meta); }
+  global.fetch = async (_url, options) => { sent=JSON.parse(options.body); return Response.json({events_received:1}); };
+  try { assert.equal(await sendMetaGrowth(metaEnv,request('marketing'),meta),true); }
   finally { global.fetch = originalFetch; }
   assert.equal(sent.data[0].event_id,meta.eventId);
   assert.equal(sent.data[0].event_name,'PageView');
@@ -67,7 +67,7 @@ async function main() {
   const { CRO_PREVIEW_ORIGIN } = load('shared/cro-preview.ts');
   const previewRequest = new Request(CRO_PREVIEW_ORIGIN+'/api/store/events', { headers:request('marketing').headers });
   sent = undefined;
-  global.fetch = async (_url, options) => { sent = JSON.parse(options.body); return new Response('{}'); };
+  global.fetch = async (_url, options) => { sent = JSON.parse(options.body); return Response.json({events_received:1}); };
   try {
     assert.equal(await sendMetaGrowth(metaEnv,previewRequest,meta),false);
     assert.equal(sent,undefined);
@@ -75,6 +75,23 @@ async function main() {
     assert.equal(sent.test_event_code,'TEST123');
     assert.equal(sent.data[0].event_source_url,CRO_PREVIEW_ORIGIN+'/ar/hub/stores');
   } finally { global.fetch = originalFetch; }
+
+  const oldWarn = console.warn;
+  const reports = [];
+  console.warn = (...entry) => reports.push(entry);
+  try {
+    global.fetch = async () => Response.json({error:{code:100,error_subcode:42,message:'private provider text'}},{status:400});
+    assert.equal(await sendMetaGrowth(metaEnv,request('marketing'),meta),false);
+    assert.deepEqual(reports.pop(),['matjari-meta-delivery',{
+      event:'PageView',httpStatus:400,eventsReceived:null,graphCode:100,graphSubcode:42,
+    }]);
+    global.fetch = async () => Response.json({events_received:0});
+    assert.equal(await sendMetaGrowth(metaEnv,request('marketing'),meta),false);
+    assert.equal(reports.pop()[1].eventsReceived,0);
+  } finally {
+    global.fetch = originalFetch;
+    console.warn = oldWarn;
+  }
 
   const add = sqlite.prepare("INSERT INTO conversion_events(id,dedupe_key,event_name,source,store_id,is_test,is_demo,created_at,meta_json) VALUES(?,?,?,'server',?,?,?,datetime('now',?),?)");
   for(const [key,event,store,time,demo] of [
