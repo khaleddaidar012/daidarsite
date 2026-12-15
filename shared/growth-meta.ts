@@ -68,7 +68,6 @@ export async function sendMetaGrowth(
       graphSubcode: typeof receipt?.error?.error_subcode === 'number' ? receipt.error.error_subcode : null,
     };
     if (!accepted) console.warn('matjari-meta-delivery', report);
-    else if (request.headers.get('X-Matjari-Meta-Diagnostic') === '1') console.info('matjari-meta-delivery', report);
     return accepted;
   } catch (error) {
     const reason = error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name) ? 'timeout' : 'request_failed';

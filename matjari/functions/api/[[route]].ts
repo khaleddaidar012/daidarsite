@@ -718,8 +718,12 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const meta = !isInternal && !isDemo && !isTest
         ? metaLandingEvent(env, request, eventName, dedupeKey)
         : null;
-      if (meta && recorded) await sendMetaGrowth(env, request, meta);
-      return new Response(JSON.stringify({ success: true, recorded, deduplicated: !recorded, meta:recorded && url.origin !== CRO_PREVIEW_ORIGIN ? meta : null }), { headers });
+      const metaAccepted = meta && recorded ? await sendMetaGrowth(env, request, meta) : null;
+      return new Response(JSON.stringify({
+        success: true, recorded, deduplicated: !recorded,
+        meta: recorded && url.origin !== CRO_PREVIEW_ORIGIN ? meta : null,
+        meta_accepted: metaAccepted,
+      }), { headers });
     }
     if (path === 'orders/track' && method === 'GET') {
       await ensureM14M15Tables(db);
