@@ -77,7 +77,7 @@ export default function AdminNotifications({ onNavigate }: { onNavigate: (sectio
 
   return <>
     <div className="admin-notifications relative">
-      <button type="button" className="admin-notification-bell" aria-label={`الإشعارات${unread ? `، ${unread} غير مقروء` : ''}`} aria-expanded={open} onClick={() => { setOpen(!open); if (!open) void markAllRead() }}>
+      <button type="button" className="admin-toolbar-button" title="الإشعارات" aria-label={`الإشعارات${unread ? `، ${unread} غير مقروء` : ''}`} aria-expanded={open} onClick={() => { setOpen(!open); if (!open) void markAllRead() }}>
         {unread ? <BellRing size={18} /> : <Bell size={18} />}{unread > 0 && <span className="admin-notification-badge">{unread > 99 ? '٩٩+' : unread.toLocaleString('ar-EG')}</span>}
       </button>
       {open && <>
