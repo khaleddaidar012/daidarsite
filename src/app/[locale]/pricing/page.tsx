@@ -165,6 +165,12 @@ export default async function PricingPage({ params }: Props) {
             </div>
 
             <Link
+              href={`/${locale}/compare/ecommerce-platforms-egypt`}
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-[9px] border border-[#dfe7ed] dark:border-[#1c334d] text-[12.5px] font-extrabold text-[#11263c] dark:text-white hover:border-[#08bde1] transition-colors shrink-0"
+            >
+              <span>{isAr ? 'مقارنة منصات المتاجر في مصر' : 'Compare Platforms'}</span>
+            </Link>
+            <Link
               href={`/${locale}/tools/online-store-cost-calculator`}
               className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-[9px] border border-[#dfe7ed] dark:border-[#1c334d] text-[12.5px] font-extrabold text-[#11263c] dark:text-white hover:border-[#08bde1] transition-colors shrink-0"
             >

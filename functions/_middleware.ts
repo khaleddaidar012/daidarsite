@@ -5,7 +5,7 @@ export async function onRequest(context:any) {
  const shortUrl=new URL(request.url);
  const isPrimaryHost=['daidarsoluations.com','www.daidarsoluations.com','daidarsite2.pages.dev'].includes(shortUrl.hostname)||shortUrl.hostname.endsWith('.daidarsite2.pages.dev')||shortUrl.hostname==='localhost'||shortUrl.hostname==='127.0.0.1';
  const articleMatch=isPrimaryHost?shortUrl.pathname.match(/^\/(ar|en)\/articles\/([a-z0-9-]+)\/?$/):null;
- if(articleMatch&&articleMatch[2]!=='read'){
+ if(articleMatch&&!['read','ecommerce-guides','software-guides','store-growth-retention'].includes(articleMatch[2])){
   shortUrl.pathname=`/${articleMatch[1]}/articles/read`;shortUrl.search=`?slug=${encodeURIComponent(articleMatch[2])}`;
   return context.next(new Request(shortUrl,request));
  }

@@ -148,7 +148,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/compare/ecommerce-platforms-egypt',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 118,
     parentSubPath: '/hub/stores',
     owningClusters: ['CL-COMPARE-PLATFORMS', 'CL-COMPARE-EN'],
@@ -247,7 +247,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/articles/ecommerce-guides',
     role: 'content_cluster',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 114,
     parentSubPath: '/articles',
     owningClusters: ['CL-CONTENT-ECOMM-GUIDES'],
@@ -258,7 +258,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/articles/software-guides',
     role: 'content_cluster',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 114,
     parentSubPath: '/articles',
     owningClusters: ['CL-CONTENT-SOFTWARE-GUIDES'],
@@ -269,7 +269,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/articles/store-growth-retention',
     role: 'content_cluster',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 114,
     parentSubPath: '/articles',
     owningClusters: ['CL-CONTENT-RETENTION'],

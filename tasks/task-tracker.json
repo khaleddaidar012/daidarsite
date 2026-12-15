@@ -130,13 +130,22 @@
       "notes": "مكتمل — src/data/brand-entity.ts + تحديث Organization JSON-LD + /local/damietta + وثائق SEO_022..025 + test-seo-brand-local.cjs (إنشاء GBP/Bing يحتاج توثيقًا يدويًا من المالك)"
     },
     {
-      "id": "SEO-114..119",
-      "title": "الموجة 4 SEO: Content Hub والمقالات (114-116) + دراسات الحالة (117) + المقارنات (118) + الربط الداخلي (119)",
+      "id": "SEO-114,115,117,118,119",
+      "title": "الموجة 4 SEO: Content Hub (114) + خطة 100 مقال (115) + دراسات الحالة (117) + المقارنات (118) + الربط الداخلي (119)",
       "group": "SEO",
       "priority": "P1",
+      "status": "done",
+      "source": "khaleddaidar012/tasks -> 114, 115, 117, 118, 119",
+      "notes": "مكتمل — /compare/ecommerce-platforms-egypt + 3 مجموعات Content Hub (/articles/*) + audit-internal-links.mjs (114 URL في sitemap، 0 صفحات يتيمة، 0 تسريب لمسارات خاصة) + وثائق SEO_026..031"
+    },
+    {
+      "id": "SEO-116",
+      "title": "SEO-028: كتابة ومراجعة الدفعة الأولى من 20–30 مقالًا تحريريًا",
+      "group": "SEO",
+      "priority": "P2",
       "status": "todo",
-      "source": "khaleddaidar012/tasks -> 114..119",
-      "notes": "6 تاسكات محتوى وربط داخلي"
+      "source": "khaleddaidar012/tasks -> 116-seo-reviewed-first-content-batch.md",
+      "notes": "دفعة محتوى تحريري تُنشر تدريجيًا عبر لوحة المقالات بعد المراجعة البشرية وفق خطة docs/SEO_027_EDITORIAL_PLAN_100_ARTICLES.md"
     },
     {
       "id": "SEO-141..156",

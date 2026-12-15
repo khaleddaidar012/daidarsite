@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getPublishedProjects } from '@/data/projects'
+import { CONTENT_HUB_CLUSTERS } from '@/data/content-hub'
 import { INDUSTRY_SOLUTIONS } from '@/data/industries'
 import { PRODUCT_PAGES } from '@/data/products'
 import { SERVICE_PAGES } from '@/data/services'
@@ -20,6 +21,7 @@ const STATIC_ENTRIES: SitemapEntry[] = [
   { subPath: '/hub', changefreq: 'weekly', priority: '0.8' },
   { subPath: '/products', changefreq: 'weekly', priority: '0.9' },
   { subPath: '/pricing', changefreq: 'weekly', priority: '0.9' },
+  { subPath: '/compare/ecommerce-platforms-egypt', changefreq: 'monthly', priority: '0.85' },
   { subPath: '/industries', changefreq: 'monthly', priority: '0.85' },
   { subPath: '/local/damietta', changefreq: 'monthly', priority: '0.85' },
   { subPath: '/services', changefreq: 'weekly', priority: '0.9' },
@@ -83,7 +85,13 @@ export async function GET() {
     priority: '0.85',
   }))
 
-  const urls = [...STATIC_ENTRIES, ...productEntries, ...industryEntries, ...serviceEntries, ...toolEntries, ...projectEntries]
+  const clusterEntries: SitemapEntry[] = CONTENT_HUB_CLUSTERS.map((cluster) => ({
+    subPath: `/articles/${cluster.slug}`,
+    changefreq: 'monthly',
+    priority: '0.8',
+  }))
+
+  const urls = [...STATIC_ENTRIES, ...productEntries, ...industryEntries, ...clusterEntries, ...serviceEntries, ...toolEntries, ...projectEntries]
     .map((entry) => renderEntry(entry, lastmod))
     .join('\n')
 
