@@ -1,5 +1,6 @@
 import { hash, sameOrigin, type Env } from '../lib/store'
 import { recordAdminNotification } from '../lib/notifications'
+import { recordSeoConversionEvent } from '../lib/seo-conversion-events'
 
 const serviceLabels: Record<string, { ar: string; en: string }> = {
   website: { ar: 'موقع إلكتروني', en: 'Website' },
@@ -182,6 +183,43 @@ export const onRequestPost = async (context: {
       catch (error) { console.error('Email accepted but recording status failed', messageId, error) }
     }
     if (env.DB) await recordAdminNotification(env, { id: messageId, actor: sanitize(name), eventType: 'customer_message', title: 'رسالة عميل جديدة', detail: `${sanitize(name)} أرسل طلبًا بخصوص ${serviceLabel}`, target: 'messages' })
+    if (env.DB) {
+      const cfCountry = (request as Request & { cf?: { country?: string } }).cf?.country
+      const ref = request.headers.get('Referer') || ''
+      const locale = ref.includes('/en/') ? 'en' : 'ar'
+      try {
+        await recordSeoConversionEvent(
+          env,
+          {
+            event_name: 'contact_form_submit',
+            dedupe_key: `contact:${messageId}`,
+            path: `/${locale}/request`,
+            locale,
+            referrer_host: ref,
+            service_or_product: service,
+            country: typeof cfCountry === 'string' && cfCountry.length === 2 ? cfCountry : 'EG',
+          },
+          { origin: 'server' }
+        )
+        if (service && service !== 'other') {
+          await recordSeoConversionEvent(
+            env,
+            {
+              event_name: 'request_quote',
+              dedupe_key: `quote:${messageId}`,
+              path: `/${locale}/request`,
+              locale,
+              referrer_host: ref,
+              service_or_product: service,
+              country: typeof cfCountry === 'string' && cfCountry.length === 2 ? cfCountry : 'EG',
+            },
+            { origin: 'server' }
+          )
+        }
+      } catch (convErr) {
+        console.warn('SEO conversion event skipped after confirmed contact', messageId, convErr)
+      }
+    }
     return new Response(JSON.stringify({ success: true }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },

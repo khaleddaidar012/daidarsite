@@ -148,13 +148,22 @@
       "notes": "دفعة محتوى تحريري تُنشر تدريجيًا عبر لوحة المقالات بعد المراجعة البشرية وفق خطة docs/SEO_027_EDITORIAL_PLAN_100_ARTICLES.md"
     },
     {
-      "id": "SEO-141..156",
-      "title": "الموجتان 5 و6 SEO: التحويل + تكاملات GSC/GA4/PageSpeed + لوحة DAIDAR SEO Center",
+      "id": "SEO-141..148",
+      "title": "الموجة 5 SEO: تحويلات حسب النية (141) + أحداث الطرف الأول والخصوصية (142) + تكاملات GSC/GA4/PSI/Bing وClarity (143–148)",
+      "group": "SEO",
+      "priority": "P0",
+      "status": "done",
+      "source": "khaleddaidar012/tasks -> 141..148",
+      "notes": "مكتمل — shared/seo-intent-cta.ts + IntentCtaStrip + migrations/0034_seo_conversion_events.sql + /api/seo-events + ربط السيرفر في contact.ts + functions/lib/seo-integrations.ts + /api/admin/seo/* + قرار تعطيل Clarity افتراضيًا (SEO-060) + test-seo-wave5.cjs (البيانات الحية لـ GSC/GA4/Bing تنتظر إضافة أسرار Cloudflare Pages فقط)"
+    },
+    {
+      "id": "SEO-149..156",
+      "title": "الموجة 6 SEO: واجهة لوحة DAIDAR SEO Center داخل /admin (149–156)",
       "group": "SEO",
       "priority": "P1",
       "status": "todo",
-      "source": "khaleddaidar012/tasks -> 141..156",
-      "notes": "تحتاج صلاحيات Google Search Console وGA4"
+      "source": "khaleddaidar012/tasks -> 149..156",
+      "notes": "بناء واجهة SeoCenterManager.tsx المربوطة بـ /api/admin/seo/* لمتابعة النظرة العامة، الكلمات، الصفحات وSERP Preview، الفحوصات، Local، المنافسين، والتوصيات"
     },
     {
       "id": "SEO-157..162",

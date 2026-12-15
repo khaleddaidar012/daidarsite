@@ -6,6 +6,7 @@ import { Footer } from '@/components/layout/Footer'
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton'
 import { LocaleAttributes } from '@/components/providers/LocaleAttributes'
 import { ScrollProgressBar } from '@/components/motion/MotionPrimitives'
+import { SeoConversionTracker } from '@/components/seo/SeoConversionTracker'
 
 type Props = {
   children: React.ReactNode
@@ -46,6 +47,7 @@ export default async function LocaleLayout({ children, params }: Props) {
         {locale === 'ar' ? 'تخطي إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
       <LocaleAttributes locale={locale} />
+      <SeoConversionTracker locale={locale} />
       <SiteChrome><ScrollProgressBar /><Navbar locale={locale} /></SiteChrome>
       <main id="main-content" tabIndex={-1} className="flex-1 w-full max-w-full overflow-x-hidden focus:outline-none">
         {children}

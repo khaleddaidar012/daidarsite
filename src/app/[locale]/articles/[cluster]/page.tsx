@@ -6,6 +6,7 @@ import type { Locale } from '@/types'
 import { CONTENT_HUB_CLUSTERS, getContentClusterBySlug } from '@/data/content-hub'
 import { buildAlternates, buildFaqJsonLd } from '@/lib/seo'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
+import { IntentCtaStrip } from '@/components/seo/IntentCtaStrip'
 
 type Props = { params: Promise<{ locale: string; cluster: string }> }
 
@@ -150,6 +151,8 @@ export default async function ArticleClusterPage({ params }: Props) {
             ))}
           </section>
         )}
+
+        <IntentCtaStrip locale={locale} pageType="article" />
       </div>
     </div>
   )

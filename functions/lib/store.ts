@@ -30,6 +30,21 @@ export interface Env {
   CLOUDFLARE_ACCOUNT_ID?: string
   CLOUDFLARE_D1_READ_TOKEN?: string
   D1_PLAN?: string
+  // Server-only SEO integration secrets (strictly separate from HUB_GOOGLE_* customer SSO)
+  SEO_GSC_SITE_URL?: string
+  SEO_GSC_ACCESS_TOKEN?: string
+  SEO_GSC_CLIENT_ID?: string
+  SEO_GSC_CLIENT_SECRET?: string
+  SEO_GSC_REFRESH_TOKEN?: string
+  SEO_GA4_PROPERTY_ID?: string
+  SEO_GA4_ACCESS_TOKEN?: string
+  SEO_GA4_CLIENT_ID?: string
+  SEO_GA4_CLIENT_SECRET?: string
+  SEO_GA4_REFRESH_TOKEN?: string
+  SEO_PSI_API_KEY?: string
+  SEO_BING_API_KEY?: string
+  SEO_BING_SITE_URL?: string
+  SEO_CLARITY_PROJECT_ID?: string
   HUB_FILES?: { get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string }; size?: number } | null>; put(key: string, value: ReadableStream | ArrayBuffer | string, options?: Record<string, unknown>): Promise<unknown> }
 }
 export const json = (data: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(data), {
