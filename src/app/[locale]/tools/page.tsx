@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { Sparkles } from 'lucide-react'
 import type { Locale } from '@/types'
-import { FREE_TOOLS } from '@/data/tools'
+import { LISTED_FREE_TOOLS } from '@/data/tools'
 import { buildAlternates, buildBreadcrumbJsonLd } from '@/lib/seo'
 import { ToolsHubClient } from '@/components/tools/ToolsHubClient'
 
@@ -44,8 +44,8 @@ export default async function FreeToolsHubPage({ params }: Props) {
             <Sparkles size={14} />
             <span>
               {isAr
-                ? `${FREE_TOOLS.length} أداة مجانية 100% بدون تسجيل`
-                : `${FREE_TOOLS.length} Free Tools — No Signup Required`}
+                ? `${LISTED_FREE_TOOLS.length} أداة مجانية 100% بدون تسجيل`
+                : `${LISTED_FREE_TOOLS.length} Free Tools — No Signup Required`}
             </span>
           </span>
           <h1 className="text-3xl sm:text-5xl font-black text-[#071B33] dark:text-white leading-tight mb-4">

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getPublishedProjects } from '@/data/projects'
 import { SERVICE_PAGES } from '@/data/services'
-import { FREE_TOOLS } from '@/data/tools'
+import { LISTED_FREE_TOOLS } from '@/data/tools'
 import { SITE_URL } from '@/lib/seo'
 
 export const dynamic = 'force-static'
@@ -59,7 +59,7 @@ export async function GET() {
     priority: '0.9',
   }))
 
-  const toolEntries: SitemapEntry[] = FREE_TOOLS.map((tool) => ({
+  const toolEntries: SitemapEntry[] = LISTED_FREE_TOOLS.map((tool) => ({
     subPath: `/tools/${tool.slug}`,
     changefreq: 'monthly',
     priority: '0.8',
