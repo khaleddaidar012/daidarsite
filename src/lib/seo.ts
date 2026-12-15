@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import type { Locale } from '@/types'
 import { STORE_PLANS } from '../../matjari/lib/subscription-plans'
 import { systemManagementPlans } from '@/lib/system-management'
+import { DAIDAR_BRAND_ENTITY } from '@/data/brand-entity'
 
 export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || 'https://daidarsoluations.com'
@@ -38,17 +39,33 @@ export function buildOrganizationJsonLd(locale: Locale) {
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
-    name: isArabic ? BRAND_NAME.ar : BRAND_NAME.en,
-    alternateName: isArabic ? BRAND_NAME.en : BRAND_NAME.ar,
+    '@id': DAIDAR_BRAND_ENTITY.entityId,
+    name: isArabic ? DAIDAR_BRAND_ENTITY.nameAr : DAIDAR_BRAND_ENTITY.nameEn,
+    alternateName: [...DAIDAR_BRAND_ENTITY.alternateNames],
     url: SITE_URL,
     logo: `${SITE_URL}/logo.png`,
-    areaServed: {
-      '@type': 'Country',
-      name: 'Egypt',
+    sameAs: [...DAIDAR_BRAND_ENTITY.sameAs],
+    contactPoint: {
+      '@type': 'ContactPoint',
+      telephone: DAIDAR_BRAND_ENTITY.contact.phoneE164,
+      email: DAIDAR_BRAND_ENTITY.contact.email,
+      contactType: 'customer service',
+      availableLanguage: ['Arabic', 'English'],
+      areaServed: DAIDAR_BRAND_ENTITY.locationModel.countryCode,
     },
+    areaServed: [
+      {
+        '@type': 'AdministrativeArea',
+        name: isArabic ? 'دمياط ودمياط الجديدة' : 'Damietta & New Damietta',
+      },
+      {
+        '@type': 'Country',
+        name: isArabic ? DAIDAR_BRAND_ENTITY.locationModel.countryNameAr : DAIDAR_BRAND_ENTITY.locationModel.countryNameEn,
+      },
+    ],
     description: isArabic
-      ? 'شركة برمجيات مصرية متخصصة في تطوير المواقع الإلكترونية، المتاجر الرقمية (منصة متجري)، الأنظمة الإدارية المخصصة (ERP / CRM)، ومنظومة دعيدر هب.'
-      : 'Egyptian software studio building custom websites, online stores (Matjari), custom ERP/CRM systems, and the Daidar Hub cloud ecosystem.',
+      ? 'شركة حلول برمجية مصرية متخصصة في تطوير المواقع الإلكترونية، المتاجر الرقمية (منصة متجري)، الأنظمة الإدارية المخصصة (ERP / CRM)، ومنظومة دعيدر هب — بأولوية محلية في دمياط ودمياط الجديدة وخدمة أونلاين لجميع محافظات مصر.'
+      : 'Egyptian software company building custom websites, Matjari cloud stores, custom ERP/CRM systems, and the Daidar Hub ecosystem—focused on Damietta & New Damietta with online delivery across Egypt.',
   }
 }
 

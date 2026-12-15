@@ -21,6 +21,7 @@ const STATIC_ENTRIES: SitemapEntry[] = [
   { subPath: '/products', changefreq: 'weekly', priority: '0.9' },
   { subPath: '/pricing', changefreq: 'weekly', priority: '0.9' },
   { subPath: '/industries', changefreq: 'monthly', priority: '0.85' },
+  { subPath: '/local/damietta', changefreq: 'monthly', priority: '0.85' },
   { subPath: '/services', changefreq: 'weekly', priority: '0.9' },
   { subPath: '/portfolio', changefreq: 'monthly', priority: '0.8' },
   { subPath: '/articles', changefreq: 'weekly', priority: '0.8' },

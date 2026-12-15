@@ -159,7 +159,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/local/damietta',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 112,
     parentSubPath: '/services',
     owningClusters: ['CL-LOCAL-DAMIETTA'],

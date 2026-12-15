@@ -125,9 +125,9 @@
       "title": "باقي الموجة 3 SEO: Brand Entity (110) + Local SEO مصر ودمياط (111-113)",
       "group": "SEO",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 110..113",
-      "notes": "4 تاسكات — توحيد الكيان + البحث المحلي في مصر ودمياط وGBP/Bing Places"
+      "notes": "مكتمل — src/data/brand-entity.ts + تحديث Organization JSON-LD + /local/damietta + وثائق SEO_022..025 + test-seo-brand-local.cjs (إنشاء GBP/Bing يحتاج توثيقًا يدويًا من المالك)"
     },
     {
       "id": "SEO-114..119",
