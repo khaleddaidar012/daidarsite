@@ -1,11 +1,12 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
   AlertCircle,
   ArrowUpLeft,
   ArrowUpRight,
+  ChevronDown,
   Cpu,
   CreditCard,
   Globe,
@@ -32,6 +33,7 @@ type TimeRange = '7d' | '30d' | '90d' | 'all'
 
 export function OverviewView({
   locale,
+  adminId,
   workspace,
   storeAnalytics,
   notifications,
@@ -40,6 +42,7 @@ export function OverviewView({
   onNavigate,
 }: {
   locale: AdminLocale
+  adminId: string
   workspace: WorkspacePayload | null
   storeAnalytics: StoreAnalyticsPayload | null
   notifications: PendingNotifications
@@ -49,6 +52,24 @@ export function OverviewView({
 }) {
   const ar = locale === 'ar'
   const [range, setRange] = useState<TimeRange>('30d')
+  const [auditOpen, setAuditOpen] = useState(false)
+  const auditPreference = `daidar-admin-overview-audit:${adminId}`
+
+  useEffect(() => {
+    try {
+      setAuditOpen(window.localStorage.getItem(auditPreference) === 'open')
+    } catch {
+      setAuditOpen(false)
+    }
+  }, [auditPreference])
+
+  const toggleAudit = () => {
+    const next = !auditOpen
+    setAuditOpen(next)
+    try {
+      window.localStorage.setItem(auditPreference, next ? 'open' : 'closed')
+    } catch {}
+  }
 
   const counts = workspace?.counts || {
     customers: 0,
@@ -421,7 +442,8 @@ export function OverviewView({
       {/* Recent Audit Activity */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33]">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <button type="button" aria-expanded={auditOpen} onClick={toggleAudit}
+            className="flex min-w-0 items-center gap-2.5 rounded-lg text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#008CCF]/10 text-[#008CCF] dark:text-[#38BDF8]">
               <Activity className="h-4 w-4" />
             </span>
@@ -430,10 +452,11 @@ export function OverviewView({
                 {ar ? 'أحدث العمليات الإدارية' : 'Latest Administrative Activity'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {ar ? 'آخر ٨ عمليات مسجلة في سجل التدقيق الموحد.' : 'Most recent 8 recorded audit events.'}
+                {ar ? `${recentAudit.length} من أحدث العمليات المسجلة` : `${recentAudit.length} recent audit events`}
               </p>
             </div>
-          </div>
+            <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${auditOpen ? 'rotate-180' : ''}`} aria-hidden />
+          </button>
           <button
             type="button"
             onClick={() => onNavigate('audit-logs')}
@@ -443,7 +466,7 @@ export function OverviewView({
           </button>
         </div>
 
-        {recentAudit.length === 0 ? (
+        {auditOpen && (recentAudit.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">
             {ar ? 'لا توجد عمليات مسجلة في سجل النشاط بعد.' : 'No audit events recorded yet.'}
           </p>
@@ -467,7 +490,7 @@ export function OverviewView({
               )
             })}
           </div>
-        )}
+        ))}
       </section>
     </div>
   )
