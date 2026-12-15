@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-15",
+  "project": "daidar-solutions",
+  "tasks": [
+    {
+      "id": "SEO-W1",
+      "title": "منظومة SEO — الموجة 1 + الأساس التقني + 20 أداة + 4 صفحات خدمات (37/74)",
+      "group": "SEO",
+      "priority": "P0",
+      "status": "done",
+      "source": "khaleddaidar012/tasks -> DAIDAR_SEO_MASTER_TASK_PLAN.md",
+      "notes": "مكتمل ومنشور على main (995bbb0..d075b78)"
+    },
+    {
+      "id": "SHOW-001..024",
+      "title": "إعادة تصميم معرض الأعمال والتقييمات + لوحة إدارتها في /admin",
+      "group": "Portfolio & UI",
+      "priority": "P0",
+      "status": "done",
+      "source": "docs/CHECKPOINT_HANDOFF.md",
+      "notes": "مكتمل ومُدمج في main (ebd0641)؛ كل الاختبارات والبناء ناجحة"
+    },
+    {
+      "id": "SHOW-025",
+      "title": "نشر معاينة daidar-new-style.pages.dev + استكمال صور التطبيقات واللوجوهات من /admin",
+      "group": "Portfolio & UI",
+      "priority": "P2",
+      "status": "todo",
+      "source": "docs/CHECKPOINT_HANDOFF.md",
+      "notes": "اختياري: لقطات الساحة Desktop وSpark وإتقان واللوجوهات من لوحة الأدمن"
+    },
+    {
+      "id": "TOOL-SHARE-01",
+      "title": "مشاركة الأدوات المجانية (أزرار مشاركة وروابط سريعة)",
+      "group": "Free Tools & Admin",
+      "priority": "P0",
+      "status": "todo",
+      "source": "origin/codex/free-tools-seo-plan -> tasks/TOOL-SHARE-01.md",
+      "notes": "مخططة أولًا في tasks/INDEX.md"
+    },
+    {
+      "id": "ADMIN-NAV-01",
+      "title": "ترتيب شريط أدمن الموقع الرئيسي (/admin)",
+      "group": "Free Tools & Admin",
+      "priority": "P1",
+      "status": "in_progress",
+      "source": "origin/codex/free-tools-seo-plan -> tasks/ADMIN-NAV-01.md",
+      "notes": "تعديل الواجهة جاهز للفحص على فرع codex/free-tools-seo-plan"
+    },
+    {
+      "id": "ADMIN-HUB-UI-01",
+      "title": "توحيد تصميم أدمن هب مع أدمن دعيدر",
+      "group": "Free Tools & Admin",
+      "priority": "P1",
+      "status": "todo",
+      "source": "origin/codex/free-tools-seo-plan -> tasks/ADMIN-HUB-UI-01.md",
+      "notes": "تبدأ بعد اعتماد شريط الأدمن ADMIN-NAV-01"
+    },
+    {
+      "id": "ADMIN-ANALYTICS-01",
+      "title": "لوحة إحصائيات دعيدر ودعيدر هب الموحدة",
+      "group": "Free Tools & Admin",
+      "priority": "P1",
+      "status": "todo",
+      "source": "origin/codex/free-tools-seo-plan -> tasks/ADMIN-ANALYTICS-01.md",
+      "notes": "مخططة"
+    },
+    {
+      "id": "FREE-TOOLS-SEO",
+      "title": "SEO تفصيلي للأدوات المجانية (19 أداة + 4 مهام مشتركة)",
+      "group": "Free Tools & Admin",
+      "priority": "P1",
+      "status": "todo",
+      "source": "origin/codex/free-tools-seo-plan -> tasks/free-tools-seo/README.md",
+      "notes": "تحسين محتوى وSEO كل أداة مجانية بشكل فردي"
+    },
+    {
+      "id": "SEO-104",
+      "title": "SEO-016: سهولة الاستخدام والوصول على الأجهزة المختلفة (Accessibility & Mobile UX)",
+      "group": "SEO",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 104-seo-mobile-accessibility-ux.md",
+      "notes": "الموجة 2 من خطة SEO"
+    },
+    {
+      "id": "SEO-105",
+      "title": "SEO-017: هيكلة الموقع العام والتنقل وBreadcrumbs",
+      "group": "SEO",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 105-seo-public-architecture-navigation-breadcrumbs.md",
+      "notes": "الموجة 2 من خطة SEO"
+    },
+    {
+      "id": "SEO-107",
+      "title": "SEO-019: صفحات Hub وFlow ومتجري التعريفية بحسب الحالة الفعلية",
+      "group": "SEO",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 107-seo-product-pages-hub-flow-store.md",
+      "notes": "الموجة 2 من خطة SEO"
+    },
+    {
+      "id": "SEO-108",
+      "title": "SEO-020: صفحات أسعار مصر الرسمية بالجنيه المصري من المصدر المعتمد",
+      "group": "SEO",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 108-seo-authoritative-egp-pricing-pages.md",
+      "notes": "الموجة 2 من خطة SEO"
+    },
+    {
+      "id": "SEO-109..113",
+      "title": "الموجة 3 SEO: حلول القطاعات (109) + Brand Entity (110) + Local SEO مصر ودمياط (111-113)",
+      "group": "SEO",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 109..113",
+      "notes": "5 تاسكات — تجلب عملاء البحث المحلي والقطاعي في مصر"
+    },
+    {
+      "id": "SEO-114..119",
+      "title": "الموجة 4 SEO: Content Hub والمقالات (114-116) + دراسات الحالة (117) + المقارنات (118) + الربط الداخلي (119)",
+      "group": "SEO",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 114..119",
+      "notes": "6 تاسكات محتوى وربط داخلي"
+    },
+    {
+      "id": "SEO-141..156",
+      "title": "الموجتان 5 و6 SEO: التحويل + تكاملات GSC/GA4/PageSpeed + لوحة DAIDAR SEO Center",
+      "group": "SEO",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 141..156",
+      "notes": "تحتاج صلاحيات Google Search Console وGA4"
+    },
+    {
+      "id": "SEO-157..162",
+      "title": "الموجة 7 SEO: AEO وGEO والسمعة وبوابات الجودة الآلية والاختبار الختامي",
+      "group": "SEO",
+      "priority": "P2",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 157..162",
+      "notes": "6 تاسكات ختامية لمنظومة SEO"
+    },
+    {
+      "id": "PART-MVP",
+      "title": "شركاء دعيدر (Daidar Partners) — المرحلة 1 MVP (انضمام، رابط متجري، إسناد SSO، عمولة، محفظة وسحب يدوي)",
+      "group": "Daidar Partners",
+      "priority": "P1",
+      "status": "todo",
+      "source": "origin/codex/free-tools-seo-plan -> tasks/daidar-partners/BACKLOG.md",
+      "notes": "إجمالي الملحمة 104 مهمة عبر 9 مسارات (PART-001..104)"
+    },
+    {
+      "id": "UX-74",
+      "title": "تاسك 74 (P0): إصلاح المدخل العام لتتبع المشاريع من الفوتر دون رابط خاص",
+      "group": "UX & Plans",
+      "priority": "P0",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 74-ux-public-project-tracking-entry.md",
+      "notes": "رسالة توجيه واضحة بدل رابط المتابعة غير صالح"
+    },
+    {
+      "id": "REF-83",
+      "title": "تاسك 83 (P0): إصلاح زر معاينة العميل في إدارة المشاريع ليفتح كارت العميل الصحيح",
+      "group": "UX & Plans",
+      "priority": "P0",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 83-project-client-preview-canonical-routing.md",
+      "notes": "خلل قائم في بطاقة إدارة المشروع"
+    },
+    {
+      "id": "UX-75..78",
+      "title": "تاسكات 75–78: تصحيح وصف الساحة + توحيد رسالة الباقات + زر مشاركة المتجر + اختبار ختامي",
+      "group": "UX & Plans",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> MATJARI_PLANS_UX_ANALYTICS.md",
+      "notes": "استكمال حزمة UX والباقات"
+    },
+    {
+      "id": "PLANS-167",
+      "title": "تاسك 167: معرض صور المنتجات في متجري (حتى 3 صور لكل منتج)",
+      "group": "Matjari Plans Gaps",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 167-matjari-product-image-gallery-limits.md",
+      "notes": "فجوة موثقة في تاسك 72"
+    },
+    {
+      "id": "PLANS-166",
+      "title": "تاسك 166: تصدير طلبات المتجر إلى CSV (ميزة باقة Gold)",
+      "group": "Matjari Plans Gaps",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 166-matjari-order-csv-export.md",
+      "notes": "فجوة موثقة في تاسك 72"
+    },
+    {
+      "id": "PLANS-163..165",
+      "title": "تاسكات 163–165: حسابات موظفي المتجر والمقاعد + استيراد CSV + تقارير المبيعات",
+      "group": "Matjari Plans Gaps",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> 163..165",
+      "notes": "باقي فجوات مزايا باقات متجري"
+    },
+    {
+      "id": "INV-007",
+      "title": "نظام المخزون — INV-007: إعدادات المخزون لكل منتج",
+      "group": "Inventory",
+      "priority": "P1",
+      "status": "in_progress",
+      "source": "local branch codex/inv-007-product-settings",
+      "notes": "مفتوح حاليًا على جهازك بعد اكتمال INV-001/002/003/026"
+    },
+    {
+      "id": "INV-008..030",
+      "title": "نظام المخزون — INV-008 إلى INV-030 (إضافة/سحب، سجل حركات، حجز، طلبات، متغيرات، متقدم)",
+      "group": "Inventory",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> INVENTORY_MANAGEMENT_SYSTEM.md",
+      "notes": "23 مهمة متبقية بعد INV-007"
+    },
+    {
+      "id": "REF-80..88",
+      "title": "تاسكات 80–88: دعوة 5 أصدقاء + شارات المنتجات + تثبيت المتجر باسمه + واتساب CRM + روابط الموظفين",
+      "group": "Growth & CRM",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> REFERRALS_STORE_CRM_ANALYTICS_TASKS.md",
+      "notes": "باستثناء 83 المذكورة أعلاه كـ P0"
+    },
+    {
+      "id": "CORE-4..18",
+      "title": "تاسكات أساسية مفتوحة (4–18): توثيق Resend، إضافات ودفعات المشروع، رفع لوجو المتجر، تحسين صفحات الإدارة، Google Login",
+      "group": "Core Hub",
+      "priority": "P2",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> projects/daidar_site/README.md",
+      "notes": "تاسكات 4، 5، 6، 7، 10–18"
+    },
+    {
+      "id": "ANDROID-25..32",
+      "title": "تطبيق دعيدر لأندرويد (المهام 25–32)",
+      "group": "Android",
+      "priority": "P2",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> ANDROID_PLAN.md",
+      "notes": "8 مهام — مؤجلة لما بعد استقرار PWA والموبايل"
+    }
+  ]
+}

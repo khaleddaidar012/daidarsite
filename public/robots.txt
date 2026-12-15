@@ -19,6 +19,7 @@ Disallow: /en/hub/login
 Disallow: /ar/articles/read
 Disallow: /en/articles/read
 Disallow: /track
+Disallow: /task_tracker
 Disallow: /store-login
 Disallow: /share-review-dr9x4k
 Disallow: /preview-v2/
