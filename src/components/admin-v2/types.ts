@@ -1,5 +1,6 @@
 export const ADMIN_TABS = [
   'overview',
+  'analytics',
   'customers',
   'stores',
   'domains',

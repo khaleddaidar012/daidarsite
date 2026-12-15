@@ -86,7 +86,8 @@ export const adminApi = {
   },
   async getStoreAnalytics(): Promise<StoreAnalyticsPayload> {
     const data = await requestJson<{ analytics?: StoreAnalyticsPayload }>('/api/ecosystem/admin/store/admin/analytics')
-    return data.analytics || { totalOrders: 0, totalProducts: 0, monthMap: {} }
+    if (!data.analytics) throw new Error('Missing store analytics')
+    return data.analytics
   },
   createMerchant(payload: {
     store_name: string
