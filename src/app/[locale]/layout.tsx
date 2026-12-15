@@ -39,9 +39,15 @@ export default async function LocaleLayout({ children, params }: Props) {
 
   return (
     <div className="relative min-h-screen flex flex-col w-full max-w-full overflow-x-hidden">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-[100] focus:rounded-[9px] focus:bg-[#081525] focus:text-white focus:px-4 focus:py-2.5 focus:text-sm focus:font-extrabold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-[#08bde1]"
+      >
+        {locale === 'ar' ? 'تخطي إلى المحتوى الرئيسي' : 'Skip to main content'}
+      </a>
       <LocaleAttributes locale={locale} />
       <SiteChrome><ScrollProgressBar /><Navbar locale={locale} /></SiteChrome>
-      <main id="main-content" className="flex-1 w-full max-w-full overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="flex-1 w-full max-w-full overflow-x-hidden focus:outline-none">
         {children}
       </main>
       <SiteChrome><Footer locale={locale} /><WhatsAppButton locale={locale} /></SiteChrome>

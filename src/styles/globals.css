@@ -88,6 +88,7 @@
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 96px;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
   max-width: 100%;

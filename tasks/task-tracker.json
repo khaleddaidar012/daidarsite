@@ -80,9 +80,9 @@
       "title": "SEO-016: سهولة الاستخدام والوصول على الأجهزة المختلفة (Accessibility & Mobile UX)",
       "group": "SEO",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 104-seo-mobile-accessibility-ux.md",
-      "notes": "الموجة 2 من خطة SEO"
+      "notes": "مكتمل — Skip Link، scroll-padding-top، WCAG 44px touch targets، إصلاح شاشات الموبايل، ومصفوفة التدقيق docs/SEO_016_MOBILE_ACCESSIBILITY_UX.md"
     },
     {
       "id": "SEO-105",

@@ -408,26 +408,26 @@ export function Navbar({ locale }: NavbarProps) {
             <span>{isAr ? 'اطلب مشروعك' : 'Start Project'}</span>
           </Link>
 
-          {/* Mobile Theme Quick Toggle */}
+          {/* Mobile Theme Quick Toggle (44x44 WCAG touch target) */}
           <button
             type="button"
             onClick={toggleTheme}
-            className="sm:hidden p-2 rounded-[8px] border border-[#dfe7ed] dark:border-[#1c334d] text-[#11263c] dark:text-amber-300"
+            className="sm:hidden min-h-[44px] min-w-[44px] grid place-items-center rounded-[9px] border border-[#dfe7ed] dark:border-[#1c334d] text-[#11263c] dark:text-amber-300"
             aria-label="تبديل المظهر / Toggle theme"
           >
-            <Sun size={17} className="hidden dark:block" />
-            <Moon size={17} className="block dark:hidden" />
+            <Sun size={18} className="hidden dark:block" />
+            <Moon size={18} className="block dark:hidden" />
           </button>
 
-          {/* Mobile Menu Toggle */}
+          {/* Mobile Menu Toggle (44x44 WCAG touch target) */}
           <button
             type="button"
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="xl:hidden p-2 rounded-[8px] border border-[#dfe7ed] dark:border-[#1c334d] text-[#11263c] dark:text-white hover:bg-[#f6f8fa] dark:hover:bg-[#132b45] transition-colors cursor-pointer"
+            className="xl:hidden min-h-[44px] min-w-[44px] grid place-items-center rounded-[9px] border border-[#dfe7ed] dark:border-[#1c334d] text-[#11263c] dark:text-white hover:bg-[#f6f8fa] dark:hover:bg-[#132b45] transition-colors cursor-pointer"
             aria-label={isMenuOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
             aria-expanded={isMenuOpen}
           >
-            {isMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            {isMenuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
         </div>
       </nav>

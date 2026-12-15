@@ -98,45 +98,45 @@ export function Footer({ locale }: FooterProps) {
               {t.footer.tagline}
             </p>
 
-            {/* Social Media */}
+            {/* Social Media (44x44 WCAG touch targets) */}
             <div className="flex items-center gap-2 pt-1">
               <a
                 href="https://www.facebook.com/daidarsoluations/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-[9px] bg-white dark:bg-[#0e2138] border border-[#dfe7ed] dark:border-[#1c334d] flex items-center justify-center text-[#64768a] dark:text-[#96b0c7] hover:text-white hover:bg-[#081525] hover:border-[#081525] transition-colors"
+                className="w-11 h-11 rounded-[9px] bg-white dark:bg-[#0e2138] border border-[#dfe7ed] dark:border-[#1c334d] flex items-center justify-center text-[#64768a] dark:text-[#96b0c7] hover:text-white hover:bg-[#081525] hover:border-[#081525] transition-colors"
                 aria-label="Facebook: daidarsoluations"
                 title="Facebook"
               >
-                <Facebook size={16} />
+                <Facebook size={17} />
               </a>
               <a
                 href="https://www.instagram.com/daidarsolutions"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-[9px] bg-white dark:bg-[#0e2138] border border-[#dfe7ed] dark:border-[#1c334d] flex items-center justify-center text-[#64768a] dark:text-[#96b0c7] hover:text-white hover:bg-[#081525] hover:border-[#081525] transition-colors"
+                className="w-11 h-11 rounded-[9px] bg-white dark:bg-[#0e2138] border border-[#dfe7ed] dark:border-[#1c334d] flex items-center justify-center text-[#64768a] dark:text-[#96b0c7] hover:text-white hover:bg-[#081525] hover:border-[#081525] transition-colors"
                 aria-label="Instagram: @daidarsolutions"
                 title="Instagram"
               >
-                <Instagram size={16} />
+                <Instagram size={17} />
               </a>
               <a
                 href="https://wa.me/201061532875"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-[9px] bg-white dark:bg-[#0e2138] border border-[#dfe7ed] dark:border-[#1c334d] flex items-center justify-center text-[#64768a] dark:text-[#96b0c7] hover:text-white hover:bg-[#081525] hover:border-[#081525] transition-colors"
+                className="w-11 h-11 rounded-[9px] bg-white dark:bg-[#0e2138] border border-[#dfe7ed] dark:border-[#1c334d] flex items-center justify-center text-[#64768a] dark:text-[#96b0c7] hover:text-white hover:bg-[#081525] hover:border-[#081525] transition-colors"
                 aria-label="WhatsApp"
                 title="WhatsApp"
               >
-                <MessageCircle size={16} />
+                <MessageCircle size={17} />
               </a>
               <a
                 href="mailto:khaledhesham012@gmail.com"
-                className="w-9 h-9 rounded-[9px] bg-white dark:bg-[#0e2138] border border-[#dfe7ed] dark:border-[#1c334d] flex items-center justify-center text-[#64768a] dark:text-[#96b0c7] hover:text-white hover:bg-[#081525] hover:border-[#081525] transition-colors"
+                className="w-11 h-11 rounded-[9px] bg-white dark:bg-[#0e2138] border border-[#dfe7ed] dark:border-[#1c334d] flex items-center justify-center text-[#64768a] dark:text-[#96b0c7] hover:text-white hover:bg-[#081525] hover:border-[#081525] transition-colors"
                 aria-label="Email"
                 title="Email"
               >
-                <Mail size={16} />
+                <Mail size={17} />
               </a>
             </div>
           </div>
