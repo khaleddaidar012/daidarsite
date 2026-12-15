@@ -9,6 +9,13 @@ export interface MetaGrowthEnv {
   MATJARI_META_ENABLED?: string;
 }
 
+type MetaGrowthEvent = { name: string; eventId: string; pixelId: string; value?: number };
+type MetaDeliveryDatabase = {
+  prepare(query: string): {
+    bind(...values: (string | number)[]): { first(): Promise<unknown>; run(): Promise<unknown> };
+  };
+};
+
 export function metaLandingEvent(env: MetaGrowthEnv, request: Request, event: string, eventId: string) {
   const names: Record<string, string> = {
     campaign_visit:'PageView', demo_opened:'ViewContent', registration_completed:'CompleteRegistration',
@@ -29,7 +36,7 @@ interface MetaDeliveryReceipt {
 
 export async function sendMetaGrowth(
   env: MetaGrowthEnv, request: Request,
-  event: { name: string; eventId: string; pixelId: string; value?: number },
+  event: MetaGrowthEvent,
 ) {
   const token = env.MATJARI_META_CAPI_TOKEN;
   const version = env.MATJARI_META_GRAPH_VERSION;
@@ -74,4 +81,31 @@ export async function sendMetaGrowth(
     console.warn('matjari-meta-delivery', { event:event.name, reason });
     return false;
   }
+}
+
+export async function sendMetaGrowthOnce(
+  db: MetaDeliveryDatabase, env: MetaGrowthEnv, request: Request, event: MetaGrowthEvent,
+): Promise<boolean | null> {
+  const now = Date.now();
+  let claim: unknown;
+  try {
+    claim = await db.prepare(`INSERT INTO growth_meta_delivery(event_id,claimed_at)
+      VALUES(?,?) ON CONFLICT(event_id) DO UPDATE SET claimed_at=excluded.claimed_at
+      WHERE sent_at IS NULL AND claimed_at<? RETURNING event_id`)
+      .bind(event.eventId,now,now-60_000).first();
+  } catch {
+    return null;
+  }
+  if (!claim) return null;
+
+  const accepted = await sendMetaGrowth(env,request,event);
+  if (accepted) {
+    try {
+      await db.prepare('UPDATE growth_meta_delivery SET sent_at=? WHERE event_id=?')
+        .bind(Date.now(),event.eventId).run();
+    } catch {
+      // A database error after acceptance must not replace the provider receipt.
+    }
+  }
+  return accepted;
 }
