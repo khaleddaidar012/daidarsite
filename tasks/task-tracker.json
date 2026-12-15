@@ -98,9 +98,9 @@
       "title": "SEO-019: صفحات Hub وFlow ومتجري التعريفية بحسب الحالة الفعلية",
       "group": "SEO",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 107-seo-product-pages-hub-flow-store.md",
-      "notes": "الموجة 2 من خطة SEO"
+      "notes": "مكتمل — صفحات /products و /products/{daidar-hub,matjari,daidar-flow} بـ JSON-LD وsitemap وبدون وعود غير جاهزة"
     },
     {
       "id": "SEO-108",

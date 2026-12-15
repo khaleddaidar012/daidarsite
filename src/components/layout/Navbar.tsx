@@ -110,14 +110,14 @@ export function Navbar({ locale }: NavbarProps) {
         { icon: Store, title: 'منصة متجري', desc: 'ابدأ متجرك فورًا — من ٢٠٠ ج/شهر', badge: 'متاح الآن', href: withUtm(`/${locale}/hub/stores`) },
         { icon: ShieldCheck, title: 'تتبع المشاريع', desc: 'متابعة مراحل تنفيذ مشروعك مباشرة', badge: 'متاح الآن', href: '/track' },
         { icon: Sparkles, title: 'الأدوات المجانية (20 أداة)', desc: 'حاسبات أرباح وتكلفة ومولدات ونماذج Excel', badge: 'مجاني', href: `/${locale}/tools` },
-        { icon: Layers, title: 'استكشف كل المنظومة', desc: 'مخطط المنتجات المتاحة والقادمة', badge: 'تفاعلي', href: `/${locale}#hub-ecosystem` },
+        { icon: Layers, title: 'كل منتجات دعيدر (Hub · متجري · Flow)', desc: 'الحالة الفعلية وورقة حقائق كل منتج', badge: 'دليل', href: `/${locale}/products` },
       ]
     : [
         { icon: Blocks, title: 'Daidar Hub', desc: 'Unified portal for accounts & billing', badge: 'Live', href: withUtm(`/${locale}/hub`) },
         { icon: Store, title: 'Matjari Stores', desc: 'Start your store from 200 EGP/mo', badge: 'Live', href: withUtm(`/${locale}/hub/stores`) },
         { icon: ShieldCheck, title: 'Project Tracking', desc: 'Live client milestone portal', badge: 'Live', href: '/track' },
         { icon: Sparkles, title: 'Free Tools (20 Tools)', desc: 'Profit & cost calculators, generators & Excel', badge: 'Free', href: `/${locale}/tools` },
-        { icon: Layers, title: 'Ecosystem Diagram', desc: 'Explore live and upcoming modules', badge: 'Interactive', href: `/${locale}#hub-ecosystem` },
+        { icon: Layers, title: 'All Products (Hub · Matjari · Flow)', desc: 'Honest status & factsheets for each product', badge: 'Guide', href: `/${locale}/products` },
       ]
 
   const isActive = (href: string) => {

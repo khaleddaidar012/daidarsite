@@ -31,13 +31,19 @@ export function Footer({ locale }: FooterProps) {
 
   const productLinks = isAr
     ? [
-        { href: `/${locale}/hub`, label: 'منظومة دعيدر هب' },
-        { href: `/${locale}/hub/stores`, label: 'منصة متجري السحابية' },
+        { href: `/${locale}/products`, label: 'كل منتجات دعيدر' },
+        { href: `/${locale}/products/daidar-hub`, label: 'دعيدر هب (Daidar Hub)' },
+        { href: `/${locale}/products/matjari`, label: 'منصة متجري (Matjari)' },
+        { href: `/${locale}/products/daidar-flow`, label: 'دعيدر فلو (Daidar Flow)' },
+        { href: `/${locale}/hub/stores`, label: 'ابدأ متجرك الآن' },
         { href: '/track', label: 'تتبع المشاريع' },
       ]
     : [
-        { href: `/${locale}/hub`, label: 'Daidar Hub Ecosystem' },
-        { href: `/${locale}/hub/stores`, label: 'Matjari Cloud Stores' },
+        { href: `/${locale}/products`, label: 'All Daidar Products' },
+        { href: `/${locale}/products/daidar-hub`, label: 'Daidar Hub' },
+        { href: `/${locale}/products/matjari`, label: 'Matjari Cloud Stores' },
+        { href: `/${locale}/products/daidar-flow`, label: 'Daidar Flow' },
+        { href: `/${locale}/hub/stores`, label: 'Launch a Store' },
         { href: '/track', label: 'Project Tracking' },
       ]
 
