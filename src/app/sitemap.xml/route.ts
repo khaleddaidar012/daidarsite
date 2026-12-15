@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getPublishedProjects } from '@/data/projects'
+import { INDUSTRY_SOLUTIONS } from '@/data/industries'
 import { PRODUCT_PAGES } from '@/data/products'
 import { SERVICE_PAGES } from '@/data/services'
 import { LISTED_FREE_TOOLS } from '@/data/tools'
@@ -19,6 +20,7 @@ const STATIC_ENTRIES: SitemapEntry[] = [
   { subPath: '/hub', changefreq: 'weekly', priority: '0.8' },
   { subPath: '/products', changefreq: 'weekly', priority: '0.9' },
   { subPath: '/pricing', changefreq: 'weekly', priority: '0.9' },
+  { subPath: '/industries', changefreq: 'monthly', priority: '0.85' },
   { subPath: '/services', changefreq: 'weekly', priority: '0.9' },
   { subPath: '/portfolio', changefreq: 'monthly', priority: '0.8' },
   { subPath: '/articles', changefreq: 'weekly', priority: '0.8' },
@@ -74,7 +76,13 @@ export async function GET() {
     priority: '0.85',
   }))
 
-  const urls = [...STATIC_ENTRIES, ...productEntries, ...serviceEntries, ...toolEntries, ...projectEntries]
+  const industryEntries: SitemapEntry[] = INDUSTRY_SOLUTIONS.map((ind) => ({
+    subPath: `/industries/${ind.slug}`,
+    changefreq: 'monthly',
+    priority: '0.85',
+  }))
+
+  const urls = [...STATIC_ENTRIES, ...productEntries, ...industryEntries, ...serviceEntries, ...toolEntries, ...projectEntries]
     .map((entry) => renderEntry(entry, lastmod))
     .join('\n')
 

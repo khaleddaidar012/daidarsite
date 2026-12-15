@@ -93,6 +93,7 @@ export function Navbar({ locale }: NavbarProps) {
         { icon: Layers, title: 'أنظمة ERP و CRM', desc: 'إدارة المبيعات والمخزون والحسابات', href: withUtm(`/${locale}/services/erp-crm-systems`) },
         { icon: CalendarCheck, title: 'أنظمة الحجوزات', desc: 'تنظيم المواعيد والرحلات والمدفوعات', href: withUtm(`/${locale}/services/booking-systems`) },
         { icon: Code2, title: 'الحلول المخصصة و SaaS', desc: 'برمجة مصممة خصيصًا لنشاطك', href: withUtm(`/${locale}/request?service=saas`) },
+        { icon: Blocks, title: 'حلول القطاعات والأنشطة', desc: 'الأثاث، الملابس، الشحن، العيادات، المقاولات والجملة', href: `/${locale}/industries` },
         { icon: Sparkles, title: 'كل خدماتنا', desc: 'استعراض كامل خدمات دعيدر', href: `/${locale}/services` },
       ]
     : [
@@ -101,6 +102,7 @@ export function Navbar({ locale }: NavbarProps) {
         { icon: Layers, title: 'ERP & CRM Systems', desc: 'Sales, inventory & finance control', href: withUtm(`/${locale}/services/erp-crm-systems`) },
         { icon: CalendarCheck, title: 'Booking Systems', desc: 'Appointments & reservations', href: withUtm(`/${locale}/services/booking-systems`) },
         { icon: Code2, title: 'Custom & SaaS', desc: 'Tailored cloud applications', href: withUtm(`/${locale}/request?service=saas`) },
+        { icon: Blocks, title: 'Industry Solutions', desc: 'Furniture, fashion, logistics, clinics, ERP & B2B', href: `/${locale}/industries` },
         { icon: Sparkles, title: 'All Services', desc: 'Browse all Daidar services', href: `/${locale}/services` },
       ]
 

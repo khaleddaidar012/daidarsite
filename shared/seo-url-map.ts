@@ -170,7 +170,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/industries/furniture-damietta',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 109,
     parentSubPath: '/services',
     owningClusters: ['CL-IND-FURNITURE'],
@@ -181,7 +181,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/industries/fashion-retail',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 109,
     parentSubPath: '/services',
     owningClusters: ['CL-IND-FASHION'],
@@ -192,7 +192,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/industries/electronics-retail',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 109,
     parentSubPath: '/services',
     owningClusters: ['CL-IND-ELECTRONICS'],
@@ -203,7 +203,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/industries/logistics-shipping',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 109,
     parentSubPath: '/services',
     owningClusters: ['CL-IND-LOGISTICS'],
@@ -214,7 +214,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/industries/clinics-centers',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 109,
     parentSubPath: '/services',
     owningClusters: ['CL-IND-CLINICS'],
@@ -225,7 +225,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/industries/engineering-contracting',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 109,
     parentSubPath: '/services',
     owningClusters: ['CL-IND-CONTRACTING'],
@@ -236,7 +236,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/industries/wholesale-distribution',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 109,
     parentSubPath: '/services',
     owningClusters: ['CL-IND-WHOLESALE'],

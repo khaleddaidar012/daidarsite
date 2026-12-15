@@ -19,6 +19,7 @@ export function Footer({ locale }: FooterProps) {
         { href: `/${locale}/services/ecommerce-stores`, label: 'المتاجر الإلكترونية' },
         { href: `/${locale}/services/erp-crm-systems`, label: 'أنظمة ERP و CRM' },
         { href: `/${locale}/services/booking-systems`, label: 'أنظمة الحجوزات والمواعيد' },
+        { href: `/${locale}/industries`, label: 'حلول القطاعات والأنشطة' },
         { href: `/${locale}/services`, label: 'كل خدماتنا' },
       ]
     : [
@@ -26,6 +27,7 @@ export function Footer({ locale }: FooterProps) {
         { href: `/${locale}/services/ecommerce-stores`, label: 'Online Stores' },
         { href: `/${locale}/services/erp-crm-systems`, label: 'ERP & CRM Systems' },
         { href: `/${locale}/services/booking-systems`, label: 'Booking Systems' },
+        { href: `/${locale}/industries`, label: 'Industry Solutions' },
         { href: `/${locale}/services`, label: 'All Services' },
       ]
 

@@ -112,13 +112,22 @@
       "notes": "مكتمل — /ar/pricing و/en/pricing من المصدر المعتمد STORE_PLANS وsystemManagementPlans + OfferCatalog JSON-LD + تحديث StoreCostTool + خريطة docs/SEO_020_PRICING_FACTS_MAP.md + test-seo-pricing.cjs"
     },
     {
-      "id": "SEO-109..113",
-      "title": "الموجة 3 SEO: حلول القطاعات (109) + Brand Entity (110) + Local SEO مصر ودمياط (111-113)",
+      "id": "SEO-109",
+      "title": "SEO-021: حلول القطاعات بمحتوى أصلي (7 قطاعات في مصر + فهرس /industries)",
+      "group": "SEO",
+      "priority": "P1",
+      "status": "done",
+      "source": "khaleddaidar012/tasks -> 109-seo-industry-solutions-original-pages.md",
+      "notes": "مكتمل — 7 صفحات قطاعية أصلية (Jaccard <= 0.114) + /industries + JSON-LD + sitemap + docs/SEO_021_INDUSTRY_PRIORITY_MATRIX.md + test-seo-industries.cjs"
+    },
+    {
+      "id": "SEO-110..113",
+      "title": "باقي الموجة 3 SEO: Brand Entity (110) + Local SEO مصر ودمياط (111-113)",
       "group": "SEO",
       "priority": "P1",
       "status": "todo",
-      "source": "khaleddaidar012/tasks -> 109..113",
-      "notes": "5 تاسكات — تجلب عملاء البحث المحلي والقطاعي في مصر"
+      "source": "khaleddaidar012/tasks -> 110..113",
+      "notes": "4 تاسكات — توحيد الكيان + البحث المحلي في مصر ودمياط وGBP/Bing Places"
     },
     {
       "id": "SEO-114..119",
