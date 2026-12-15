@@ -51,10 +51,17 @@ interface NavGroup {
 const NAV_GROUPS: NavGroup[] = [
   {
     id: 'core',
-    titleAr: 'الرئيسية والعملاء',
-    titleEn: 'Core',
+    titleAr: 'القيادة',
+    titleEn: 'Leadership',
     items: [
       { id: 'overview', labelAr: 'لوحة القيادة', labelEn: 'Overview', icon: <LayoutDashboard className="h-[18px] w-[18px]" /> },
+    ],
+  },
+  {
+    id: 'customers',
+    titleAr: 'العملاء',
+    titleEn: 'Customers',
+    items: [
       { id: 'customers', labelAr: 'العملاء والحسابات', labelEn: 'Customers', icon: <Users className="h-[18px] w-[18px]" /> },
     ],
   },
@@ -63,7 +70,7 @@ const NAV_GROUPS: NavGroup[] = [
     titleAr: 'المنتجات والمنصات',
     titleEn: 'Products & Platforms',
     items: [
-      { id: 'stores', labelAr: 'المتاجر الإلكترونية', labelEn: 'Stores', icon: <Store className="h-[18px] w-[18px]" /> },
+      { id: 'stores', labelAr: 'المتاجر الإلكترونية', labelEn: 'Stores', icon: <Store className="h-[18px] w-[18px]" />, badgeKey: 'expiringStores' },
       { id: 'domains', labelAr: 'الدومينات', labelEn: 'Domains', icon: <Globe className="h-[18px] w-[18px]" />, badgeKey: 'domainRequests' },
       { id: 'systems', labelAr: 'الأنظمة والإضافات', labelEn: 'Systems & Add-ons', icon: <Cpu className="h-[18px] w-[18px]" /> },
       { id: 'releases', labelAr: 'الإصدارات', labelEn: 'Releases', icon: <HardDrive className="h-[18px] w-[18px]" /> },
@@ -122,6 +129,8 @@ export function AdminLayout({
 }) {
   const ar = locale === 'ar'
   const [collapsed, setCollapsed] = useState(false)
+  const [closedGroups, setClosedGroups] = useState<string[]>([])
+  const groupPreferencesKey = `daidar-admin-nav-groups:${account.user.id}`
   const [mobileOpen, setMobileOpen] = useState(false)
   const [isDark, setIsDark] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -138,6 +147,23 @@ export function AdminLayout({
     const dark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
     setIsDark(dark)
   }, [])
+
+  useEffect(() => {
+    try {
+      const stored: unknown = JSON.parse(window.localStorage.getItem(groupPreferencesKey) ?? '[]')
+      setClosedGroups(Array.isArray(stored) ? NAV_GROUPS.filter(({ id }) => stored.includes(id)).map(({ id }) => id) : [])
+    } catch {
+      setClosedGroups([])
+    }
+  }, [groupPreferencesKey])
+
+  const toggleGroup = (id: string) => {
+    const next = closedGroups.includes(id) ? closedGroups.filter((group) => group !== id) : [...closedGroups, id]
+    setClosedGroups(next)
+    try {
+      window.localStorage.setItem(groupPreferencesKey, JSON.stringify(next))
+    } catch {}
+  }
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -263,20 +289,29 @@ export function AdminLayout({
 
       {/* Navigation groups */}
       <nav className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-3 py-3">
-        {NAV_GROUPS.map((group) => (
+        {NAV_GROUPS.map((group) => {
+          const iconsOnly = collapsed && !isMobileDrawer
+          const open = iconsOnly || !closedGroups.includes(group.id)
+          const current = group.items.some(({ id }) => id === activeTab)
+          const pending = group.items.reduce((sum, item) => sum + getBadgeCount(item.badgeKey), 0)
+          return (
           <div key={group.id} className="space-y-0.5">
-            {(!collapsed || isMobileDrawer) && (
-              <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {ar ? group.titleAr : group.titleEn}
-              </p>
+            {!iconsOnly && (
+              <button type="button" aria-expanded={open} onClick={() => toggleGroup(group.id)}
+                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-xs font-bold hover:bg-white/10 ${current ? 'text-sky-300' : 'text-slate-300'}`}>
+                <span className="flex-1">{ar ? group.titleAr : group.titleEn}</span>
+                {!open && pending > 0 && <span className="text-amber-300">{pending}</span>}
+                <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+              </button>
             )}
-            {group.items.map((item) => {
+            {open && group.items.map((item) => {
               const active = activeTab === item.id
               const badge = getBadgeCount(item.badgeKey)
               return (
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => {
                     onNavigate(item.id)
                     setMobileOpen(false)
@@ -314,7 +349,8 @@ export function AdminLayout({
               )
             })}
           </div>
-        ))}
+          )
+        })}
       </nav>
 
       {/* Footer status pill */}
@@ -504,7 +540,17 @@ export function AdminLayout({
                     </span>
                   </div>
                   <div className="divide-y divide-slate-100 p-1.5 dark:divide-slate-800">
+                    {notifications.total === 0 && (
+                      <p className="px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300">
+                        {ar ? 'لا توجد مهام معلقة حاليًا.' : 'No pending actions.'}
+                      </p>
+                    )}
                     {[
+                      {
+                        tab: 'stores' as AdminTab,
+                        label: ar ? 'متاجر تنتهي خلال ١٤ يومًا' : 'Stores expiring within 14 days',
+                        count: notifications.expiringStores,
+                      },
                       {
                         tab: 'payments' as AdminTab,
                         label: ar ? 'إيصالات اشتراكات المتاجر' : 'Store payment receipts',
@@ -530,9 +576,9 @@ export function AdminLayout({
                         label: ar ? 'طلبات نقل الأجهزة' : 'Device transfer requests',
                         count: notifications.deviceTransfers,
                       },
-                    ].map((row, idx) => (
+                    ].filter((row) => row.count > 0).map((row) => (
                       <button
-                        key={idx}
+                        key={row.label}
                         type="button"
                         onClick={() => {
                           onNavigate(row.tab)

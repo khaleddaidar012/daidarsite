@@ -126,7 +126,7 @@ export function AdminV2App({
       const deviceTransfers = transfers.length
       const expiringStores = (ws.stores || []).filter((s) => {
         const d = daysUntil(s.end_date)
-        return d !== null && d >= 0 && d <= 14
+        return s.is_active === 1 && d !== null && d > 0 && d <= 14
       }).length
 
       setNotifications({
@@ -136,7 +136,7 @@ export function AdminV2App({
         hubOrders,
         deviceTransfers,
         expiringStores,
-        total: storePayments + employeeRenewals + domainRequests + hubOrders + deviceTransfers,
+        total: storePayments + employeeRenewals + domainRequests + hubOrders + deviceTransfers + expiringStores,
       })
     } catch (e) {
       setWorkspaceError(e instanceof Error ? e.message : ar ? 'تعذر تحميل ملخص لوحة الإدارة' : 'Failed to load workspace')
@@ -204,6 +204,7 @@ export function AdminV2App({
         {activeTab === 'overview' && (
           <OverviewView
             locale={locale}
+            adminId={account.user.id}
             workspace={workspace}
             storeAnalytics={storeAnalytics}
             notifications={notifications}
