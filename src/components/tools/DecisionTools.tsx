@@ -81,7 +81,7 @@ export function SoftwareNeedsTool({ locale }: { locale: Locale }) {
               <button
                 key={o.id}
                 type="button"
-                onClick={() => setGoal(o.id)}
+                data-tool-event="use" onClick={() => setGoal(o.id)}
                 className={`w-full rounded-xl border px-4 py-2.5 text-start text-sm font-bold transition-colors ${
                   goal === o.id ? 'border-[#0099DC] bg-[#0099DC]/10 text-[#071B33] dark:text-white' : 'border-slate-200 dark:border-slate-800'
                 }`}
@@ -184,7 +184,7 @@ export function SoftwareNeedsTool({ locale }: { locale: Locale }) {
           </Link>
           <button
             type="button"
-            onClick={copyBrief}
+            data-tool-event="use" onClick={copyBrief}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm font-bold"
           >
             {copied ? <Check size={15} /> : <Copy size={15} />}
@@ -222,7 +222,7 @@ export function ReadyVsCustomTool({ locale }: { locale: Locale }) {
               <button
                 key={p}
                 type="button"
-                onClick={() => setMatjariPlan(p)}
+                data-tool-event="use" onClick={() => setMatjariPlan(p)}
                 className={`flex-1 rounded-xl border py-2.5 text-sm font-extrabold ${
                   matjariPlan === p ? 'bg-[#0099DC] text-white border-[#0099DC]' : 'border-slate-300 dark:border-slate-700'
                 }`}

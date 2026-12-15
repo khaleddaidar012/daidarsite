@@ -14,6 +14,7 @@ function load(file, dependencies = {}) {
 const sqlite = new DatabaseSync(':memory:')
 sqlite.exec(fs.readFileSync('migrations/0001_admin.sql', 'utf8'))
 sqlite.exec(fs.readFileSync('migrations/0006_admin_notifications.sql', 'utf8'))
+sqlite.exec(fs.readFileSync('migrations/0031_free_tool_analytics.sql', 'utf8'))
 const DB = {
   prepare(sql) {
     let args = []
@@ -89,6 +90,34 @@ async function test() {
   assert.match(response.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/)
   assert.match(response.headers.get('set-cookie'), /Secure/)
   assert.equal((await call('session', 'GET', undefined, cookie)).status, 200)
+  {
+  const freeToolEvents = load('functions/api/free-tool-events.ts').onRequest
+  const slug = 'discount-calculator'
+  const session = crypto.randomUUID()
+  const emitTool = (kind, { allowed = true, origin = 'https://test.example', id = session, tool = slug } = {}) =>
+    freeToolEvents({env, request: new Request(origin + '/api/free-tool-events', {
+      method: 'POST',
+      headers: { Origin: origin, Cookie: allowed ? 'matjari_growth_consent=analytics' : 'matjari_growth_consent=essential' },
+      body: JSON.stringify({slug:tool,kind,session:id,source:'direct'}),
+    })})
+  assert.equal((await call('free-tool-analytics', 'GET')).status,401)
+  assert.equal((await emitTool('visit', {allowed:false})).status,204)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM free_tool_events').get().n,0)
+  assert.equal((await emitTool('visit',{tool:'unknown-tool'})).status,400)
+  for (const kind of ['visit','visit','use','matjari','request']) assert.equal((await emitTool(kind)).status,204)
+  assert.equal((await emitTool('visit',{origin:'https://preview.example'})).status,204)
+  const report = (await (await call('free-tool-analytics?days=1','GET',undefined,cookie)).json()).counts
+  assert.equal(report.length,4)
+  assert.ok(report.every(row => row.count===1 && row.slug===slug))
+  const readToolInbox = async () => (await (await call('free-tool-analytics?inbox=1','GET',undefined,cookie)).json()).inbox
+  const [notice] = await readToolInbox()
+  assert.equal(notice.count,1)
+  assert.equal((await call('free-tool-analytics','POST',{slug,through:notice.through},cookie)).status,200)
+  assert.deepEqual(await readToolInbox(),[])
+  await emitTool('visit',{id:crypto.randomUUID()})
+  assert.equal((await readToolInbox())[0].count,1)
+
+  }
   const backupResponse = await call('database-backup', 'POST', {}, cookie)
   assert.equal(backupResponse.status, 200)
   assert.match(backupResponse.headers.get('content-disposition'), /daidar-d1-backup-.*\.json/)

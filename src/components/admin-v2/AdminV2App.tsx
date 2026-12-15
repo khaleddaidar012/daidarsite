@@ -123,24 +123,29 @@ export function AdminV2App({
       setStoreAnalytics(analytics)
       setPaidRevenue(revenue)
 
-      const storePayments = (ws.store_requests || []).filter((r) => r.status === 'pending').length
-      const employeeRenewals = empReqs.filter((r) => r.status === 'pending').length
-      const domainRequests = domReqs.filter((r) => ['pending', 'approved', 'purchased', 'linking'].includes(r.status)).length
-      const hubOrders = (ws.requests || []).filter((r) => ['under_review', 'needs_info'].includes(r.status)).length
-      const deviceTransfers = transfers.length
+      const storePayments = (ws.store_requests || []).filter((r) => r.status === 'pending')
+      const employeeRenewals = empReqs.filter((r) => r.status === 'pending')
+      const domainRequests = domReqs.filter((r) => ['pending', 'approved', 'purchased', 'linking'].includes(r.status))
+      const hubOrders = (ws.requests || []).filter((r) => ['under_review', 'needs_info'].includes(r.status))
+      const deviceTransfers = transfers
       const expiringStores = (ws.stores || []).filter((s) => {
         const d = daysUntil(s.end_date)
         return s.is_active === 1 && d !== null && d > 0 && d <= 14
-      }).length
+      })
 
+      const pending = { storePayments, employeeRenewals, domainRequests, hubOrders, deviceTransfers, expiringStores }
+      const signatures = Object.fromEntries(Object.entries(pending).map(([key, rows]) => [
+        key, JSON.stringify(rows.map(({ id }) => id).sort()),
+      ]))
       setNotifications({
-        storePayments,
-        employeeRenewals,
-        domainRequests,
-        hubOrders,
-        deviceTransfers,
-        expiringStores,
-        total: storePayments + employeeRenewals + domainRequests + hubOrders + deviceTransfers + expiringStores,
+        storePayments: storePayments.length,
+        employeeRenewals: employeeRenewals.length,
+        domainRequests: domainRequests.length,
+        hubOrders: hubOrders.length,
+        deviceTransfers: deviceTransfers.length,
+        expiringStores: expiringStores.length,
+        total: Object.values(pending).reduce((sum, rows) => sum + rows.length, 0),
+        signatures,
       })
     } catch (e) {
       setWorkspaceError(e instanceof Error ? e.message : ar ? 'تعذر تحميل ملخص لوحة الإدارة' : 'Failed to load workspace')

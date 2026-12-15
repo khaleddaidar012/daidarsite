@@ -74,13 +74,13 @@ export function ToolShell({
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">
               <Link
-                href={`/${locale}/hub/stores`}
+                data-tool-event="matjari" href={`/${locale}/hub/stores`}
                 className="inline-flex items-center justify-center rounded-2xl bg-[#0099DC] hover:bg-[#22b8f5] px-5 py-3 text-sm font-extrabold text-white transition-colors"
               >
                 {isAr ? 'جرّب متجري مجانًا' : 'Try Matjari Free'}
               </Link>
               <Link
-                href={`/${locale}/request`}
+                data-tool-event="request" href={`/${locale}/request`}
                 className="inline-flex items-center justify-center rounded-2xl border border-white/25 bg-white/10 hover:bg-white/20 px-5 py-3 text-sm font-bold text-white transition-colors"
               >
                 {isAr ? 'اطلب نظام مخصص' : 'Request Custom System'}

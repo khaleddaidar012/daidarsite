@@ -134,7 +134,7 @@ export function ExcelTemplatesTool({
           </button>
           <button
             type="button"
-            onClick={downloadExcelCsv}
+            data-tool-event="use" onClick={downloadExcelCsv}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 py-2 text-sm font-extrabold text-white"
           >
             <Download size={16} /> {isAr ? 'تحميل ملف Excel (.csv)' : 'Download Excel (.csv)'}

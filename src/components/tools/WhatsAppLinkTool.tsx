@@ -86,7 +86,7 @@ export function WhatsAppLinkTool({ locale }: { locale: Locale }) {
           <button
             type="button"
             disabled={!waUrl}
-            onClick={handleCopy}
+            data-tool-event="use" onClick={handleCopy}
             className="inline-flex items-center gap-2 rounded-xl bg-[#0099DC] hover:bg-[#0086c4] disabled:opacity-45 px-5 py-2.5 text-sm font-extrabold text-white transition-colors"
           >
             {copied ? <Check size={16} /> : <Copy size={16} />}
@@ -94,7 +94,7 @@ export function WhatsAppLinkTool({ locale }: { locale: Locale }) {
           </button>
           {waUrl && (
             <a
-              href={waUrl}
+              data-tool-event="use" href={waUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-5 py-2.5 text-sm font-bold text-emerald-700 dark:text-emerald-300 transition-colors"

@@ -58,7 +58,7 @@ export function StoreCostTool({ locale }: { locale: Locale }) {
               <button
                 key={key}
                 type="button"
-                onClick={() => setPlan(key)}
+                data-tool-event="use" onClick={() => setPlan(key)}
                 className={`rounded-2xl border p-4 text-start transition-colors ${
                   active
                     ? 'border-[#0099DC] bg-[#0099DC]/10 dark:bg-[#0099DC]/15'
@@ -86,7 +86,7 @@ export function StoreCostTool({ locale }: { locale: Locale }) {
             <button
               key={m}
               type="button"
-              onClick={() => setMonths(m)}
+              data-tool-event="use" onClick={() => setMonths(m)}
               className={`rounded-xl border px-4 py-2 text-sm font-bold transition-colors ${
                 months === m
                   ? 'border-[#0099DC] bg-[#0099DC] text-white'

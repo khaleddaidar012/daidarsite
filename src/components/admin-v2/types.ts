@@ -461,6 +461,7 @@ export interface ToastItem {
 }
 
 export interface PendingNotifications {
+  signatures?: Record<string, string>
   storePayments: number
   employeeRenewals: number
   domainRequests: number

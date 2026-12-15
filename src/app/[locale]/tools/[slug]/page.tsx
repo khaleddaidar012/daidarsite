@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import type { Locale } from '@/types'
 import { FREE_TOOLS, getFreeToolBySlug } from '@/data/tools'
 import { buildAlternates, buildBreadcrumbJsonLd, buildFaqJsonLd, buildFreeToolJsonLd } from '@/lib/seo'
+import { ToolMeasurement } from '@/components/tools/ToolMeasurement'
 import { ToolShell } from '@/components/tools/ToolShell'
 import { ToolRenderer } from '@/components/tools/ToolRenderer'
 
@@ -66,6 +67,7 @@ export default async function FreeToolDetailPage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
+      <ToolMeasurement slug={tool.slug} instant={tool.categoryId === "cost" || tool.categoryId === "commerce"} ar={isAr}>
       <ToolShell
         locale={locale}
         category={isAr ? tool.categoryAr : tool.categoryEn}
@@ -75,6 +77,7 @@ export default async function FreeToolDetailPage({ params }: Props) {
       >
         <ToolRenderer slug={tool.slug} locale={locale} />
       </ToolShell>
+      </ToolMeasurement>
     </>
   )
 }

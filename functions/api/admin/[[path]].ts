@@ -1,3 +1,4 @@
+import { toolAnalytics } from '../../lib/free-tool-analytics'
 import {crm} from '../../lib/crm'
 import { passwordVault } from '../../lib/password-vault'
 import { staffChat } from '../../lib/staff-chat'
@@ -51,6 +52,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
     if (path === 'database-backup' && request.method === 'POST') return await createDatabaseBackup(env)
     if(path==='chat')return await staffChat(request,env,{key:'admin',name:'الإدارة'})
     if (path === 'service-subscriptions') return await serviceSubscriptions(request, env)
+    if (path === 'free-tool-analytics') return await toolAnalytics(request, env)
     if (path === 'notifications') return await adminNotifications(request, env)
     if (['employees', 'attendance', 'employee-requests', 'payroll'].includes(path)) return await adminEmployees(request, env, path)
     if (path === 'crm') return await crm(request,env,{id:env.ADMIN_EMAIL||'admin',name:'الإدارة',admin:true})
