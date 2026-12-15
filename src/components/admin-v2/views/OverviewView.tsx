@@ -36,6 +36,7 @@ export function OverviewView({
   adminId,
   workspace,
   storeAnalytics,
+  paidRevenue,
   notifications,
   loading,
   onRefresh,
@@ -45,6 +46,7 @@ export function OverviewView({
   adminId: string
   workspace: WorkspacePayload | null
   storeAnalytics: StoreAnalyticsPayload | null
+  paidRevenue: { active_paid_stores: number; monthly_piastres: number } | null
   notifications: PendingNotifications
   loading: boolean
   onRefresh: () => void
@@ -245,6 +247,20 @@ export function OverviewView({
           onClick={() => onNavigate('payments')}
         />
       </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0D1D33]">
+        <h2 className="font-black">{ar ? 'إيراد متجري الشهري المدعوم بإيصالات معتمدة' : 'Matjari Monthly Revenue Backed by Approved Receipts'}</h2>
+        {paidRevenue ? (
+          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div><dt className="text-sm">{ar ? 'الإيراد الشهري المتكرر' : 'Monthly recurring revenue'}</dt>
+              <dd className="text-xl font-bold">{new Intl.NumberFormat(locale, { style: 'currency', currency: 'EGP' }).format(paidRevenue.monthly_piastres / 100)}</dd>
+            </div>
+            <div><dt className="text-sm">{ar ? 'المتاجر النشطة المغطاة بإيصال' : 'Active stores covered by a receipt'}</dt>
+              <dd className="text-xl font-bold">{new Intl.NumberFormat(locale).format(paidRevenue.active_paid_stores)}</dd>
+            </div>
+          </dl>
+        ) : <p className="mt-2 text-sm">{loading ? (ar ? 'جارٍ التحميل…' : 'Loading…') : (ar ? 'بيانات الإيراد غير متاحة.' : 'Revenue data is unavailable.')}</p>}
+      </section>
 
       {/* Main 2-Column Enterprise Grid */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">

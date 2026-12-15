@@ -89,6 +89,9 @@ export const adminApi = {
     if (!data.analytics) throw new Error('Missing store analytics')
     return data.analytics
   },
+  getPaidStoreRevenue() {
+    return requestJson<{ active_paid_stores: number; monthly_piastres: number }>('/api/ecosystem/admin/store/paid-revenue')
+  },
   createMerchant(payload: {
     store_name: string
     activity_type: string

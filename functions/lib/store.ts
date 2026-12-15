@@ -8,6 +8,7 @@ export interface Database { prepare(sql: string): Statement; batch(statements: S
 export interface Env {
   ECOSYSTEM_DB?: Database
   ECOSYSTEM_STORE_DB?: Database
+  MATJARI_INTERNAL_STORE_IDS?: string
   ECOSYSTEM_HUB_DB?: Database
   ECOSYSTEM_CLIENT?: string
   ECOSYSTEM_HUB_ORIGIN?: string
