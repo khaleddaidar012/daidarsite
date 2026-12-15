@@ -293,90 +293,92 @@ export function ProjectDeviceVisual({
     )
   }
 
-  // 3. WEBSITES & SAAS SHOWCASE (Laptop + Optional Floating Mobile Mockup)
+  // 3. WEBSITES & SAAS SHOWCASE (Side-by-side Desktop + Mobile Mockup — zero overlap)
   return (
     <div
       className={clsx(
-        'relative w-full overflow-hidden bg-gradient-to-br from-[#edf8fc] via-[#e4f2fa] to-[#d6ebf7] dark:from-[#081525] dark:via-[#0d223d] dark:to-[#112f54] p-4 sm:p-5',
-        large ? 'min-h-[290px] sm:min-h-[360px] flex items-center' : 'aspect-[16/10] flex items-center'
+        'relative w-full overflow-hidden bg-gradient-to-br from-[#edf8fc] via-[#e4f2fa] to-[#d6ebf7] dark:from-[#081525] dark:via-[#0d223d] dark:to-[#112f54] px-3.5 pb-3.5 pt-11 sm:px-5 sm:pb-5 sm:pt-12',
+        large ? 'min-h-[290px] sm:min-h-[360px] flex items-end' : 'aspect-[16/10] flex items-end'
       )}
     >
-      {/* Laptop Frame */}
-      <div
-        className={clsx(
-          'relative w-full rounded-2xl border border-[#c5dced] dark:border-white/15 bg-[#081525] shadow-[0_18px_40px_rgba(8,21,37,0.18)] overflow-hidden',
-          mobileShot ? 'me-6 sm:me-10' : ''
-        )}
-      >
-        {/* Minimal Browser Chrome */}
-        <div className="flex items-center justify-between gap-2 bg-[#0c1e34] border-b border-white/10 px-3 py-1.5">
-          <div className="flex items-center gap-1" aria-hidden="true">
-            <span className="h-2 w-2 rounded-full bg-white/25" />
-            <span className="h-2 w-2 rounded-full bg-white/25" />
-            <span className="h-2 w-2 rounded-full bg-white/25" />
+      <div className={clsx('relative w-full flex items-end', mobileShot ? 'gap-2.5 sm:gap-3.5' : '')}>
+        {/* Desktop Browser Frame */}
+        <div className="relative flex-1 min-w-0 rounded-xl sm:rounded-2xl border border-[#c5dced] dark:border-white/15 bg-[#081525] shadow-[0_16px_36px_rgba(8,21,37,0.16)] overflow-hidden">
+          {/* Minimal Browser Chrome */}
+          <div className="flex items-center justify-between gap-2 bg-[#0c1e34] border-b border-white/10 px-2.5 sm:px-3 py-1.5">
+            <div className="flex items-center gap-1" aria-hidden="true">
+              <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-white/25" />
+              <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-white/25" />
+              <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-white/25" />
+            </div>
+            <span dir="ltr" className="text-[9px] sm:text-[9.5px] font-mono text-sky-200/75 truncate max-w-[75%]">
+              {project.link ? project.link.replace(/^https?:\/\//, '').replace(/\/$/, '') : project.slug}
+            </span>
+            <span className="w-3" />
           </div>
-          <span dir="ltr" className="text-[9.5px] font-mono text-sky-200/70 truncate max-w-[70%]">
-            {project.link ? project.link.replace(/^https?:\/\//, '').replace(/\/$/, '') : project.slug}
-          </span>
-          <span className="w-4" />
-        </div>
 
-        <div className="aspect-[16/10] w-full bg-[#081525] overflow-hidden">
-          {hasRealImage ? (
-            <img
-              src={project.image || undefined}
-              alt={title}
-              loading="lazy"
-              className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
-            />
-          ) : (
-            <div className="h-full w-full p-5 flex flex-col justify-between bg-gradient-to-br from-[#081525] via-[#0e2644] to-[#0f3860] text-white">
-              <div className="flex items-center justify-between">
-                <span className="rounded-full bg-[#08bde1]/20 border border-[#08bde1]/35 px-2.5 py-0.5 text-[10px] font-extrabold text-[#7fe3fb]">
-                  {categoryLabel}
-                </span>
-                <span className="text-[10px] font-mono text-white/55">Responsive Web</span>
-              </div>
-              <div>
-                <div className="text-sm sm:text-base font-black text-white mb-1.5 line-clamp-1">{title}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {features.slice(0, 3).map((f) => (
-                    <span
-                      key={f}
-                      className="rounded-lg bg-white/10 border border-white/10 px-2 py-1 text-[9.5px] font-bold text-sky-100/90"
-                    >
-                      {f}
-                    </span>
-                  ))}
+          <div className="aspect-[16/10] w-full bg-[#081525] overflow-hidden">
+            {hasRealImage ? (
+              <img
+                src={project.image || undefined}
+                alt={title}
+                loading="lazy"
+                className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
+              />
+            ) : (
+              <div className="h-full w-full p-5 flex flex-col justify-between bg-gradient-to-br from-[#081525] via-[#0e2644] to-[#0f3860] text-white">
+                <div className="flex items-center justify-between">
+                  <span className="rounded-full bg-[#08bde1]/20 border border-[#08bde1]/35 px-2.5 py-0.5 text-[10px] font-extrabold text-[#7fe3fb]">
+                    {categoryLabel}
+                  </span>
+                  <span className="text-[10px] font-mono text-white/55">Responsive Web</span>
+                </div>
+                <div>
+                  <div className="text-sm sm:text-base font-black text-white mb-1.5 line-clamp-1">{title}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {features.slice(0, 3).map((f) => (
+                      <span
+                        key={f}
+                        className="rounded-lg bg-white/10 border border-white/10 px-2 py-1 text-[9.5px] font-bold text-sky-100/90"
+                      >
+                        {f}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="text-[9.5px] text-sky-200/65">
+                  {isAr ? 'معاينة هيكلية — بانتظار رفع لقطات الموقع من لوحة الإدارة' : 'Structure view — live screenshots pending upload'}
                 </div>
               </div>
-              <div className="text-[9.5px] text-sky-200/65">
-                {isAr ? 'معاينة هيكلية — بانتظار رفع لقطات الموقع من لوحة الإدارة' : 'Structure view — live screenshots pending upload'}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
+
+        {/* Clean Side-by-Side Mobile Phone Frame (Exact 9:19 ratio, zero overlap or cropping) */}
+        {mobileShot && (
+          <div
+            className={clsx(
+              'shrink-0 rounded-[14px] border-[3px] border-[#081525] bg-[#081525] shadow-[0_14px_30px_rgba(8,21,37,0.28)] overflow-hidden transition-transform duration-500 group-hover:-translate-y-1',
+              large ? 'w-[22%] max-w-[112px]' : 'w-[21%] min-w-[62px] max-w-[90px]'
+            )}
+          >
+            <div className="h-2 bg-[#081525] flex items-center justify-center">
+              <span className="h-[2.5px] w-5 rounded-full bg-white/25" />
+            </div>
+            <div className="aspect-[9/19] w-full overflow-hidden bg-[#081525]">
+              <img
+                src={mobileShot}
+                alt={`${title} — ${isAr ? 'عرض الموبايل' : 'Mobile view'}`}
+                loading="lazy"
+                className="w-full h-full object-contain object-top bg-[#081525]"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Floating Mobile Frame when real mobile screenshot exists */}
-      {mobileShot && (
-        <div className="absolute bottom-3 end-3 sm:bottom-4 sm:end-4 w-[24%] max-w-[116px] rounded-[16px] border-2 border-[#081525] bg-[#081525] shadow-[0_16px_34px_rgba(8,21,37,0.38)] overflow-hidden transition-transform duration-500 group-hover:-translate-y-1">
-          <div className="h-2 bg-[#081525] flex items-center justify-center">
-            <span className="h-0.5 w-6 rounded-full bg-white/25" />
-          </div>
-          <div className="aspect-[9/16] w-full overflow-hidden bg-white">
-            <img
-              src={mobileShot}
-              alt={`${title} — ${isAr ? 'عرض الموبايل' : 'Mobile view'}`}
-              loading="lazy"
-              className="w-full h-full object-cover object-top"
-            />
-          </div>
-        </div>
-      )}
-
       {/* Floating Category Badge */}
-      <span className="absolute top-3 start-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-[#081525]/90 border border-white/15 px-3 py-1 text-[11px] font-extrabold text-white backdrop-blur-md shadow-sm">
+      <span className="absolute top-2.5 start-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-[#081525]/90 border border-white/15 px-3 py-1 text-[10.5px] font-extrabold text-white backdrop-blur-md shadow-sm">
         <CatIcon size={12} className="text-[#08bde1]" />
         {categoryLabel}
       </span>
