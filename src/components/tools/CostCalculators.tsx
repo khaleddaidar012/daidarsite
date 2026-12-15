@@ -44,7 +44,7 @@ export function WebsiteCostTool({ locale }: { locale: Locale }) {
             <button
               key={item.id}
               type="button"
-              onClick={() => setSiteType(item.id)}
+              data-tool-event="use" onClick={() => setSiteType(item.id)}
               className={`rounded-2xl border p-4 text-start font-bold text-sm transition-colors ${
                 siteType === item.id
                   ? 'border-[#0099DC] bg-[#0099DC]/10 text-[#071B33] dark:text-white'
@@ -131,7 +131,7 @@ export function CustomSystemCostTool({ locale }: { locale: Locale }) {
               <button
                 key={m.id}
                 type="button"
-                onClick={() => toggle(m.id)}
+                data-tool-event="use" onClick={() => toggle(m.id)}
                 className={`rounded-xl border px-4 py-3 text-start text-sm font-bold transition-colors ${
                   active
                     ? 'border-[#0099DC] bg-[#0099DC]/10 text-[#071B33] dark:text-white'
@@ -161,7 +161,7 @@ export function CustomSystemCostTool({ locale }: { locale: Locale }) {
             <button
               key={t.id}
               type="button"
-              onClick={() => setUsersTier(t.id)}
+              data-tool-event="use" onClick={() => setUsersTier(t.id)}
               className={`rounded-xl border px-4 py-2 text-sm font-bold transition-colors ${
                 usersTier === t.id
                   ? 'border-[#0099DC] bg-[#0099DC] text-white'

@@ -524,6 +524,8 @@ export const FREE_TOOLS: FreeToolItem[] = [
   },
 ]
 
+export const LISTED_FREE_TOOLS = FREE_TOOLS.filter((tool) => tool.slug !== 'interest-free-installments-calculator')
+
 export function getFreeToolBySlug(slug: string): FreeToolItem | undefined {
   return FREE_TOOLS.find((t) => t.slug === slug)
 }

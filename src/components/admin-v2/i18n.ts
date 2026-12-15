@@ -93,6 +93,12 @@ export function translateAuditAction(action: string, locale: AdminLocale): { lab
 }
 
 export const TAB_TITLES: Record<AdminTab, { ar: string; en: string; descAr: string; descEn: string }> = {
+  analytics: {
+    ar: 'إحصائيات متجري',
+    en: 'Matjari Analytics',
+    descAr: 'إجمالي المنتجات والطلبات وتوزيع الطلبات شهريًا.',
+    descEn: 'Product and order totals, with a monthly order breakdown.',
+  },
   overview: {
     ar: 'لوحة القيادة التنفيذية',
     en: 'Executive Overview',

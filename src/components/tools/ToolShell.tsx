@@ -63,24 +63,24 @@ export function ToolShell({
               </p>
               <h2 className="text-xl sm:text-2xl font-black mb-1.5">
                 {isAr
-                  ? 'جاهز تحوّل حساباتك لمتجر إلكتروني شغال 24/7؟'
-                  : 'Ready to turn your numbers into a 24/7 online store?'}
+                  ? 'افتح متجرك الإلكتروني وابدأ البيع أونلاين'
+                  : 'Open your online store and start selling'}
               </h2>
               <p className="text-sm text-[#cce2f8] max-w-xl">
                 {isAr
-                  ? 'ابدأ متجرك على متجري بتجربة مجانية 14 يومًا بدون عمولة على الطلبات، وباقات تبدأ من 200 ج.م شهريًا.'
-                  : 'Launch on Matjari with a 14-day free trial, zero sales commission, and plans starting at 200 EGP/month.'}
+                  ? 'اعرض منتجاتك واستقبل الطلبات في أي وقت. جرّب متجري مجانًا لمدة 14 يوم، وبعدها الباقات تبدأ من 200 جنيه شهريًا بدون عمولة على الطلبات.'
+                  : 'Showcase your products and take orders anytime. Try Matjari free for 14 days, then choose a plan starting at EGP 200 per month with no commission on orders.'}
               </p>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">
               <Link
-                href={`/${locale}/hub/stores`}
+                data-tool-event="matjari" href={`/${locale}/hub/stores`}
                 className="inline-flex items-center justify-center rounded-2xl bg-[#0099DC] hover:bg-[#22b8f5] px-5 py-3 text-sm font-extrabold text-white transition-colors"
               >
                 {isAr ? 'جرّب متجري مجانًا' : 'Try Matjari Free'}
               </Link>
               <Link
-                href={`/${locale}/request`}
+                data-tool-event="request" href={`/${locale}/request`}
                 className="inline-flex items-center justify-center rounded-2xl border border-white/25 bg-white/10 hover:bg-white/20 px-5 py-3 text-sm font-bold text-white transition-colors"
               >
                 {isAr ? 'اطلب نظام مخصص' : 'Request Custom System'}

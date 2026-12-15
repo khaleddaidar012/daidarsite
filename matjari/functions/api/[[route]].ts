@@ -1,7 +1,7 @@
 import { storeFunnelAnalytics } from '../../lib/funnel-analytics';
 import { currentActor, publicUser, newSession, passwordHash, passwordMatches, digest, token, cookie, rateLimit, type Actor } from '../../lib/auth';
 import { CRO_PREVIEW_ORIGIN } from '../../../shared/cro-preview';
-import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from '../../../shared/growth-meta';
+import { metaLandingEvent, sendMetaGrowth, sendMetaGrowthOnce, type MetaGrowthEnv } from '../../../shared/growth-meta';
 import { growthReport } from '../../lib/growth-report';
 import { sanitizeUtmValue } from '../../../shared/utm';
 import { growthContextFromCookies } from '../../../shared/growth-context';
@@ -718,8 +718,13 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const meta = !isInternal && !isDemo && !isTest
         ? metaLandingEvent(env, request, eventName, dedupeKey)
         : null;
-      if (meta && recorded) await sendMetaGrowth(env, request, meta);
-      return new Response(JSON.stringify({ success: true, recorded, deduplicated: !recorded, meta:recorded && url.origin !== CRO_PREVIEW_ORIGIN ? meta : null }), { headers });
+      // A visitor can grant marketing consent after this visit was already counted locally.
+      const metaAccepted = meta ? await sendMetaGrowthOnce(db, env, request, meta) : null;
+      return new Response(JSON.stringify({
+        success: true, recorded, deduplicated: !recorded,
+        meta: metaAccepted !== null && url.origin !== CRO_PREVIEW_ORIGIN ? meta : null,
+        meta_accepted: metaAccepted,
+      }), { headers });
     }
     if (path === 'orders/track' && method === 'GET') {
       await ensureM14M15Tables(db);
@@ -2122,22 +2127,9 @@ async function activateKashierPaidSession(
 
 async function sendConfirmedGrowthPayment(db: any, env: MetaGrowthEnv, request: Request, session: { id: string; mode: string; amount: number; currency: string }) {
   if (session.mode !== 'live' || session.currency !== 'EGP' || !Number.isFinite(Number(session.amount)) || Number(session.amount) <= 0 || !env.MATJARI_META_CAPI_TOKEN) return;
-  const acceptedAt = Date.now();
   await Promise.all(['subscription_activated', 'paid_purchase'].map(async (name) => {
-    const key = name + ':' + session.id;
-    const event = metaLandingEvent(env,request,name,key);
-    if (!event) return;
-    try {
-      const claim = await db.prepare(`INSERT INTO growth_meta_delivery(event_id,claimed_at)
-        VALUES(?,?) ON CONFLICT(event_id) DO UPDATE SET claimed_at=excluded.claimed_at
-        WHERE sent_at IS NULL AND claimed_at<? RETURNING event_id`).bind(key,acceptedAt,acceptedAt-60000).first();
-      if (!claim) return;
-      if (await sendMetaGrowth(env,request,{...event,value:Number(session.amount)})) {
-        await db.prepare('UPDATE growth_meta_delivery SET sent_at=? WHERE event_id=?').bind(Date.now(),key).run();
-      }
-    } catch {
-      // Marketing delivery cannot interfere with a confirmed payment.
-    }
+    const event = metaLandingEvent(env,request,name,name + ':' + session.id);
+    if (event) await sendMetaGrowthOnce(db,env,request,{...event,value:Number(session.amount)});
   }));
 }
 

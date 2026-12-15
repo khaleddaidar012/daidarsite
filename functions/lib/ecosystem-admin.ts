@@ -4,6 +4,7 @@ import {adminHub} from './hub-admin';
 import {serviceSubscriptions} from './service-subscriptions';
 import {json,sameOrigin,type Env} from './store';
 import {customerOverview} from '../../shared/ecosystem-customer';
+import {paidStoreRevenue} from './paid-store-revenue';
 
 export async function ecosystemAdministration(request:Request,env:Env):Promise<Response|null>{
   const path=new URL(request.url).pathname.replace(/^\/api\/ecosystem\/admin\/?/,'');
@@ -12,6 +13,10 @@ export async function ecosystemAdministration(request:Request,env:Env):Promise<R
   if(!user.platform_admin)return json({error:'هذه الصفحة لإدارة المنظومة فقط'},403);
   if(!['GET','HEAD'].includes(request.method)&&(!sameOrigin(request)||request.headers.get('Sec-Fetch-Site')==='cross-site'))return json({error:'طلب غير مسموح'},403);
   try{
+    if(path==='store/paid-revenue'&&request.method==='GET'){
+      if(!env.ECOSYSTEM_STORE_DB)return json({error:'مصدر المتاجر غير مربوط'},503);
+      return json(await paidStoreRevenue(env.ECOSYSTEM_STORE_DB,env.MATJARI_INTERNAL_STORE_IDS));
+    }
     if(path==='service-links'&&request.method==='GET'){
       if(!env.ECOSYSTEM_HUB_DB)return json({error:'مصدر الخدمات غير مربوط'},503);
       const rows=await env.ECOSYSTEM_HUB_DB.prepare('SELECT id,customer_name,phone,hours,start_date,end_date,cancelled FROM system_management_subscriptions ORDER BY created_at DESC LIMIT 100').all();

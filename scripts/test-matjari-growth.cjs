@@ -28,13 +28,13 @@ async function main() {
   sqlite.exec('CREATE TABLE deleted_stores(store_id TEXT,restored_at TEXT)');
   const db = { prepare(sql) {
     const query = sqlite.prepare(sql);
-    return { bind(...args) { return { run:async()=>query.run(...args) }; },
+    return { bind(...args) { return { run:async()=>query.run(...args), first:async()=>query.get(...args) }; },
       first:async()=>query.get(), all:async()=>({results:query.all()}) };
   } };
   const privacy = load('shared/growth-context.ts');
   const { saveGrowthContext, recordGrowthAuth } = load('shared/growth-server.ts');
   const { growthReport } = load('matjari/lib/growth-report.ts');
-  const { metaLandingEvent, sendMetaGrowth } = load('shared/growth-meta.ts');
+  const { metaLandingEvent, sendMetaGrowth, sendMetaGrowthOnce } = load('shared/growth-meta.ts');
   const data = {
     visitor:crypto.randomUUID(), session:crypto.randomUUID(),
     first:{utm_source:'instagram'}, last:{utm_source:'facebook',utm_campaign:'winter',campaign_id:'120123456789123',utm_term:'john@example.com'},
@@ -55,8 +55,8 @@ async function main() {
   const meta = metaLandingEvent(metaEnv,request('marketing'),'campaign_visit','test-a');
   const originalFetch = global.fetch;
   let sent;
-  global.fetch = async (_url, options) => { sent=JSON.parse(options.body); return new Response('{}'); };
-  try { await sendMetaGrowth(metaEnv,request('marketing'),meta); }
+  global.fetch = async (_url, options) => { sent=JSON.parse(options.body); return Response.json({events_received:1}); };
+  try { assert.equal(await sendMetaGrowth(metaEnv,request('marketing'),meta),true); }
   finally { global.fetch = originalFetch; }
   assert.equal(sent.data[0].event_id,meta.eventId);
   assert.equal(sent.data[0].event_name,'PageView');
@@ -67,7 +67,7 @@ async function main() {
   const { CRO_PREVIEW_ORIGIN } = load('shared/cro-preview.ts');
   const previewRequest = new Request(CRO_PREVIEW_ORIGIN+'/api/store/events', { headers:request('marketing').headers });
   sent = undefined;
-  global.fetch = async (_url, options) => { sent = JSON.parse(options.body); return new Response('{}'); };
+  global.fetch = async (_url, options) => { sent = JSON.parse(options.body); return Response.json({events_received:1}); };
   try {
     assert.equal(await sendMetaGrowth(metaEnv,previewRequest,meta),false);
     assert.equal(sent,undefined);
@@ -75,6 +75,46 @@ async function main() {
     assert.equal(sent.test_event_code,'TEST123');
     assert.equal(sent.data[0].event_source_url,CRO_PREVIEW_ORIGIN+'/ar/hub/stores');
   } finally { global.fetch = originalFetch; }
+
+  const oldWarn = console.warn;
+  const reports = [];
+  console.warn = (...entry) => reports.push(entry);
+  try {
+    global.fetch = async () => Response.json({error:{code:100,error_subcode:42,message:'private provider text'}},{status:400});
+    assert.equal(await sendMetaGrowth(metaEnv,request('marketing'),meta),false);
+    assert.deepEqual(reports.pop(),['matjari-meta-delivery',{
+      event:'PageView',httpStatus:400,eventsReceived:null,graphCode:100,graphSubcode:42,
+    }]);
+    global.fetch = async () => Response.json({events_received:0});
+    assert.equal(await sendMetaGrowth(metaEnv,request('marketing'),meta),false);
+    assert.equal(reports.pop()[1].eventsReceived,0);
+  } finally {
+    global.fetch = originalFetch;
+    console.warn = oldWarn;
+  }
+
+  const visitId = 'campaign_visit:global:' + crypto.randomUUID();
+  const visit = sqlite.prepare("INSERT OR IGNORE INTO conversion_events(id,dedupe_key,event_name,source) VALUES(?,?,'campaign_visit','client')");
+  assert.equal(visit.run(crypto.randomUUID(),visitId).changes,1);
+  assert.equal(metaLandingEvent(metaEnv,request('essential'),'campaign_visit',visitId),null);
+  assert.equal(visit.run(crypto.randomUUID(),visitId).changes,0);
+  let deliveryCalls = 0;
+  global.fetch = async () => {
+    deliveryCalls++;
+    return Response.json({events_received:1});
+  };
+  try {
+    const consented = metaLandingEvent(metaEnv,request('marketing'),'campaign_visit',visitId);
+    assert.deepEqual(await Promise.all([
+      sendMetaGrowthOnce(db,metaEnv,request('marketing'),consented),
+      sendMetaGrowthOnce(db,metaEnv,request('marketing'),consented),
+    ]),[true,null]);
+    assert.equal(await sendMetaGrowthOnce(db,metaEnv,request('marketing'),consented),null);
+    assert.equal(deliveryCalls,1);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM conversion_events WHERE dedupe_key=?').get(visitId).n,1);
+    assert.ok(sqlite.prepare('SELECT sent_at FROM growth_meta_delivery WHERE event_id=?').get(visitId).sent_at);
+  } finally { global.fetch = originalFetch; }
+  sqlite.prepare('DELETE FROM conversion_events WHERE dedupe_key=?').run(visitId);
 
   const add = sqlite.prepare("INSERT INTO conversion_events(id,dedupe_key,event_name,source,store_id,is_test,is_demo,created_at,meta_json) VALUES(?,?,?,'server',?,?,?,datetime('now',?),?)");
   for(const [key,event,store,time,demo] of [

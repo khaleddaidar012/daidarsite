@@ -1,11 +1,12 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
   AlertCircle,
   ArrowUpLeft,
   ArrowUpRight,
+  ChevronDown,
   Cpu,
   CreditCard,
   Globe,
@@ -26,25 +27,31 @@ import type {
   FunnelRange,
   WorkspacePayload,
 } from '../types'
-import { StoreFunnelAnalytics } from './StoreFunnelAnalytics'
+import { DashboardSections } from './DashboardSections'
 import { FUNNEL_RANGES, FUNNEL_RANGE_DAYS, funnelRangeLabel, analyticsTimestampMs } from '../../../../shared/funnel-analytics'
 import { formatDate, shortId, translateAuditAction } from '../i18n'
 import { PageHeader, StatCard } from '../ui/Primitives'
+
+import { PaidStoreRevenue } from './StoreAnalyticsView'
 
 type TimeRange = FunnelRange
 
 export function OverviewView({
   locale,
+  adminId,
   workspace,
   storeAnalytics,
+  paidRevenue,
   notifications,
   loading,
   onRefresh,
   onNavigate,
 }: {
   locale: AdminLocale
+  adminId: string
   workspace: WorkspacePayload | null
   storeAnalytics: StoreAnalyticsPayload | null
+  paidRevenue: { active_paid_stores: number; monthly_piastres: number } | null
   notifications: PendingNotifications
   loading: boolean
   onRefresh: () => void
@@ -52,6 +59,25 @@ export function OverviewView({
 }) {
   const ar = locale === 'ar'
   const [range, setRange] = useState<TimeRange>('30d')
+  const [auditOpen, setAuditOpen] = useState(false)
+  const auditPreference = `daidar-admin-overview-audit:${adminId}`
+
+  useEffect(() => {
+    try {
+      setAuditOpen(window.localStorage.getItem(auditPreference) === 'open')
+    } catch {
+      setAuditOpen(false)
+    }
+  }, [auditPreference])
+
+  const toggleAudit = () => {
+    const next = !auditOpen
+    setAuditOpen(next)
+    try {
+      window.localStorage.setItem(auditPreference, next ? 'open' : 'closed')
+    } catch {}
+  }
+
   const counts = workspace?.counts || {
     customers: 0,
     stores: 0,
@@ -74,21 +100,12 @@ export function OverviewView({
     const customers = (workspace?.customers || []).filter((c) => analyticsTimestampMs(c.created_at) >= cutoff)
     const requests = (workspace?.requests || []).filter((r) => analyticsTimestampMs(r.created_at) >= cutoff)
 
-    const monthMap = storeAnalytics?.monthMap || {}
-    const monthKeys = Object.keys(monthMap).sort().slice(-6)
-    const maxVal = Math.max(1, ...monthKeys.map((k) => monthMap[k] || 0))
-
     return {
       newStores: stores.length,
       newCustomers: customers.length,
       newRequests: requests.length,
-      months: monthKeys.map((k) => ({
-        label: k,
-        value: monthMap[k] || 0,
-        pct: Math.round(((monthMap[k] || 0) / maxVal) * 100),
-      })),
     }
-  }, [workspace, storeAnalytics, range])
+  }, [workspace, range])
 
   const urgentItems = [
     {
@@ -170,6 +187,9 @@ export function OverviewView({
         }
       />
 
+      <DashboardSections adminId={adminId} ar={ar} sections={[
+        { id: 'metrics', label: ar ? 'المؤشرات' : 'Key metrics', content: (
+          <>
       {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -229,11 +249,13 @@ export function OverviewView({
           onClick={() => onNavigate('payments')}
         />
       </div>
-
-      {/* Main 2-Column Enterprise Grid */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Urgent Action Center */}
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33] xl:col-span-7">
+          </>
+        ) },
+        { id: 'revenue', label: ar ? 'الإيراد الشهري' : 'Monthly revenue', content: (
+          <PaidStoreRevenue locale={locale} paidRevenue={paidRevenue} loading={loading} />
+        ) },
+        { id: 'tasks', label: ar ? 'المهام العاجلة' : 'Urgent actions', content: (
+<section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33]">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white">
@@ -333,9 +355,9 @@ export function OverviewView({
             </div>
           </div>
         </section>
-
-        {/* Real Activity Analytics (Timestamps & Store Orders by Month — No Fake Revenue) */}
-        <section className="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33] xl:col-span-5">
+        ) },
+        { id: 'activity', label: ar ? 'نشاط المنصة' : 'Platform activity', content: (
+<section className="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white">
@@ -384,42 +406,19 @@ export function OverviewView({
             </div>
           </div>
 
-          <div>
-            <p className="mb-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-              {ar ? 'حجم طلبات المتاجر شهريًا (آخر ٦ أشهر)' : 'Monthly store orders (last 6 months)'}
-            </p>
-            {timelineBuckets.months.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-700">
-                {ar ? 'لا توجد بيانات شهرية مسجلة بعد.' : 'No monthly order telemetry yet.'}
-              </div>
-            ) : (
-              <div className="flex h-36 items-end gap-2.5 rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/60">
-                {timelineBuckets.months.map((m) => (
-                  <div key={m.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                    <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">{m.value}</span>
-                    <div className="flex w-full flex-1 items-end">
-                      <div
-                        style={{ height: `${Math.max(m.pct, 8)}%` }}
-                        className="w-full rounded-t-lg bg-gradient-to-t from-[#008CCF] to-[#38BDF8] transition-all"
-                      />
-                    </div>
-                    <span className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr">
-                      {m.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <button type="button" onClick={() => onNavigate('analytics')}
+            className="self-start rounded-lg px-2 py-1 text-sm font-bold text-sky-700 hover:underline dark:text-sky-300">
+            {ar ? 'عرض إحصائيات متجري' : 'View Matjari analytics'}
+          </button>
         </section>
-      </div>
-
-      <StoreFunnelAnalytics locale={locale} range={range} onRangeChange={setRange} />
-
+        ) },
+        { id: 'audit', label: ar ? 'سجل النشاط' : 'Audit activity', content: (
+          <>
       {/* Recent Audit Activity */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33]">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <button type="button" aria-expanded={auditOpen} onClick={toggleAudit}
+            className="flex min-w-0 items-center gap-2.5 rounded-lg text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#008CCF]/10 text-[#008CCF] dark:text-[#38BDF8]">
               <Activity className="h-4 w-4" />
             </span>
@@ -428,10 +427,11 @@ export function OverviewView({
                 {ar ? 'أحدث العمليات الإدارية' : 'Latest Administrative Activity'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {ar ? 'آخر ٨ عمليات مسجلة في سجل التدقيق الموحد.' : 'Most recent 8 recorded audit events.'}
+                {ar ? `${recentAudit.length} من أحدث العمليات المسجلة` : `${recentAudit.length} recent audit events`}
               </p>
             </div>
-          </div>
+            <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${auditOpen ? 'rotate-180' : ''}`} aria-hidden />
+          </button>
           <button
             type="button"
             onClick={() => onNavigate('audit-logs')}
@@ -441,7 +441,7 @@ export function OverviewView({
           </button>
         </div>
 
-        {recentAudit.length === 0 ? (
+        {auditOpen && (recentAudit.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500">
             {ar ? 'لا توجد عمليات مسجلة في سجل النشاط بعد.' : 'No audit events recorded yet.'}
           </p>
@@ -465,8 +465,11 @@ export function OverviewView({
               )
             })}
           </div>
-        )}
+        ))}
       </section>
+          </>
+        ) },
+      ]} />
     </div>
   )
 }

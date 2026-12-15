@@ -62,7 +62,7 @@ export function QrCodeTool({ locale }: { locale: Locale }) {
           {qrPng && (
             <a
               href={qrPng}
-              download="daidar-qr.png"
+              data-tool-event="use" download="daidar-qr.png"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-xl bg-[#0099DC] hover:bg-[#0086c4] px-5 py-2.5 text-sm font-extrabold text-white"
@@ -74,7 +74,7 @@ export function QrCodeTool({ locale }: { locale: Locale }) {
           {qrSvg && (
             <a
               href={qrSvg}
-              download="daidar-qr.svg"
+              data-tool-event="use" download="daidar-qr.svg"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-5 py-2.5 text-sm font-bold text-[#071B33] dark:text-white hover:border-[#0099DC]"
@@ -292,7 +292,7 @@ export function DocumentGeneratorTool({
       <div className="flex flex-wrap gap-3 print:hidden">
         <button
           type="button"
-          onClick={() => window.print()}
+          data-tool-event="use" onClick={() => window.print()}
           className="inline-flex items-center gap-2 rounded-xl bg-[#0099DC] hover:bg-[#0086c4] px-5 py-2.5 text-sm font-extrabold text-white"
         >
           <Printer size={16} />
@@ -374,11 +374,11 @@ export function ProductCatalogTool({ locale }: { locale: Locale }) {
       </div>
 
       <div className="flex flex-wrap gap-3 print:hidden">
-        <button type="button" onClick={copyList} className="inline-flex items-center gap-2 rounded-xl bg-[#0099DC] hover:bg-[#0086c4] px-5 py-2.5 text-sm font-extrabold text-white">
+        <button type="button" data-tool-event="use" onClick={copyList} className="inline-flex items-center gap-2 rounded-xl bg-[#0099DC] hover:bg-[#0086c4] px-5 py-2.5 text-sm font-extrabold text-white">
           {copied ? <Check size={16} /> : <Copy size={16} />}
           <span>{copied ? (isAr ? 'تم نسخ الكتالوج لواتساب!' : 'Copied for WhatsApp!') : (isAr ? 'نسخ كقائمة لواتساب' : 'Copy WhatsApp List')}</span>
         </button>
-        <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-5 py-2.5 text-sm font-bold">
+        <button type="button" data-tool-event="use" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-5 py-2.5 text-sm font-bold">
           <Printer size={16} />
           <span>{isAr ? 'طباعة / حفظ PDF' : 'Print / Save PDF'}</span>
         </button>

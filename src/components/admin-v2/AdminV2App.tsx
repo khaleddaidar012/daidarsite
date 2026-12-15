@@ -29,6 +29,7 @@ import { PaymentsView } from './views/PaymentsView'
 import { RequestsView } from './views/RequestsView'
 import { SettingsView } from './views/SettingsView'
 import { AuditLogsView } from './views/AuditLogsView'
+import { StoreAnalyticsView } from './views/StoreAnalyticsView'
 
 export function AdminV2App({
   locale,
@@ -45,6 +46,7 @@ export function AdminV2App({
 
   const [workspace, setWorkspace] = useState<WorkspacePayload | null>(null)
   const [storeAnalytics, setStoreAnalytics] = useState<StoreAnalyticsPayload | null>(null)
+  const [paidRevenue, setPaidRevenue] = useState<Awaited<ReturnType<typeof adminApi.getPaidStoreRevenue>> | null>(null)
   const [workspaceLoading, setWorkspaceLoading] = useState(true)
   const [workspaceError, setWorkspaceError] = useState('')
   const [notifications, setNotifications] = useState<PendingNotifications>({
@@ -109,34 +111,41 @@ export function AdminV2App({
     setWorkspaceLoading(true)
     setWorkspaceError('')
     try {
-      const [ws, analytics, empReqs, domReqs, transfers] = await Promise.all([
+      const [ws, analytics, empReqs, domReqs, transfers, revenue] = await Promise.all([
         adminApi.getWorkspace(1),
         adminApi.getStoreAnalytics().catch(() => null),
         adminApi.getEmployeeRenewalRequests().catch(() => []),
         adminApi.getDomainRequests().catch(() => []),
         adminApi.getHubTransfers().catch(() => []),
+        adminApi.getPaidStoreRevenue().catch(() => null),
       ])
       setWorkspace(ws)
       setStoreAnalytics(analytics)
+      setPaidRevenue(revenue)
 
-      const storePayments = (ws.store_requests || []).filter((r) => r.status === 'pending').length
-      const employeeRenewals = empReqs.filter((r) => r.status === 'pending').length
-      const domainRequests = domReqs.filter((r) => ['pending', 'approved', 'purchased', 'linking'].includes(r.status)).length
-      const hubOrders = (ws.requests || []).filter((r) => ['under_review', 'needs_info'].includes(r.status)).length
-      const deviceTransfers = transfers.length
+      const storePayments = (ws.store_requests || []).filter((r) => r.status === 'pending')
+      const employeeRenewals = empReqs.filter((r) => r.status === 'pending')
+      const domainRequests = domReqs.filter((r) => ['pending', 'approved', 'purchased', 'linking'].includes(r.status))
+      const hubOrders = (ws.requests || []).filter((r) => ['under_review', 'needs_info'].includes(r.status))
+      const deviceTransfers = transfers
       const expiringStores = (ws.stores || []).filter((s) => {
         const d = daysUntil(s.end_date)
-        return d !== null && d >= 0 && d <= 14
-      }).length
+        return s.is_active === 1 && d !== null && d > 0 && d <= 14
+      })
 
+      const pending = { storePayments, employeeRenewals, domainRequests, hubOrders, deviceTransfers, expiringStores }
+      const signatures = Object.fromEntries(Object.entries(pending).map(([key, rows]) => [
+        key, JSON.stringify(rows.map(({ id }) => id).sort()),
+      ]))
       setNotifications({
-        storePayments,
-        employeeRenewals,
-        domainRequests,
-        hubOrders,
-        deviceTransfers,
-        expiringStores,
-        total: storePayments + employeeRenewals + domainRequests + hubOrders + deviceTransfers,
+        storePayments: storePayments.length,
+        employeeRenewals: employeeRenewals.length,
+        domainRequests: domainRequests.length,
+        hubOrders: hubOrders.length,
+        deviceTransfers: deviceTransfers.length,
+        expiringStores: expiringStores.length,
+        total: Object.values(pending).reduce((sum, rows) => sum + rows.length, 0),
+        signatures,
       })
     } catch (e) {
       setWorkspaceError(e instanceof Error ? e.message : ar ? 'تعذر تحميل ملخص لوحة الإدارة' : 'Failed to load workspace')
@@ -204,8 +213,10 @@ export function AdminV2App({
         {activeTab === 'overview' && (
           <OverviewView
             locale={locale}
+            adminId={account.user.id}
             workspace={workspace}
             storeAnalytics={storeAnalytics}
+            paidRevenue={paidRevenue}
             notifications={notifications}
             loading={workspaceLoading}
             onRefresh={() => void loadCoreSummary()}
@@ -222,6 +233,8 @@ export function AdminV2App({
             notify={notify}
           />
         )}
+
+        {activeTab === 'analytics' && <StoreAnalyticsView locale={locale} paidRevenue={paidRevenue} loading={workspaceLoading} />}
 
         {activeTab === 'stores' && (
           <StoresView

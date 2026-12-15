@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight, Calculator, FileSpreadsheet, Search, Store, Wrench } from 'lucide-react'
 import type { Locale } from '@/types'
-import { FREE_TOOLS, TOOL_CATEGORIES, type ToolCategoryId } from '@/data/tools'
+import { LISTED_FREE_TOOLS, TOOL_CATEGORIES, type ToolCategoryId } from '@/data/tools'
 
 function CategoryIcon({ id }: { id: ToolCategoryId }) {
   if (id === 'cost') return <Store size={18} />
@@ -20,7 +20,7 @@ export function ToolsHubClient({ locale }: { locale: Locale }) {
   const [query, setQuery] = useState('')
 
   const q = query.trim().toLowerCase()
-  const matches = (t: (typeof FREE_TOOLS)[number]) => {
+  const matches = (t: (typeof LISTED_FREE_TOOLS)[number]) => {
     if (selectedCat !== 'all' && t.categoryId !== selectedCat) return false
     if (!q) return true
     return (
@@ -65,10 +65,10 @@ export function ToolsHubClient({ locale }: { locale: Locale }) {
                 : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#0099DC]'
             }`}
           >
-            {isAr ? `الكل (${FREE_TOOLS.length})` : `All (${FREE_TOOLS.length})`}
+            {isAr ? `الكل (${LISTED_FREE_TOOLS.length})` : `All (${LISTED_FREE_TOOLS.length})`}
           </button>
           {TOOL_CATEGORIES.map((cat) => {
-            const count = FREE_TOOLS.filter((t) => t.categoryId === cat.id).length
+            const count = LISTED_FREE_TOOLS.filter((t) => t.categoryId === cat.id).length
             return (
               <button
                 key={cat.id}
@@ -90,7 +90,7 @@ export function ToolsHubClient({ locale }: { locale: Locale }) {
       {/* Categorized Tool Grids */}
       <div className="space-y-12">
         {visibleCategories.map((cat) => {
-          const catTools = FREE_TOOLS.filter((t) => t.categoryId === cat.id && matches(t))
+          const catTools = LISTED_FREE_TOOLS.filter((t) => t.categoryId === cat.id && matches(t))
           if (!catTools.length) return null
           return (
             <section key={cat.id} id={cat.id}>

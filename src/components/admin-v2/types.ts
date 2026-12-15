@@ -3,6 +3,7 @@ export type { FunnelRange } from '../../../shared/funnel-analytics'
 
 export const ADMIN_TABS = [
   'overview',
+  'analytics',
   'customers',
   'stores',
   'domains',
@@ -460,6 +461,7 @@ export interface ToastItem {
 }
 
 export interface PendingNotifications {
+  signatures?: Record<string, string>
   storePayments: number
   employeeRenewals: number
   domainRequests: number

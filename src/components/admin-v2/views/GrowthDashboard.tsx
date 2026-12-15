@@ -13,7 +13,7 @@ export interface GrowthData {
   followup?: Array<{ store: string; name: string; state: string; trial_end: string | null }>
 }
 
-export function GrowthDashboard({ data, ar, onSaved }: { data: GrowthData; ar: boolean; onSaved: () => void }) {
+export function GrowthDashboard({ data, ar, onSaved, section }: { data: GrowthData; ar: boolean; onSaved: () => void; section: 'overview' | 'journey' | 'campaigns' | 'trials' | 'devices' }) {
   const [feedback, setFeedback] = useState('')
   const [saving, setSaving] = useState(false)
   const text = (a: string, b: string) => ar ? a : b
@@ -52,16 +52,16 @@ export function GrowthDashboard({ data, ar, onSaved }: { data: GrowthData; ar: b
     ['renewed','جدّدت','Renewed'], ['ended','انتهت','Ended'], ['ended_unconverted','انتهت دون اشتراك','Ended without subscribing'],
   ] as const
   return <section className="space-y-5" aria-label={text('قياس نمو متجري', 'Matjari growth')}>
-    <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+    {section === "overview" && <>    <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
       {([
         ['visits','زيارات الصفحة','Landing views'], ['visitors','زوار فريدون قابلون للقياس','Measured visitors'],
         ['sessions','جلسات قابلة للقياس','Measured sessions'], ['active_stores','متاجر نشطة الآن','Active stores'],
-        ['active_paid','اشتراكات نشطة مدفوعة','Active paid stores'], ['mrr_egp','إيراد شهري متكرر بالجنيه','MRR in EGP'],
+
       ] as const).map(([key,a,b]) => <div key={key} className="rounded-xl border border-slate-200 p-3">
         <p className="text-xs">{text(a,b)}</p><strong className="text-lg">{metric(data.totals[key])}</strong>
       </div>)}
-    </div>
-    <div className="rounded-xl border border-slate-200 p-3">
+    </div></>}
+    {section === "journey" && <>    <div className="rounded-xl border border-slate-200 p-3">
       <h3 className="font-bold">{text('التسرب بين مراحل نفس المجموعة', 'Drop-off within the measured group')}</h3>
       <p className="mt-1 text-sm">{text('زيارة ← بدء ← إنشاء متجر ← تجربة', 'Landing → Start → Store → Trial')} · {[data.journey.landing,data.journey.started,data.journey.created,data.journey.trial].map(metric).join(' → ')}</p>
       <p className="mt-1 text-xs">
@@ -69,8 +69,8 @@ export function GrowthDashboard({ data, ar, onSaved }: { data: GrowthData; ar: b
         {[data.journey.start_rate,data.journey.create_rate,data.journey.trial_rate].map((value) => value == null ? 'N/A' : metric(value) + '%').join(' / ')}
         {' · '}{text('متوسط وقت الإنشاء بالدقائق', 'Mean minutes to create store')}{' '}{metric(data.journey.create_minutes)}
       </p>
-    </div>
-    <section>
+    </div></>}
+    {section === "campaigns" && <>    <section>
       <h3 className="mb-2 font-bold">{text('الحملات وتكاليفها بالجنيه', 'Campaigns and costs in EGP')}</h3>
       <form onSubmit={saveSpend} className="mb-2 flex flex-wrap gap-2">
         <input name="source" aria-label={text('المصدر','Source')} placeholder="facebook" required maxLength={80} className="rounded border px-2 py-1 text-sm dark:bg-slate-900" />
@@ -97,8 +97,8 @@ export function GrowthDashboard({ data, ar, onSaved }: { data: GrowthData; ar: b
           </table>
         </div>
       ))}
-    </section>
-    <section>
+    </section></>}
+    {section === "trials" && <>    <section>
       <h3 className="mb-2 font-bold">{text('التجارب حسب شهر البداية', 'Trials by start month')}</h3>
       <div className="overflow-x-auto">
         <table className="w-full text-xs"><thead><tr><th className="p-2 text-start" scope="col">{text('الشهر','Month')}</th>
@@ -116,14 +116,14 @@ export function GrowthDashboard({ data, ar, onSaved }: { data: GrowthData; ar: b
             : row.state === 'missing_products' ? text('بلا منتجات','No products') : text('رابط لم يُشارك بعد','No share recorded')}
         </li>)}
       </ul>
-    </section>}
-    <section className="grid gap-3 sm:grid-cols-2">
+    </section>}</>}
+    {section === "devices" && <>    <section className="grid gap-3 sm:grid-cols-2">
       <div><h3 className="font-bold">{text('الجهاز والمتصفح','Device and browser')}</h3>
         {data.devices.map(row => <p key={row.device+row.browser} className="text-sm">{row.device} / {row.browser} · {metric(typeof row.visitors === 'number' ? row.visitors : null)} {text('زوار','visitors')} · {metric(typeof row.signed_in === 'number' ? row.signed_in : null)} {text('دخلوا','signed in')}</p>)}
       </div>
       <div><h3 className="font-bold">{text('أسباب تعثر الدخول','Sign-in issues')}</h3>
         {data.failures.map(row => <p key={row.reason} className="text-sm">{row.reason === 'cancelled' ? text('إلغاء من المستخدم','Cancelled') : row.reason === 'unavailable' ? text('الخدمة غير متاحة','Unavailable') : row.reason === 'conflict' ? text('تعارض في ربط الحساب','Account link conflict') : text('تعذر التحقق','Verification failed')} · {metric(row.count)}</p>)}
       </div>
-    </section>
+    </section></>}
   </section>
 }

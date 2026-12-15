@@ -89,7 +89,8 @@ export const adminApi = {
   },
   async getStoreAnalytics(): Promise<StoreAnalyticsPayload> {
     const data = await requestJson<{ analytics?: StoreAnalyticsPayload }>('/api/ecosystem/admin/store/admin/analytics')
-    return data.analytics || { totalOrders: 0, totalProducts: 0, monthMap: {} }
+    if (!data.analytics) throw new Error('Missing store analytics')
+    return data.analytics
   },
   async getStoreFunnel(range: FunnelRange = '30d', includeTest = false): Promise<StoreFunnelPayload | null> {
     const qs = new URLSearchParams({ range, ...(includeTest ? { include_test: '1' } : {}) })
@@ -100,6 +101,9 @@ export const adminApi = {
     return requestJson<{ success: boolean }>('/api/ecosystem/admin/store/admin/funnel/spend', {
       method: 'POST', body: JSON.stringify(payload),
     })
+  },
+  getPaidStoreRevenue() {
+    return requestJson<{ active_paid_stores: number; monthly_piastres: number }>('/api/ecosystem/admin/store/paid-revenue')
   },
   createMerchant(payload: {
     store_name: string
