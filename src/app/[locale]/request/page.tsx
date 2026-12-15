@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react'
 import type { Locale } from '@/types'
 import { getTranslations } from '@/locales'
 import { RequestForm } from '@/components/forms/RequestForm'
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { buildAlternates } from '@/lib/seo'
 
 type Props = {
@@ -31,9 +32,16 @@ export default async function RequestPage({ params }: Props) {
   const BackArrow = isRTL ? ArrowRight : ArrowLeft
 
   return (
-    <div className="pt-24 pb-20">
+    <div className="pt-28 pb-20">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl mx-auto">
+          <Breadcrumbs
+            locale={locale}
+            items={[
+              { name: locale === 'ar' ? 'الرئيسية' : 'Home', path: `/${locale}` },
+              { name: locale === 'ar' ? 'اطلب خدمة' : 'Request Service', path: `/${locale}/request` },
+            ]}
+          />
           {/* Back Navigation Link */}
           <div className="mb-6 flex items-center justify-start">
             <Link

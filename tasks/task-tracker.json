@@ -89,9 +89,9 @@
       "title": "SEO-017: هيكلة الموقع العام والتنقل وBreadcrumbs",
       "group": "SEO",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 105-seo-public-architecture-navigation-breadcrumbs.md",
-      "notes": "الموجة 2 من خطة SEO"
+      "notes": "مكتمل — مكوّن Breadcrumbs.tsx موحد مع JSON-LD على services/portfolio/tools/articles/request + خريطة docs/SEO_017_ARCHITECTURE_NAVIGATION.md"
     },
     {
       "id": "SEO-107",

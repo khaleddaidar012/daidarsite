@@ -3,7 +3,8 @@ import type { Locale } from '@/types'
 import { getTranslations } from '@/locales'
 import { getPublishedProjects } from '@/data/projects'
 import { PortfolioGrid } from '@/components/portfolio/PortfolioGrid'
-import { buildAlternates, buildBreadcrumbJsonLd } from '@/lib/seo'
+import { buildAlternates } from '@/lib/seo'
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 
 type Props = {
   params: Promise<{ locale: string }>
@@ -28,18 +29,16 @@ export default async function PortfolioPage({ params }: Props) {
   const t = getTranslations(locale)
   const projects = getPublishedProjects()
 
-  const breadcrumb = buildBreadcrumbJsonLd([
-    { name: locale === 'ar' ? 'الرئيسية' : 'Home', path: `/${locale}` },
-    { name: locale === 'ar' ? 'أعمالنا' : 'Portfolio', path: `/${locale}/portfolio` },
-  ])
-
   return (
-    <div className="pt-24 pb-20">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
-      />
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="pt-28 pb-20">
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10">
+        <Breadcrumbs
+          locale={locale}
+          items={[
+            { name: locale === 'ar' ? 'الرئيسية' : 'Home', path: `/${locale}` },
+            { name: locale === 'ar' ? 'أعمالنا' : 'Portfolio', path: `/${locale}/portfolio` },
+          ]}
+        />
         {/* Page Header */}
         <div className="text-center mb-16">
           <span className="inline-block text-sm font-semibold text-brand-600 dark:text-brand-400 uppercase tracking-widest mb-3">

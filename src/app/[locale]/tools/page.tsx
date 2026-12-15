@@ -2,8 +2,9 @@ import type { Metadata } from 'next'
 import { Sparkles } from 'lucide-react'
 import type { Locale } from '@/types'
 import { LISTED_FREE_TOOLS } from '@/data/tools'
-import { buildAlternates, buildBreadcrumbJsonLd } from '@/lib/seo'
+import { buildAlternates } from '@/lib/seo'
 import { ToolsHubClient } from '@/components/tools/ToolsHubClient'
+import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 
 type Props = {
   params: Promise<{ locale: string }>
@@ -27,18 +28,16 @@ export default async function FreeToolsHubPage({ params }: Props) {
   const locale = (rawLocale === 'en' ? 'en' : 'ar') as Locale
   const isAr = locale === 'ar'
 
-  const breadcrumb = buildBreadcrumbJsonLd([
-    { name: isAr ? 'الرئيسية' : 'Home', path: `/${locale}` },
-    { name: isAr ? 'الأدوات المجانية' : 'Free Tools', path: `/${locale}/tools` },
-  ])
-
   return (
-    <div className="pt-24 pb-20">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
-      />
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <div className="pt-28 pb-20">
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10">
+        <Breadcrumbs
+          locale={locale}
+          items={[
+            { name: isAr ? 'الرئيسية' : 'Home', path: `/${locale}` },
+            { name: isAr ? 'الأدوات المجانية' : 'Free Tools', path: `/${locale}/tools` },
+          ]}
+        />
         <header className="text-center max-w-3xl mx-auto mb-10">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0099DC]/10 px-4 py-1.5 text-xs font-extrabold text-[#0099DC] dark:text-[#38D5FF] mb-4">
             <Sparkles size={14} />
