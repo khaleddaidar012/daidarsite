@@ -193,6 +193,33 @@
       "notes": "LEVEL-018..023: اختبارات أمنية ومالية وتزامن وتجاوب ولقطات Playwright وتقرير Preview"
     },
     {
+      "id": "ACAD-001..011",
+      "title": "أكاديمية شركاء دعيدر — البنية والـ APIs وتجربة القراءة ومتابعة التقدم والاختبارات ومكتبة النصوص وحاسبة الأرباح والربط الحي",
+      "group": "Daidar Partners",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_ACADEMY.md",
+      "notes": "ACAD-001..011: دمج الأكاديمية داخل Daidar Hub، التقدم بين الأجهزة، الاختبارات المفصولة عن العمولات، والبيانات الحية بدون Hardcoding"
+    },
+    {
+      "id": "ACAD-012..019",
+      "title": "أكاديمية شركاء دعيدر — كتابة محتوى المسارات الـ 12 وبنوك أسئلة الاختبارات (متجري، التسويق، المبيعات، CRM، العمولات، 30 يوم)",
+      "group": "Daidar Partners",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_ACADEMY.md",
+      "notes": "ACAD-012..019: محتوى تدريبي عملي متعمق + قوالب نصوص + محادثات الاعتراضات الـ 6 + اختبارات المسارات"
+    },
+    {
+      "id": "ACAD-020..024",
+      "title": "أكاديمية شركاء دعيدر — الترجمة AR/EN وإدارة Super Admin ومراجعة الجودة الشرعية والمهنية وPlaywright والتسليم",
+      "group": "Daidar Partners",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_ACADEMY.md",
+      "notes": "ACAD-020..024: Light/Dark، CMS في Super Admin، تدقيق الجودة، اختبارات الصلاحيات والتجاوب، ولقطات Playwright"
+    },
+    {
       "id": "UX-74",
       "title": "تاسك 74 (P0): إصلاح المدخل العام لتتبع المشاريع من الفوتر دون رابط خاص",
       "group": "UX & Plans",
