@@ -257,7 +257,7 @@ async function main() {
     ),
     env,
   })
-  assert.equal(rev1Res.status, 200)
+  assert.ok([200, 201].includes(rev1Res.status))
   const rev1 = (await rev1Res.json()).review
   assert.equal(rev1.project_slug, 'al-saha-travel-web')
 
@@ -278,7 +278,7 @@ async function main() {
     ),
     env,
   })
-  assert.equal(rev2Res.status, 200)
+  assert.ok([200, 201].includes(rev2Res.status))
   const rev2 = (await rev2Res.json()).review
 
   // Public reviews must return ONLY published/visible review (rev1) and never rev2

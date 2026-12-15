@@ -124,7 +124,7 @@ export function ProjectDeviceVisual({
           {hasRealImage ? (
             <div className="aspect-[16/9] w-full bg-[#081525] overflow-hidden">
               <img
-                src={project.image}
+                src={project.image || undefined}
                 alt={title}
                 loading="lazy"
                 className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
@@ -229,7 +229,7 @@ export function ProjectDeviceVisual({
           {hasRealImage ? (
             <div className="aspect-[16/9] w-full bg-[#081525] overflow-hidden">
               <img
-                src={project.image}
+                src={project.image || undefined}
                 alt={title}
                 loading="lazy"
                 className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
@@ -324,7 +324,7 @@ export function ProjectDeviceVisual({
         <div className="aspect-[16/10] w-full bg-[#081525] overflow-hidden">
           {hasRealImage ? (
             <img
-              src={project.image}
+              src={project.image || undefined}
               alt={title}
               loading="lazy"
               className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"

@@ -224,11 +224,16 @@ export async function manageAdminReviews(request: Request, env: Env) {
     const action = String(body.action || '')
 
     if (action === 'reorder') {
-      if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 200) {
+      const normalizedItems: Array<{ id?: unknown; sort_order?: unknown }> | null = Array.isArray(body.items)
+        ? (body.items as Array<{ id?: unknown; sort_order?: unknown }>)
+        : Array.isArray(body.ids)
+          ? (body.ids as unknown[]).map((id, idx) => ({ id, sort_order: idx + 1 }))
+          : null
+      if (!normalizedItems || normalizedItems.length === 0 || normalizedItems.length > 200) {
         return json({ error: 'قائمة الترتيب غير صالحة' }, 422)
       }
       const stmts = []
-      for (const item of body.items as Array<{ id?: unknown; sort_order?: unknown }>) {
+      for (const item of normalizedItems) {
         if (typeof item?.id !== 'string' || typeof item?.sort_order !== 'number' || !Number.isFinite(item.sort_order)) {
           return json({ error: 'عنصر ترتيب غير صالح' }, 422)
         }

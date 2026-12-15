@@ -139,16 +139,21 @@ export async function manageProjects(request: Request, env: Env) {
       return json({ error: 'بيانات المشروع غير صالحة' }, 400)
     }
 
-    // Batch reorder action
+    // Batch reorder action (accepts either items: [{id, order}] or ordered ids: string[])
     if (body.action === 'reorder') {
-      if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 100) {
+      const normalizedItems: Array<{ id?: unknown; order?: unknown }> | null = Array.isArray(body.items)
+        ? (body.items as Array<{ id?: unknown; order?: unknown }>)
+        : Array.isArray(body.ids)
+          ? (body.ids as unknown[]).map((id, idx) => ({ id, order: idx + 1 }))
+          : null
+      if (!normalizedItems || normalizedItems.length === 0 || normalizedItems.length > 100) {
         return json({ error: 'قائمة الترتيب غير صالحة' }, 422)
       }
       const list = await allProjects(env)
       const byId = new Map(list.map((p) => [p.id, p]))
       const now = Date.now()
       const statements = []
-      for (const entry of body.items as Array<{ id?: unknown; order?: unknown }>) {
+      for (const entry of normalizedItems) {
         if (typeof entry?.id !== 'string' || typeof entry?.order !== 'number' || !Number.isFinite(entry.order)) {
           return json({ error: 'عنصر ترتيب غير صالح' }, 422)
         }
@@ -167,6 +172,10 @@ export async function manageProjects(request: Request, env: Env) {
       return json({ success: true, projects: await allProjects(env) })
     }
 
+    const all = await allProjects(env)
+    const existing = body.id ? all.find((project) => project.id === body.id) : undefined
+    if (body.id && !existing) return json({ error: 'المشروع غير موجود' }, 404)
+
     // Validate core fields
     const titleRaw = typeof body.title === 'string' ? body.title : typeof body.titleAr === 'string' ? body.titleAr : ''
     const descRaw =
@@ -175,6 +184,7 @@ export async function manageProjects(request: Request, env: Env) {
         : typeof body.descriptionAr === 'string'
           ? body.descriptionAr
           : ''
+    const resolvedCategory = (body.category !== undefined ? String(body.category) : existing?.category || '') as ProjectCategory
 
     if (
       (body.titleEn !== undefined && typeof body.titleEn !== 'string') ||
@@ -187,7 +197,7 @@ export async function manageProjects(request: Request, env: Env) {
       titleRaw.length > 200 ||
       !descRaw.trim() ||
       descRaw.length > 5000 ||
-      !ALLOWED_CATEGORIES.includes(String(body.category) as ProjectCategory)
+      !ALLOWED_CATEGORIES.includes(resolvedCategory)
     ) {
       return json({ error: 'راجع عنوان المشروع والوصف والتصنيف' }, 422)
     }
@@ -209,10 +219,6 @@ export async function manageProjects(request: Request, env: Env) {
 
     const extraLinks = cleanExtraLinks(body.extraLinks)
     if (extraLinks === null) return json({ error: 'الروابط الإضافية غير صالحة' }, 422)
-
-    const all = await allProjects(env)
-    const existing = body.id ? all.find((project) => project.id === body.id) : undefined
-    if (body.id && !existing) return json({ error: 'المشروع غير موجود' }, 404)
 
     if (body.status !== undefined && !ALLOWED_STATUS.includes(String(body.status) as Project['status'])) {
       return json({ error: 'حالة غير صحيحة' }, 422)
@@ -255,7 +261,7 @@ export async function manageProjects(request: Request, env: Env) {
       ...existing,
       id,
       slug,
-      category: body.category as ProjectCategory,
+      category: resolvedCategory,
       status: (body.status as Project['status']) || existing?.status || 'published',
       titleAr: titleRaw.trim(),
       titleEn,
