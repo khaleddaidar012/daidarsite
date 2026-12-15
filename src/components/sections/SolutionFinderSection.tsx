@@ -218,22 +218,21 @@ export function SolutionFinderSection({ locale }: SolutionFinderSectionProps) {
   return (
     <section
       id="solution-finder"
-      className="py-20 lg:py-28 bg-[#F4F8FC] dark:bg-[#061326] relative overflow-hidden"
+      className="py-20 lg:py-28 bg-[#f6f8fa] dark:bg-[#0a1a2e] border-t border-[#dfe7ed] dark:border-[#1c334d] relative overflow-hidden"
       aria-labelledby="solution-finder-heading"
     >
-      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10">
         <ScrollReveal className="text-center max-w-2xl mx-auto mb-12">
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#e6f5fd] dark:bg-[#0d2442] border border-[#bde4fb] dark:border-[#1c3d68] px-4 py-1.5 text-xs font-extrabold text-[#0099DC] dark:text-[#38D5FF] mb-4">
-            <Compass size={13} />
-            {isAr ? 'ما الحل المناسب لمشروعك؟' : 'Interactive Solution Finder'}
-          </span>
+          <div className="daidar-eyebrow justify-center mb-4">
+            <span>{isAr ? 'ما الحل المناسب لمشروعك؟' : 'Interactive Solution Finder'}</span>
+          </div>
           <h2
             id="solution-finder-heading"
-            className="text-3xl sm:text-4xl lg:text-[42px] font-black text-[#071B33] dark:text-[#f0f7ff] leading-[1.18] tracking-tight mb-3"
+            className="text-[28px] sm:text-[36px] lg:text-[42px] font-extrabold text-[#11263c] dark:text-white leading-[1.3] tracking-[-1px] mb-3"
           >
             {isAr ? 'ما الذي ترغب في تطويره؟' : 'What would you like to build?'}
           </h2>
-          <p className="text-sm sm:text-base text-[#496583] dark:text-[#9cb8d6] leading-relaxed">
+          <p className="text-[14px] sm:text-[15px] text-[#64768a] dark:text-[#96b0c7] leading-[1.95]">
             {isAr
               ? 'اختر الهدف الأقرب لنشاطك لنرشّح لك الحل الأنسب ونوجهك مباشرة للخطوة الصحيحة.'
               : 'Select the goal closest to your business and we will recommend the best path forward.'}
@@ -252,10 +251,10 @@ export function SolutionFinderSection({ locale }: SolutionFinderSectionProps) {
                   type="button"
                   onClick={() => setSelectedId(opt.id)}
                   className={clsx(
-                    'group rounded-[22px] border p-5 text-start transition-all duration-200 cursor-pointer flex items-center gap-3.5',
+                    'group rounded-[16px] border p-5 text-start transition-all duration-200 cursor-pointer flex items-center gap-3.5',
                     isSelected
-                      ? 'bg-[#071B33] text-white border-[#0099DC] shadow-[0_14px_34px_rgba(0,153,220,0.22)]'
-                      : 'bg-white dark:bg-[#0c1d35] border-[#dce8f5] dark:border-[#1b3457] hover:border-[#7cd4fa] dark:hover:border-[#38D5FF]/55'
+                      ? 'bg-[#081525] text-white border-[#08bde1] shadow-[0_12px_30px_rgba(8,21,37,0.16)]'
+                      : 'bg-white dark:bg-[#0c1d31] border-[#dfe7ed] dark:border-[#1c334d] hover:border-[#67bed7]'
                   )}
                 >
                   <span

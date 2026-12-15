@@ -9,40 +9,62 @@
   --font-cairo: "Cairo", "Noto Sans Arabic", Tahoma, Arial, sans-serif;
   --font-inter: Inter, Arial, sans-serif;
 
-  /* Official Daidar Solutions Enterprise Palette */
-  --daidar-navy: #071B33;
-  --daidar-dark-blue: #103C68;
-  --daidar-primary: #0099DC;
-  --daidar-cyan: #38D5FF;
-  --daidar-light-bg: #F4F8FC;
+  /* Official Daidar Solutions Architectural Palette (design-preview) */
+  --daidar-navy: #081525;
+  --daidar-dark-blue: #11263c;
+  --daidar-primary: #0088c2;
+  --daidar-cyan: #08bde1;
+  --daidar-light-bg: #f6f8fa;
   --daidar-white: #FFFFFF;
+  --daidar-ice: #edf8fc;
+  --daidar-line: #dfe7ed;
 
-  --brand-50:  #f0f7fe;
+  --brand-50:  #edf8fc;
   --brand-100: #dff0fd;
   --brand-200: #b9e0fb;
-  --brand-300: #7cc9f8;
-  --brand-400: #38D5FF;
-  --brand-500: #0099DC;
-  --brand-600: #0284c7;
-  --brand-700: #103C68;
-  --brand-800: #0b2b4d;
-  --brand-900: #071B33;
+  --brand-300: #5bdcf1;
+  --brand-400: #08bde1;
+  --brand-500: #0088c2;
+  --brand-600: #0077ac;
+  --brand-700: #11263c;
+  --brand-800: #0b1f33;
+  --brand-900: #081525;
 
-  --sky-400: #0099DC;
-  --sky-500: #0284c7;
+  --sky-400: #08bde1;
+  --sky-500: #0088c2;
 
-  --bg-primary:    #F4F8FC;
+  --bg-primary:    #FFFFFF;
   --bg-surface:    #FFFFFF;
-  --bg-muted:      #e8f1fa;
-  --text-primary:  #071B33;
+  --bg-muted:      #f6f8fa;
+  --text-primary:  #11263c;
   --text-secondary:#425b78;
-  --text-muted:    #6c84a0;
-  --border-light:  #d9e6f3;
+  --text-muted:    #64768a;
+  --border-light:  #dfe7ed;
 
   --radius-card: 20px;
-  --shadow-card:       0 6px 24px rgba(7, 27, 51, 0.05);
-  --shadow-card-hover: 0 18px 42px rgba(0, 153, 220, 0.14);
-  --shadow-btn:        0 8px 24px rgba(0, 153, 220, 0.28);
+  --shadow-card:       0 6px 24px rgba(8, 21, 37, 0.04);
+  --shadow-card-hover: 0 18px 42px rgba(8, 21, 37, 0.09);
+  --shadow-btn:        0 8px 22px rgba(8, 189, 225, 0.24);
+}
+
+.daidar-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #0088c2;
+}
+.daidar-eyebrow::before {
+  content: '';
+  width: 22px;
+  height: 2px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.dark .daidar-eyebrow {
+  color: #5bdcf1;
 }
 
 .dark {

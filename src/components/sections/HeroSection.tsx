@@ -2,18 +2,21 @@
 
 import Link from 'next/link'
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  BarChart3,
+  Blocks,
+  CheckCircle2,
   Clock,
-  Headphones,
   Layers,
-  Send,
+  LayoutGrid,
+  Settings,
   ShieldCheck,
-  Smartphone,
   Store,
+  Users,
 } from 'lucide-react'
 import type { Locale } from '@/types'
-import { HeroLaptopShowcase } from './HeroLaptopShowcase'
 
 interface HeroSectionProps {
   locale: Locale
@@ -23,138 +26,300 @@ export function HeroSection({ locale }: HeroSectionProps) {
   const isAr = locale === 'ar'
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight
 
-  // Section 6: Real, honest client value pillars — ZERO fabricated percentages
-  const valuePillars = isAr
+  const footnotes = isAr
     ? [
-        { icon: Store, title: 'متجر يبدأ من ٢٠٠ ج/شهر', sub: 'وفق الباقة الحالية في متجري' },
-        { icon: Clock, title: 'متاح لعملائك ٢٤/٧', sub: 'حضور رقمي واستقبال طلبات بلا توقف' },
-        { icon: Smartphone, title: 'متوافق مع جميع الأجهزة', sub: 'تجربة سلسة على الموبايل والكمبيوتر' },
-        { icon: Layers, title: 'حلول مخصصة لنشاطك', sub: 'تطوير يناسب دورة عمل شركتك' },
-        { icon: Headphones, title: 'دعم فني مستمر', sub: 'متابعة وصيانة وفق شروط الخدمة' },
+        { icon: Store, label: 'متجري يبدأ من 200 ج/شهر' },
+        { icon: Clock, label: 'متاح لعملائك 24/7' },
+        { icon: ShieldCheck, label: 'تطوير مخصص ودعم فني مستمر' },
       ]
     : [
-        { icon: Store, title: 'Stores from 200 EGP/mo', sub: 'Per current Matjari plan' },
-        { icon: Clock, title: 'Available 24/7', sub: 'Always-on storefront & inquiries' },
-        { icon: Smartphone, title: 'Responsive Across Devices', sub: 'Crafted for mobile & desktop' },
-        { icon: Layers, title: 'Tailored to Your Business', sub: 'Built around your real workflow' },
-        { icon: Headphones, title: 'Dedicated Support', sub: 'Ongoing care per service terms' },
+        { icon: Store, label: 'Matjari from 200 EGP/mo' },
+        { icon: Clock, label: 'Always-on 24/7 storefronts' },
+        { icon: ShieldCheck, label: 'Custom delivery & ongoing care' },
       ]
 
+  const chartBars = [38, 52, 46, 68, 60, 84, 96]
+
   return (
-    <section
-      id="hero"
-      className="relative overflow-hidden bg-gradient-to-br from-[#071B33] via-[#0b294d] to-[#103C68] text-white pt-[106px] sm:pt-[118px] pb-12 lg:pb-14"
-      aria-label={isAr ? 'القسم الافتتاحي' : 'Hero section'}
-    >
-      {/* Subtle Architectural Tech Grid & Controlled Ambient Cyan Illumination */}
-      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+    <>
+      <section
+        id="hero"
+        className="relative overflow-hidden bg-[#081525] text-white pt-[82px]"
+        aria-label={isAr ? 'القسم الافتتاحي' : 'Hero section'}
+      >
+        {/* Whisper-subtle architectural light path (from design-preview) */}
         <div
-          className="absolute inset-0 opacity-[0.14]"
+          className="pointer-events-none absolute inset-0"
+          aria-hidden="true"
           style={{
-            backgroundImage:
-              'linear-gradient(to right, rgba(56,213,255,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,213,255,0.22) 1px, transparent 1px)',
-            backgroundSize: '44px 44px',
+            background:
+              'radial-gradient(ellipse at 17% 38%, rgba(6, 81, 110, 0.32), transparent 45%), linear-gradient(110deg, transparent 58%, rgba(18, 54, 86, 0.2))',
           }}
         />
-        <div
-          className="absolute -top-36 start-1/4 h-[460px] w-[580px] rounded-full"
-          style={{ background: 'radial-gradient(closest-side, rgba(0,153,220,0.28), transparent 72%)' }}
-        />
-        <div
-          className="absolute bottom-12 end-1/4 h-[380px] w-[520px] rounded-full"
-          style={{ background: 'radial-gradient(closest-side, rgba(56,213,255,0.22), transparent 72%)' }}
-        />
-      </div>
 
-      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="grid lg:grid-cols-12 gap-8 lg:gap-6 items-center">
-          {/* Copy Column */}
-          <div
-            className={`lg:col-span-6 space-y-6 ${isAr ? 'text-right' : 'text-left'}`}
-          >
-            {/* Eyebrow Badge */}
-            <div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-[#38D5FF]/35 bg-white/[0.08] px-4 py-2 text-xs sm:text-[13px] font-extrabold text-[#dff4ff] backdrop-blur-md shadow-sm">
-                <ShieldCheck size={15} className="text-[#38D5FF]" aria-hidden="true" />
-                <span>{isAr ? 'شركاء نجاح بإذن الله' : 'Partners in Success'}</span>
-              </span>
+        <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10 relative z-10">
+          <div className="min-h-[640px] xl:min-h-[690px] grid lg:grid-cols-12 items-center gap-10 lg:gap-12 py-14 lg:py-16">
+            {/* Copy Column */}
+            <div className={`lg:col-span-6 ${isAr ? 'text-right' : 'text-left'}`}>
+              <div className="inline-flex items-center gap-2.5 text-[11px] font-extrabold tracking-[0.5px] text-[#5bdcf1] mb-5 before:content-[''] before:w-[22px] before:h-[2px] before:bg-current">
+                {isAr ? 'شركاء نجاح بإذن الله · دعيدر للحلول البرمجية' : 'Partners in Success · Daidar Solutions'}
+              </div>
+
+              <h1 className="text-[36px] sm:text-[48px] xl:text-[60px] font-extrabold leading-[1.32] tracking-[-1.2px] text-white">
+                {isAr ? (
+                  <>
+                    نحوّل أفكارك إلى{' '}
+                    <span className="text-[#50d8ed]">حلول رقمية</span>{' '}
+                    تنمّي أعمالك
+                  </>
+                ) : (
+                  <>
+                    Turning Your Ideas Into{' '}
+                    <span className="text-[#50d8ed]">Digital Solutions</span>{' '}
+                    That Grow
+                  </>
+                )}
+              </h1>
+
+              <p className="text-[#a9bdcd] text-[15px] leading-[2.05] max-w-[525px] mt-5">
+                {isAr
+                  ? 'نطوّر مواقع إلكترونية ومتاجر رقمية وأنظمة إدارة أعمال متكاملة (ERP / CRM)، مصممة خصيصًا لاحتياجات مشروعك لتساعدك على تنظيم العمل والوصول إلى عملاء أكثر بثقة.'
+                  : 'We engineer custom websites, online stores, and integrated ERP/CRM business systems tailored to your operations—helping you organize work and grow with confidence.'}
+              </p>
+
+              {/* Primary & Secondary Architectural CTAs */}
+              <div className="flex flex-wrap items-center gap-3 mt-7">
+                <Link
+                  href={`/${locale}/request`}
+                  id="hero-request-btn"
+                  className="inline-flex items-center justify-center gap-3 min-h-[50px] px-6 rounded-[9px] bg-[#08bde1] hover:bg-[#5adaee] text-[#081525] text-[13px] font-extrabold transition-all hover:-translate-y-0.5"
+                >
+                  <span>{isAr ? 'ابدأ مشروعك الآن' : 'Start Your Project'}</span>
+                  <ArrowIcon size={17} />
+                </Link>
+                <Link
+                  href={`/${locale}/portfolio`}
+                  id="hero-portfolio-btn"
+                  className="inline-flex items-center justify-center gap-3 min-h-[50px] px-6 rounded-[9px] border border-white/20 bg-white/[0.04] hover:bg-white/[0.1] text-white text-[13px] font-extrabold transition-all hover:-translate-y-0.5"
+                >
+                  <span>{isAr ? 'استكشف أعمالنا' : 'Explore Our Work'}</span>
+                </Link>
+              </div>
+
+              {/* Clean Footnotes */}
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5 mt-8 text-[11px] text-[#b4c7d4]">
+                {footnotes.map(({ icon: Icon, label }) => (
+                  <span key={label} className="inline-flex items-center gap-2">
+                    <Icon size={15} className="text-[#5ddcef] shrink-0" aria-hidden="true" />
+                    <span>{label}</span>
+                  </span>
+                ))}
+              </div>
             </div>
 
-            {/* Fluid 60–72px Desktop Headline */}
-            <h1 className="text-[2.25rem] sm:text-[3.25rem] xl:text-[4.15rem] font-black leading-[1.16] text-white tracking-tight text-balance">
-              {isAr ? (
-                <>
-                  نحوّل أفكارك إلى{' '}
-                  <span className="block mt-2 bg-gradient-to-l from-[#38D5FF] via-[#7ee5ff] to-[#0099DC] bg-clip-text text-transparent">
-                    حلول رقمية تنمّي أعمالك
+            {/* Architectural Daidar Hub Workspace Visual */}
+            <div className="lg:col-span-6 relative py-6 lg:py-8" dir="ltr">
+              {/* Main Workspace Frame */}
+              <div className="relative flex rounded-[13px] border border-white/25 bg-[#f7fafc] text-[#11263c] shadow-[0_35px_90px_rgba(0,0,0,0.45)] overflow-hidden lg:transform lg:[transform:perspective(1200px)_rotateY(5deg)_rotateX(1.5deg)]">
+                {/* Dark Left Rail */}
+                <div className="w-[54px] sm:w-[60px] bg-[#10263b] py-5 px-2.5 flex flex-col items-center gap-5 text-[#6c8fa7] shrink-0">
+                  <div className="grid place-items-center w-8 h-8 rounded-[7px] border border-[#37cee5] text-white font-extrabold text-sm mb-2">
+                    D
+                  </div>
+                  <span className="grid place-items-center w-8 h-8 rounded-[7px] bg-[#0a485d] text-[#34d9f3]">
+                    <LayoutGrid size={16} />
                   </span>
-                </>
-              ) : (
-                <>
-                  Turning Your Ideas Into{' '}
-                  <span className="block mt-2 bg-gradient-to-r from-[#38D5FF] via-[#7ee5ff] to-[#0099DC] bg-clip-text text-transparent">
-                    Digital Solutions That Grow
-                  </span>
-                </>
-              )}
-            </h1>
+                  <Store size={16} />
+                  <BarChart3 size={16} />
+                  <Users size={16} />
+                  <Settings size={16} className="mt-auto" />
+                </div>
 
-            {/* Subtitle 18–20px */}
-            <p className="text-base sm:text-[19px] text-[#cce2f8] leading-[1.85] max-w-2xl font-medium">
-              {isAr
-                ? 'نطوّر مواقع إلكترونية ومتاجر رقمية وأنظمة إدارة أعمال متكاملة، مصممة خصيصًا لاحتياجات مشروعك، لتساعدك على تنظيم أعمالك والوصول إلى عملاء أكثر والنمو بثقة.'
-                : 'We engineer websites, online stores, and integrated business management systems tailored specifically to your operations—helping you organize work, reach more customers, and scale with confidence.'}
-            </p>
+                {/* Workspace Body */}
+                <div className="flex-1 min-w-0 p-4 sm:p-5" dir={isAr ? 'rtl' : 'ltr'}>
+                  {/* Top Bar */}
+                  <div className="flex items-center justify-between border-b border-[#dfe7ed] pb-3 text-[10px]">
+                    <strong className="font-mono text-[12px] text-[#11263c]" dir="ltr">
+                      Daidar Hub
+                    </strong>
+                    <div className="flex items-center gap-1.5" aria-hidden="true">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#ccd8e2]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#ccd8e2]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#ccd8e2]" />
+                    </div>
+                  </div>
 
-            {/* Primary & Secondary CTAs (52–54px Height) */}
-            <div className="flex flex-wrap items-center gap-3.5 pt-2">
-              <Link
-                href={`/${locale}/request`}
-                id="hero-request-btn"
-                className="inline-flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-l from-[#0099DC] to-[#22b8f5] hover:from-[#0086c4] hover:to-[#38D5FF] px-8 h-[54px] text-[15px] font-extrabold text-white shadow-[0_14px_34px_rgba(0,153,220,0.45)] transition-all hover:-translate-y-0.5 active:scale-[0.98]"
-              >
-                <Send size={16} />
-                <span>{isAr ? 'ابدأ مشروعك الآن' : 'Start Your Project'}</span>
-              </Link>
-              <Link
-                href={`/${locale}/portfolio`}
-                id="hero-portfolio-btn"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/[0.08] hover:bg-white/[0.16] px-7 h-[54px] text-[15px] font-extrabold text-white backdrop-blur-md transition-all hover:-translate-y-0.5 active:scale-[0.98]"
-              >
-                <span>{isAr ? 'استكشف أعمالنا' : 'Explore Our Work'}</span>
-                <ArrowIcon size={16} className="text-[#38D5FF]" />
-              </Link>
-            </div>
-          </div>
+                  {/* Greeting */}
+                  <div className="flex items-center justify-between gap-2 my-3.5">
+                    <div>
+                      <h2 className="text-[12px] sm:text-[13px] font-extrabold text-[#11263c]">
+                        {isAr ? 'مساحة عمل دعيدر الموحدة' : 'Unified Daidar Workspace'}
+                      </h2>
+                      <p className="text-[9px] text-[#64768a]">
+                        {isAr ? 'إدارة المتاجر والأنظمة والمشاريع من مكان واحد' : 'Stores, systems & projects in one portal'}
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#edf8fc] px-2 py-1 text-[9px] font-bold text-[#08708c]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#11c6a1]" />
+                      {isAr ? 'متصل' : 'Live'}
+                    </span>
+                  </div>
 
-          {/* Large 3D Tech Scene Column */}
-          <div className="lg:col-span-6">
-            <HeroLaptopShowcase locale={locale} />
-          </div>
-        </div>
+                  {/* 3 Mini Metrics */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-[8px] border border-[#e8edf2] bg-white p-2.5">
+                      <span className="block text-[8px] text-[#8a9aab]">{isAr ? 'منصة متجري' : 'Matjari'}</span>
+                      <strong className="block text-[11px] sm:text-[12px] font-extrabold text-[#11263c] mt-1">
+                        {isAr ? '5 ثيمات' : '5 Themes'}
+                      </strong>
+                    </div>
+                    <div className="rounded-[8px] border border-[#e8edf2] bg-white p-2.5">
+                      <span className="block text-[8px] text-[#8a9aab]">{isAr ? 'أنظمة الأعمال' : 'ERP / CRM'}</span>
+                      <strong className="block text-[11px] sm:text-[12px] font-extrabold text-[#0898b0] mt-1">
+                        {isAr ? 'مخصصة' : 'Custom'}
+                      </strong>
+                    </div>
+                    <div className="rounded-[8px] border border-[#e8edf2] bg-white p-2.5">
+                      <span className="block text-[8px] text-[#8a9aab]">{isAr ? 'الأدوات' : 'Free Tools'}</span>
+                      <strong className="block text-[11px] sm:text-[12px] font-extrabold text-[#11263c] mt-1">
+                        {isAr ? '20 أداة' : '20 Tools'}
+                      </strong>
+                    </div>
+                  </div>
 
-        {/* Section 6: Visually Integrated Client Value Strip (Honest Facts, Seamless Glass Band) */}
-        <div
-          className="mt-10 lg:mt-12 rounded-3xl border border-white/15 bg-white/[0.07] p-4 sm:p-5 shadow-[0_20px_50px_rgba(3,12,28,0.32)]"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
-            {valuePillars.map(({ icon: Icon, title, sub }) => (
-              <div
-                key={title}
-                className="flex items-start gap-3 rounded-2xl bg-white/[0.05] border border-white/10 px-3.5 py-3 hover:bg-white/[0.1] hover:border-[#38D5FF]/40 transition-colors"
-              >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#0099DC]/20 border border-[#38D5FF]/35 text-[#38D5FF]">
-                  <Icon size={19} />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-[13px] font-extrabold text-white leading-snug">{title}</div>
-                  <p className="text-[11.5px] text-[#b4d3f2] mt-0.5 leading-snug">{sub}</p>
+                  {/* Clean Architectural Chart Card */}
+                  <div className="rounded-[9px] border border-[#e6edf2] bg-white p-3 mt-3">
+                    <div className="flex items-center justify-between text-[9px] font-bold text-[#11263c]">
+                      <span>{isAr ? 'مؤشر النشاط الأسبوعي (توضيحي)' : 'Weekly Activity (Illustrative)'}</span>
+                      <span className="text-[#8093a5] font-normal">Cloud Edge</span>
+                    </div>
+                    <div
+                      className="h-[82px] sm:h-[92px] flex items-end gap-2 pt-3"
+                      dir="ltr"
+                      style={{
+                        backgroundImage:
+                          'repeating-linear-gradient(to top, transparent, transparent 22px, #eef3f7 23px)',
+                      }}
+                    >
+                      {chartBars.map((h, i) => (
+                        <span
+                          key={i}
+                          className={`flex-1 rounded-t-[3px] ${
+                            i === chartBars.length - 1
+                              ? 'bg-[#081525]'
+                              : i >= chartBars.length - 3
+                                ? 'bg-[#14bad8]'
+                                : 'bg-[#c6e8f2]'
+                          }`}
+                          style={{ height: `${h}%` }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Status Strip */}
+                  <div className="flex items-center gap-2 rounded-[6px] bg-[#eef8f4] px-2.5 py-2 mt-3 text-[9px] font-semibold text-[#358369]">
+                    <CheckCircle2 size={13} className="shrink-0" />
+                    <span>
+                      {isAr
+                        ? 'بنية سحابية مستقرة على Cloudflare — سرعة وأمان على مدار الساعة'
+                        : 'Reliable Cloudflare edge architecture — fast & secure 24/7'}
+                    </span>
+                  </div>
                 </div>
               </div>
-            ))}
+
+              {/* Subtle Floating Architectural Chips */}
+              <div
+                className="hidden sm:flex items-center gap-3 absolute top-2 -right-3 rounded-[11px] border border-[#386075] bg-[#10283df5] px-3.5 py-2.5 text-white shadow-[0_12px_25px_rgba(0,0,0,0.28)]"
+                dir={isAr ? 'rtl' : 'ltr'}
+              >
+                <Store size={20} className="text-[#43d2ec] shrink-0" />
+                <div>
+                  <strong className="block text-[11px] font-extrabold leading-tight">
+                    {isAr ? 'منصة متجري' : 'Matjari'}
+                  </strong>
+                  <span className="block text-[9px] text-[#8aa9bd]">
+                    {isAr ? 'ابدأ من 200 ج/شهر' : 'From 200 EGP/mo'}
+                  </span>
+                </div>
+              </div>
+
+              <div
+                className="hidden sm:flex items-center gap-3 absolute bottom-1 -left-3 rounded-[11px] border border-[#386075] bg-[#10283df5] px-3.5 py-2.5 text-white shadow-[0_12px_25px_rgba(0,0,0,0.28)]"
+                dir={isAr ? 'rtl' : 'ltr'}
+              >
+                <Blocks size={20} className="text-[#43d2ec] shrink-0" />
+                <div>
+                  <strong className="block text-[11px] font-extrabold leading-tight">
+                    {isAr ? 'دعيدر هب' : 'Daidar Hub'}
+                  </strong>
+                  <span className="block text-[9px] text-[#8aa9bd]">
+                    {isAr ? 'حساب موحد لكل خدماتك' : 'One unified account'}
+                  </span>
+                </div>
+              </div>
+
+              <span className="block text-[9px] text-[#6f8da1] text-center mt-4">
+                {isAr ? 'معاينة توضيحية لواجهة منظومة دعيدر هب' : 'Illustrative preview of the Daidar Hub workspace'}
+              </span>
+            </div>
+          </div>
+
+          {/* Clean Hero Bottom Bar */}
+          <div className="border-t border-white/10 h-[50px] flex items-center justify-between text-[11px] text-[#7690a6]">
+            <a
+              href="#services"
+              className="inline-flex items-center gap-2 hover:text-[#5bdcf1] transition-colors font-semibold"
+            >
+              <ArrowDown size={13} />
+              <span>{isAr ? 'تصفح خدماتنا ومنتجاتنا' : 'Explore services & products'}</span>
+            </a>
+            <span className="font-mono tracking-[1.5px] text-[10px]" dir="ltr">
+              DAIDAR · EGYPT
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Crisp Architectural Trust Bar (Real Client Wordmarks) */}
+      <div className="bg-white dark:bg-[#0c1d31] border-b border-[#dfe7ed] dark:border-[#1c334d] py-7">
+        <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10">
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <span className="text-[11px] font-semibold text-[#8392a0] dark:text-[#89a5bc] max-w-[160px] leading-snug">
+              {isAr ? 'مشاريع حقيقية نفذناها لشركائنا' : 'Real client projects we built'}
+            </span>
+            <div className="flex flex-wrap items-center gap-8 sm:gap-12">
+              <Link
+                href={`/${locale}/portfolio/nilelink-logistics`}
+                className="font-mono text-[18px] font-extrabold tracking-[-0.6px] text-[#70818e] dark:text-[#96b0c7] hover:text-[#081525] dark:hover:text-white transition-colors"
+                dir="ltr"
+              >
+                Nile<span className="font-normal">Link</span>
+              </Link>
+              <Link
+                href={`/${locale}/portfolio/spark-engineering-erp`}
+                className="font-mono text-[16px] font-extrabold tracking-[3.5px] text-[#70818e] dark:text-[#96b0c7] hover:text-[#081525] dark:hover:text-white transition-colors"
+                dir="ltr"
+              >
+                SPARK
+              </Link>
+              <Link
+                href={`/${locale}/portfolio/al-saha-travel-web`}
+                className="text-[19px] font-extrabold text-[#70818e] dark:text-[#96b0c7] hover:text-[#081525] dark:hover:text-white transition-colors"
+              >
+                الساحة ترافل
+              </Link>
+              <Link
+                href={`/${locale}/portfolio/etqan-website`}
+                className="text-[19px] font-extrabold text-[#70818e] dark:text-[#96b0c7] hover:text-[#081525] dark:hover:text-white transition-colors"
+              >
+                أكاديمية إتقان
+              </Link>
+            </div>
           </div>
         </div>
       </div>
-    </section>
+    </>
   )
 }

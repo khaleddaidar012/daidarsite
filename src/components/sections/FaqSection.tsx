@@ -164,19 +164,18 @@ export function FaqSection({ locale }: { locale: Locale }) {
       className="py-20 lg:py-28 bg-[#F4F8FC] dark:bg-[#061326]"
       aria-labelledby="faq-heading"
     >
-      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl px-5 sm:px-8 lg:px-10">
         <ScrollReveal className="text-center max-w-2xl mx-auto mb-12">
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#e6f5fd] dark:bg-[#0d2442] border border-[#bde4fb] dark:border-[#1c3d68] px-4 py-1.5 text-xs font-extrabold text-[#0099DC] dark:text-[#38D5FF] mb-4">
-            <HelpCircle size={13} />
-            {isAr ? 'الأسئلة الشائعة' : 'Frequently Asked Questions'}
-          </span>
+          <div className="daidar-eyebrow justify-center mb-4">
+            <span>{isAr ? 'الأسئلة الشائعة' : 'Frequently Asked Questions'}</span>
+          </div>
           <h2
             id="faq-heading"
-            className="text-3xl sm:text-4xl lg:text-[42px] font-black text-[#071B33] dark:text-[#f0f7ff] leading-[1.18] tracking-tight mb-3"
+            className="text-[28px] sm:text-[36px] lg:text-[42px] font-extrabold text-[#11263c] dark:text-white leading-[1.3] tracking-[-1px] mb-3"
           >
             {isAr ? 'أهم ١٥ سؤالًا قبل أن تبدأ مشروعك' : 'Top 15 Questions Before Starting'}
           </h2>
-          <p className="text-sm sm:text-base text-[#496583] dark:text-[#9cb8d6] leading-relaxed">
+          <p className="text-[14px] sm:text-[15px] text-[#64768a] dark:text-[#96b0c7] leading-[1.95]">
             {isAr
               ? 'إجابات صريحة وواضحة حول التكلفة، مدة التنفيذ، منصة متجري، الملكية، والتوسع والدعم الفني.'
               : 'Clear, honest answers covering pricing, timelines, Matjari stores, ownership, scaling, and ongoing support.'}
@@ -184,7 +183,7 @@ export function FaqSection({ locale }: { locale: Locale }) {
         </ScrollReveal>
 
         {/* Category Filter & Instant Search */}
-        <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0c1d35] border border-[#dce8f5] dark:border-[#1b3457] p-3.5 shadow-sm">
+        <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-[18px] bg-white dark:bg-[#0c1d31] border border-[#dfe7ed] dark:border-[#1c334d] p-3.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {categories.map((cat) => (
               <button
@@ -195,10 +194,10 @@ export function FaqSection({ locale }: { locale: Locale }) {
                   setOpenIndex(null)
                 }}
                 className={clsx(
-                  'rounded-xl px-3.5 py-2 text-xs font-extrabold transition-all cursor-pointer',
+                  'rounded-full px-4 py-2 text-xs font-extrabold transition-all cursor-pointer border',
                   activeCat === cat.id
-                    ? 'bg-[#0099DC] text-white shadow-sm'
-                    : 'bg-[#f4f8fc] dark:bg-[#122949] text-[#425c79] dark:text-[#a8c3e0] hover:bg-[#e4f2fc] dark:hover:bg-[#19355c]'
+                    ? 'bg-[#081525] text-white border-[#081525] dark:bg-[#08bde1] dark:text-[#081525] dark:border-[#08bde1]'
+                    : 'bg-white dark:bg-[#081525] text-[#425c79] dark:text-[#a8c3e0] border-[#dfe7ed] dark:border-[#1c334d] hover:border-[#08bde1]'
                 )}
               >
                 {cat.label}

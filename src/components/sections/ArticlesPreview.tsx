@@ -42,29 +42,28 @@ export function ArticlesPreview({ locale }: { locale: Locale }) {
   return (
     <section
       id="articles"
-      className="py-20 lg:py-28 bg-white dark:bg-[#071528] border-y border-[#e2ecf6] dark:border-[#172e4f]"
+      className="py-20 lg:py-28 bg-white dark:bg-[#081525] border-y border-[#dfe7ed] dark:border-[#1c334d]"
       aria-labelledby="articles-preview-heading"
     >
-      <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8">
-        <ScrollReveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12 lg:mb-14">
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10">
+        <ScrollReveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#e6f5fd] dark:bg-[#0d2442] border border-[#bde4fb] dark:border-[#1c3d68] px-4 py-1.5 text-xs font-extrabold text-[#0099DC] dark:text-[#38D5FF] mb-4">
-              <Sparkles size={13} />
-              {t.articles.sectionLabel}
-            </span>
+            <div className="daidar-eyebrow mb-4">
+              <span>{t.articles.sectionLabel}</span>
+            </div>
             <h2
               id="articles-preview-heading"
-              className="text-3xl sm:text-4xl lg:text-[44px] font-black text-[#071B33] dark:text-[#f0f7ff] leading-[1.18] tracking-tight mb-3"
+              className="text-[28px] sm:text-[36px] lg:text-[42px] font-extrabold text-[#11263c] dark:text-white leading-[1.35] tracking-[-1px] mb-3"
             >
               {t.articles.homeTitle}
             </h2>
-            <p className="text-sm sm:text-base text-[#496583] dark:text-[#9cb8d6] leading-relaxed">
+            <p className="text-[14px] sm:text-[15px] text-[#64768a] dark:text-[#96b0c7] leading-[1.95]">
               {t.articles.homeSubtitle}
             </p>
           </div>
           <Link
             href={`/${locale}/articles`}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#c8dff4] dark:border-[#21416d] bg-[#f4f8fc] dark:bg-[#0e223d] hover:border-[#0099DC] hover:text-[#0099DC] px-5 py-3 text-sm font-extrabold text-[#071B33] dark:text-[#e8f0fb] shadow-sm transition-all whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2.5 rounded-[9px] border border-[#dfe7ed] dark:border-[#1c334d] bg-white dark:bg-[#0c1d31] hover:border-[#08bde1] hover:text-[#0088c2] px-5 h-[46px] text-[13px] font-extrabold text-[#11263c] dark:text-white transition-all whitespace-nowrap shrink-0"
           >
             <span>{t.articles.viewAll}</span>
             <ArrowIcon size={16} />

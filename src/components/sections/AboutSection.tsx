@@ -1,4 +1,4 @@
-import { CheckCircle2, Code2, Globe, Layers, ShoppingBag, Sparkles, Zap } from 'lucide-react'
+import { CheckCircle2, Code2, ShieldCheck, Zap } from 'lucide-react'
 import { getTranslations } from '@/locales'
 import type { Locale } from '@/types'
 
@@ -6,165 +6,114 @@ interface AboutSectionProps {
   locale: Locale
 }
 
-const domainIcons = {
-  websites: Globe,
-  stores: ShoppingBag,
-  systems: Layers,
-} as const
-
 export function AboutSection({ locale }: AboutSectionProps) {
   const t = getTranslations(locale)
-  const isRTL = locale === 'ar'
-  const valueIcons = [CheckCircle2, Zap, Code2]
+  const isAr = locale === 'ar'
+  const valueIcons = [CheckCircle2, Zap, Code2, ShieldCheck]
 
   return (
     <section
       id="about"
-      className="relative py-20 lg:py-24 bg-white dark:bg-[#0d192d] border-b border-[#e2ebf4] dark:border-[#1a2c48] overflow-hidden"
+      className="py-20 lg:py-28 bg-[#f6f8fa] dark:bg-[#0a1a2e] border-y border-[#dfe7ed] dark:border-[#1c334d]"
       aria-labelledby="about-heading"
     >
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-
-          {/* Company Story & Values Side */}
-          <div className={`lg:col-span-6 space-y-6 ${isRTL ? 'lg:order-1 text-right' : 'lg:order-2 text-left'}`}>
-            <div>
-              <span className="inline-flex items-center gap-2 rounded-full bg-[#e6f4fe] dark:bg-[#102542] border border-[#bae6fd]/80 dark:border-[#1e3a5f] px-3.5 py-1 text-xs font-bold text-[#0284c7] dark:text-[#38bdf8] mb-4">
-                {t.about.sectionLabel}
-              </span>
-              <h2
-                id="about-heading"
-                className="text-3xl sm:text-4xl font-extrabold text-[#0f2744] dark:text-[#e8f0fb] leading-snug"
-              >
-                {t.about.title}{' '}
-                <span className="text-[#0284c7] dark:text-[#38bdf8]">
-                  — {t.about.titleHighlight}
-                </span>
-              </h2>
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10">
+        {/* 2-Column Editorial Intro + 4-Tile Identity Board (design-preview) */}
+        <div className="grid lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          {/* Copy Column */}
+          <div className={`lg:col-span-6 ${isAr ? 'text-right' : 'text-left'}`}>
+            <div className="daidar-eyebrow mb-4">
+              <span>{t.about.sectionLabel}</span>
             </div>
+            <h2
+              id="about-heading"
+              className="text-[28px] sm:text-[36px] lg:text-[40px] font-extrabold text-[#11263c] dark:text-white leading-[1.35] tracking-[-1px]"
+            >
+              {t.about.title}{' '}
+              <span className="text-[#0088c2] dark:text-[#5bdcf1]">— {t.about.titleHighlight}</span>
+            </h2>
 
-            <div className="space-y-4 text-[#425874] dark:text-[#9cb8d6] leading-8">
-              <p className="text-base sm:text-[17px] font-medium text-[#1e3452] dark:text-[#d7e6f7]">
+            <div className="space-y-4 mt-5 text-[#64768a] dark:text-[#96b0c7] leading-[2]">
+              <p className="text-[15px] font-semibold text-[#11263c] dark:text-[#dceaf7]">
                 {t.about.paragraph1}
               </p>
-              <p className="text-sm sm:text-[15px]">{t.about.paragraph2}</p>
-            </div>
-
-            {/* Company Core Values */}
-            <div className="grid sm:grid-cols-3 gap-3 pt-2">
-              {t.about.values.map((value, i) => {
-                const Icon = valueIcons[i] ?? CheckCircle2
-                return (
-                  <div
-                    key={value.title}
-                    className="rounded-2xl border border-[#e2ebf4] dark:border-[#1e3456] bg-[#f7fafd] dark:bg-[#12223c] p-4 shadow-sm hover:border-[#7dd3fc] dark:hover:border-[#38bdf8]/50 transition-colors"
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-[#e6f4fe] dark:bg-[#0f2744] text-[#0284c7] dark:text-[#38bdf8] flex items-center justify-center mb-3">
-                      <Icon size={18} />
-                    </div>
-                    <h3 className="font-bold text-[#0f2744] dark:text-[#e8f0fb] text-sm mb-1">
-                      {value.title}
-                    </h3>
-                    <p className="text-xs text-[#4a6080] dark:text-[#94b4d4] leading-6">
-                      {value.description}
-                    </p>
-                  </div>
-                )
-              })}
+              <p className="text-[14px]">{t.about.paragraph2}</p>
             </div>
           </div>
 
-          {/* Institutional Daidar Brand Card Side */}
-          <div className={`lg:col-span-6 ${isRTL ? 'lg:order-2' : 'lg:order-1'}`}>
-            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0b1d36] via-[#0f2b4c] to-[#0a3c68] text-white p-6 sm:p-8 shadow-[0_20px_50px_rgba(11,29,54,0.22)] border border-[#1d416d]">
-              {/* Subtle geometric glow & grid */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 opacity-[0.14]"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(to right, rgba(125,211,252,0.25) 1px, transparent 1px), linear-gradient(to bottom, rgba(125,211,252,0.25) 1px, transparent 1px)',
-                  backgroundSize: '32px 32px',
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-20 end-0 h-56 w-56 rounded-full bg-[#38bdf8]/25 blur-3xl"
-              />
-
-              <div className="relative z-10 space-y-6">
-                {/* Brand Header with Real Daidar Logo + Established 2026 */}
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md p-2.5 flex items-center justify-center flex-shrink-0 shadow-inner">
-                      <img
-                        src="/logo-light.png"
-                        alt={t.about.companyAlt}
-                        width={44}
-                        height={44}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-lg sm:text-xl font-extrabold text-white leading-tight truncate">
-                        {t.about.companyName}
-                      </div>
-                      <div className="text-xs font-semibold text-sky-200/85 mt-1">
-                        {t.about.foundedLabel}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Highlighted Slogan Badge */}
-                  <div className="inline-flex items-center gap-2 rounded-2xl bg-[#38bdf8]/20 border border-[#7dd3fc]/40 px-4 py-2 backdrop-blur-sm">
-                    <Sparkles size={15} className="text-[#7dd3fc] flex-shrink-0" aria-hidden="true" />
-                    <div className="leading-tight">
-                      <span className="block text-[10px] font-semibold text-sky-200/80">
-                        {t.about.sloganLabel}
-                      </span>
-                      <strong className="text-sm font-extrabold text-white">
-                        «{t.about.slogan}»
-                      </strong>
-                    </div>
-                  </div>
+          {/* 4-Tile Architectural Identity Board (design-preview) */}
+          <div className="lg:col-span-6">
+            <div
+              dir="ltr"
+              className="min-h-[360px] sm:min-h-[410px] rounded-[23px] bg-[#e8edf3] dark:bg-[#11243a] p-5 grid grid-cols-12 grid-rows-2 gap-3"
+            >
+              {/* Tile 1: Navy Logo */}
+              <div className="col-span-7 rounded-[14px] bg-[#081525] flex items-center justify-center p-6">
+                <div className="w-[88px] h-[88px] rounded-[15px] bg-white p-2.5 flex items-center justify-center shadow-md">
+                  <img
+                    src="/logo.png"
+                    alt={t.about.companyAlt}
+                    width={68}
+                    height={68}
+                    className="w-full h-full object-contain"
+                  />
                 </div>
+              </div>
 
-                <div className="h-px bg-white/15" />
+              {/* Tile 2: Wordmark */}
+              <div className="col-span-5 rounded-[14px] bg-white dark:bg-[#0c1d31] flex flex-col items-start justify-center p-5">
+                <strong className="font-mono text-[24px] sm:text-[28px] font-extrabold leading-[1.1] tracking-[-1px] text-[#11263c] dark:text-white">
+                  Daidar
+                </strong>
+                <span className="font-mono text-[10px] tracking-[1.5px] text-[#6c8a9c] mt-3 uppercase">
+                  {t.about.foundedLabel}
+                </span>
+              </div>
 
-                {/* 3 Core Domains */}
-                <div className="space-y-3">
-                  <div className="text-xs font-bold text-sky-200/90 tracking-wide">
-                    {t.about.domainsLabel}
-                  </div>
-                  <div className="grid gap-3">
-                    {t.about.domains.map((domain) => {
-                      const DomainIcon =
-                        domainIcons[domain.id as keyof typeof domainIcons] ?? Globe
-                      return (
-                        <div
-                          key={domain.id}
-                          className="flex items-start gap-3.5 rounded-2xl bg-white/[0.08] border border-white/12 p-3.5 backdrop-blur-sm hover:bg-white/[0.12] transition-colors"
-                        >
-                          <div className="w-10 h-10 rounded-xl bg-[#38bdf8]/20 border border-[#7dd3fc]/30 text-[#7dd3fc] flex items-center justify-center flex-shrink-0">
-                            <DomainIcon size={19} />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="font-bold text-sm text-white">
-                              {domain.title}
-                            </div>
-                            <p className="text-xs text-sky-100/80 mt-0.5 leading-relaxed">
-                              {domain.desc}
-                            </p>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
+              {/* Tile 3: Cyan Slogan */}
+              <div
+                dir="rtl"
+                className="col-span-7 rounded-[14px] bg-[#2ac4de] text-[#081525] flex items-center justify-center p-5 text-center text-[20px] sm:text-[23px] font-black leading-snug"
+              >
+                {isAr ? 'شركاء نجاح بإذن الله' : 'Partners in Success'}
+              </div>
+
+              {/* Tile 4: Brand Swatches */}
+              <div className="col-span-5 rounded-[14px] bg-white dark:bg-[#0c1d31] flex items-center justify-center gap-2 p-4">
+                {['#081525', '#11263c', '#0088c2', '#08bde1', '#edf8fc'].map((color) => (
+                  <span
+                    key={color}
+                    aria-hidden="true"
+                    className="h-[52px] w-[22px] rounded-full border border-black/5"
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
               </div>
             </div>
           </div>
+        </div>
 
+        {/* Values Grid (design-preview: crisp white cards) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-12">
+          {t.about.values.map((value, i) => {
+            const Icon = valueIcons[i] ?? CheckCircle2
+            return (
+              <div
+                key={value.title}
+                className="rounded-[17px] border border-[#dfe7ed] dark:border-[#1c334d] bg-white dark:bg-[#0c1d31] p-6"
+              >
+                <span className="grid place-items-center w-10 h-10 rounded-[10px] bg-[#ecf7fb] dark:bg-[#103d50] text-[#0b96b7] dark:text-[#46d6eb]">
+                  <Icon size={19} />
+                </span>
+                <h3 className="text-[17px] font-extrabold text-[#11263c] dark:text-white mt-5 mb-2">
+                  {value.title}
+                </h3>
+                <p className="text-[12.5px] text-[#64768a] dark:text-[#96b0c7] leading-[1.9]">
+                  {value.description}
+                </p>
+              </div>
+            )
+          })}
         </div>
       </div>
     </section>
