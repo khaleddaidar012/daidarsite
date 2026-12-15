@@ -27,7 +27,7 @@ import type {
   FunnelRange,
   WorkspacePayload,
 } from '../types'
-import { StoreFunnelAnalytics } from './StoreFunnelAnalytics'
+import { DashboardSections } from './DashboardSections'
 import { FUNNEL_RANGES, FUNNEL_RANGE_DAYS, funnelRangeLabel, analyticsTimestampMs } from '../../../../shared/funnel-analytics'
 import { formatDate, shortId, translateAuditAction } from '../i18n'
 import { PageHeader, StatCard } from '../ui/Primitives'
@@ -187,6 +187,9 @@ export function OverviewView({
         }
       />
 
+      <DashboardSections adminId={adminId} ar={ar} sections={[
+        { id: 'metrics', label: ar ? 'المؤشرات' : 'Key metrics', content: (
+          <>
       {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -246,13 +249,13 @@ export function OverviewView({
           onClick={() => onNavigate('payments')}
         />
       </div>
-
-      <PaidStoreRevenue locale={locale} paidRevenue={paidRevenue} loading={loading} />
-
-      {/* Main 2-Column Enterprise Grid */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Urgent Action Center */}
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33] xl:col-span-7">
+          </>
+        ) },
+        { id: 'revenue', label: ar ? 'الإيراد الشهري' : 'Monthly revenue', content: (
+          <PaidStoreRevenue locale={locale} paidRevenue={paidRevenue} loading={loading} />
+        ) },
+        { id: 'tasks', label: ar ? 'المهام العاجلة' : 'Urgent actions', content: (
+<section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33]">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white">
@@ -352,9 +355,9 @@ export function OverviewView({
             </div>
           </div>
         </section>
-
-        {/* Real Activity Analytics (Timestamps & Store Orders by Month — No Fake Revenue) */}
-        <section className="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33] xl:col-span-5">
+        ) },
+        { id: 'activity', label: ar ? 'نشاط المنصة' : 'Platform activity', content: (
+<section className="flex flex-col justify-between space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white">
@@ -408,10 +411,9 @@ export function OverviewView({
             {ar ? 'عرض إحصائيات متجري' : 'View Matjari analytics'}
           </button>
         </section>
-      </div>
-
-      <StoreFunnelAnalytics locale={locale} range={range} onRangeChange={setRange} />
-
+        ) },
+        { id: 'audit', label: ar ? 'سجل النشاط' : 'Audit activity', content: (
+          <>
       {/* Recent Audit Activity */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0D1D33]">
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -465,6 +467,9 @@ export function OverviewView({
           </div>
         ))}
       </section>
+          </>
+        ) },
+      ]} />
     </div>
   )
 }

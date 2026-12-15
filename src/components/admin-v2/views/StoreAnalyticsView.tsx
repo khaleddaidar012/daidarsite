@@ -4,8 +4,21 @@ import { useEffect, useState } from 'react'
 import { adminApi } from '../api'
 import type { AdminLocale, StoreAnalyticsPayload } from '../types'
 import { ErrorBanner } from '../ui/Primitives'
+import { StoreFunnelAnalytics } from './StoreFunnelAnalytics'
+import type { FunnelRange } from '../../../../shared/funnel-analytics'
 
-export function StoreAnalyticsView({ locale, paidRevenue, loading }: RevenueProps) {
+export function StoreAnalyticsView(props: RevenueProps) {
+  const [range, setRange] = useState<FunnelRange>('30d')
+  return <StoreFunnelAnalytics
+    locale={props.locale}
+    range={range}
+    onRangeChange={setRange}
+    orders={<StoreOrders locale={props.locale} />}
+    revenue={<PaidStoreRevenue {...props} />}
+  />
+}
+
+function StoreOrders({ locale }: { locale: AdminLocale }) {
   const ar = locale === 'ar'
   const [data, setData] = useState<StoreAnalyticsPayload | null>(null)
   const [failed, setFailed] = useState(false)
@@ -40,7 +53,7 @@ export function StoreAnalyticsView({ locale, paidRevenue, loading }: RevenueProp
 
   return (
     <section className="space-y-5">
-      <PaidStoreRevenue locale={locale} paidRevenue={paidRevenue} loading={loading} />
+
       <dl className="grid gap-3 sm:grid-cols-2">
         {[
           [ar ? 'إجمالي الطلبات المسجلة' : 'Total recorded orders', data.totalOrders],
