@@ -3,6 +3,7 @@ export type { FunnelRange } from '../../../shared/funnel-analytics'
 
 export const ADMIN_TABS = [
   'overview',
+  'analytics',
   'customers',
   'stores',
   'domains',

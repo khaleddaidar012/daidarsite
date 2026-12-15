@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
+  BarChart3,
   Bell,
   ChevronDown,
   ChevronLeft,
@@ -87,6 +88,14 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'payments', labelAr: 'مراجعة المدفوعات', labelEn: 'Payments', icon: <CreditCard className="h-[18px] w-[18px]" />, badgeKey: 'storePayments' },
       { id: 'requests', labelAr: 'مركز الطلبات', labelEn: 'Requests', icon: <Inbox className="h-[18px] w-[18px]" />, badgeKey: 'hubOrders' },
       { id: 'pricing', labelAr: 'التسعير المركزي', labelEn: 'Pricing', icon: <Tag className="h-[18px] w-[18px]" /> },
+    ],
+  },
+  {
+    id: 'analytics',
+    titleAr: 'التحليلات',
+    titleEn: 'Analytics',
+    items: [
+      { id: 'analytics', labelAr: 'إحصائيات متجري', labelEn: 'Matjari Analytics', icon: <BarChart3 className="h-[18px] w-[18px]" /> },
     ],
   },
   {

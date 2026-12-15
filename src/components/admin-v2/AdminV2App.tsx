@@ -29,6 +29,7 @@ import { PaymentsView } from './views/PaymentsView'
 import { RequestsView } from './views/RequestsView'
 import { SettingsView } from './views/SettingsView'
 import { AuditLogsView } from './views/AuditLogsView'
+import { StoreAnalyticsView } from './views/StoreAnalyticsView'
 
 export function AdminV2App({
   locale,
@@ -223,6 +224,8 @@ export function AdminV2App({
             notify={notify}
           />
         )}
+
+        {activeTab === 'analytics' && <StoreAnalyticsView locale={locale} />}
 
         {activeTab === 'stores' && (
           <StoresView

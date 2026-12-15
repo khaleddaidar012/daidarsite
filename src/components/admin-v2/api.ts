@@ -89,7 +89,8 @@ export const adminApi = {
   },
   async getStoreAnalytics(): Promise<StoreAnalyticsPayload> {
     const data = await requestJson<{ analytics?: StoreAnalyticsPayload }>('/api/ecosystem/admin/store/admin/analytics')
-    return data.analytics || { totalOrders: 0, totalProducts: 0, monthMap: {} }
+    if (!data.analytics) throw new Error('Missing store analytics')
+    return data.analytics
   },
   async getStoreFunnel(range: FunnelRange = '30d', includeTest = false): Promise<StoreFunnelPayload | null> {
     const qs = new URLSearchParams({ range, ...(includeTest ? { include_test: '1' } : {}) })

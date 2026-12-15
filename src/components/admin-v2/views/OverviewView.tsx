@@ -96,21 +96,12 @@ export function OverviewView({
     const customers = (workspace?.customers || []).filter((c) => analyticsTimestampMs(c.created_at) >= cutoff)
     const requests = (workspace?.requests || []).filter((r) => analyticsTimestampMs(r.created_at) >= cutoff)
 
-    const monthMap = storeAnalytics?.monthMap || {}
-    const monthKeys = Object.keys(monthMap).sort().slice(-6)
-    const maxVal = Math.max(1, ...monthKeys.map((k) => monthMap[k] || 0))
-
     return {
       newStores: stores.length,
       newCustomers: customers.length,
       newRequests: requests.length,
-      months: monthKeys.map((k) => ({
-        label: k,
-        value: monthMap[k] || 0,
-        pct: Math.round(((monthMap[k] || 0) / maxVal) * 100),
-      })),
     }
-  }, [workspace, storeAnalytics, range])
+  }, [workspace, range])
 
   const urgentItems = [
     {
@@ -406,33 +397,10 @@ export function OverviewView({
             </div>
           </div>
 
-          <div>
-            <p className="mb-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-              {ar ? 'حجم طلبات المتاجر شهريًا (آخر ٦ أشهر)' : 'Monthly store orders (last 6 months)'}
-            </p>
-            {timelineBuckets.months.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500 dark:border-slate-700">
-                {ar ? 'لا توجد بيانات شهرية مسجلة بعد.' : 'No monthly order telemetry yet.'}
-              </div>
-            ) : (
-              <div className="flex h-36 items-end gap-2.5 rounded-xl bg-slate-50 p-3.5 dark:bg-slate-900/60">
-                {timelineBuckets.months.map((m) => (
-                  <div key={m.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                    <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">{m.value}</span>
-                    <div className="flex w-full flex-1 items-end">
-                      <div
-                        style={{ height: `${Math.max(m.pct, 8)}%` }}
-                        className="w-full rounded-t-lg bg-gradient-to-t from-[#008CCF] to-[#38BDF8] transition-all"
-                      />
-                    </div>
-                    <span className="truncate font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr">
-                      {m.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <button type="button" onClick={() => onNavigate('analytics')}
+            className="self-start rounded-lg px-2 py-1 text-sm font-bold text-sky-700 hover:underline dark:text-sky-300">
+            {ar ? 'عرض إحصائيات متجري' : 'View Matjari analytics'}
+          </button>
         </section>
       </div>
 
