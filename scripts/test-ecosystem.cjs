@@ -56,6 +56,10 @@ async function test(){
  const ecosystemAdmin=load('functions/lib/ecosystem-admin.ts',{'../../shared/ecosystem':eco,'../../matjari/functions/api/[[route]]':store,'./hub-admin':{adminHub:async()=>null},'./service-subscriptions':{serviceSubscriptions:async()=>null},'./store':{json:(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}),sameOrigin:()=>true},'../../shared/ecosystem-customer':{customerOverview:async()=>({})}});
  assert.equal((await ecosystemAdmin.ecosystemAdministration(request('store','/api/ecosystem/admin/store/admin/subscription-requests', 'GET',undefined,sCookie),storeEnv)).status,403);
  const adminRequestList=await ecosystemAdmin.ecosystemAdministration(request('store','/api/ecosystem/admin/store/admin/subscription-requests','GET',undefined,paCookie),storeEnv);assert.equal(adminRequestList.status,200);assert.equal((await adminRequestList.json()).requests.length,1);
+ const revenuePath='/api/ecosystem/admin/store/paid-revenue';
+ assert.equal((await ecosystemAdmin.ecosystemAdministration(request('store',revenuePath,'GET',undefined,sCookie),storeEnv)).status,403);
+ const revenue=(env=storeEnv)=>ecosystemAdmin.ecosystemAdministration(request('store',revenuePath,'GET',undefined,paCookie),env).then(data);
+ assert.deepEqual(await revenue(),{active_paid_stores:0,monthly_piastres:0});
  for(const endpoint of ['requests','settings','existing?store_id='+merchant.store.id]){
   const url='/api/ecosystem/admin/store/admin/domains/'+endpoint;
   assert.equal((await ecosystemAdmin.ecosystemAdministration(request('store',url,'GET',undefined,sCookie),storeEnv)).status,403);
@@ -81,6 +85,25 @@ async function test(){
  assert.equal((await ec('store','admin/entitlements',ownerCookie,'POST',{...renew,months:2})).status,409);
  assert.equal(storeDB.sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(merchant.store.id).is_active,1);
  const approval=await ecosystemAdmin.ecosystemAdministration(request('store',`/api/ecosystem/admin/store/admin/subscription-requests/${receiptData.request.id}/review`,'POST',{status:'approved'},paCookie),storeEnv);assert.equal(approval.status,200);assert.equal(storeDB.sqlite.prepare('SELECT is_active FROM stores WHERE id=?').get(merchant.store.id).is_active,1);assert.equal(storeDB.sqlite.prepare('SELECT price FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(merchant.store.id).price,200);
+ assert.deepEqual(await revenue(),{active_paid_stores:1,monthly_piastres:20000});
+ assert.deepEqual(await revenue({...storeEnv,MATJARI_INTERNAL_STORE_IDS:merchant.store.id}),{active_paid_stores:0,monthly_piastres:0});
+ storeDB.sqlite.exec('SAVEPOINT revenue_fixture');
+ try {
+  const current=storeDB.sqlite.prepare('SELECT id FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').get(merchant.store.id);
+  const setStatus=storeDB.sqlite.prepare('UPDATE subscriptions SET status=? WHERE id=?');
+  setStatus.run('trial',current.id);
+  assert.deepEqual(await revenue(),{active_paid_stores:0,monthly_piastres:0});
+  setStatus.run('active',current.id);
+  storeDB.sqlite.prepare("UPDATE subscription_payment_requests SET annual_total=500,due_now=700 WHERE id=?").run(receiptData.request.id);
+  assert.deepEqual(await revenue(),{active_paid_stores:1,monthly_piastres:20000});
+  storeDB.sqlite.prepare("UPDATE subscriptions SET start_date=date('now','-2 months'),end_date=date('now','+1 month') WHERE id=?").run(current.id);
+  storeDB.sqlite.prepare("UPDATE subscription_payment_requests SET reviewed_at=datetime('now','-2 months') WHERE id=?").run(receiptData.request.id);
+  assert.deepEqual(await revenue(),{active_paid_stores:0,monthly_piastres:0});
+  storeDB.sqlite.prepare("UPDATE subscriptions SET start_date=date('now'),notes='Manual activation' WHERE id=?").run(current.id);
+  assert.deepEqual(await revenue(),{active_paid_stores:0,monthly_piastres:0});
+ } finally {
+  storeDB.sqlite.exec('ROLLBACK TO revenue_fixture; RELEASE revenue_fixture');
+ }
  center.sqlite.prepare("DELETE FROM ec_roles WHERE system='hub' AND local_id=? AND role='platform_admin'").run(paUserId);
  await data(await hub.onRequest({request:request('hub','/api/hub/logout','POST',{},linkedCookie),env:hubEnv}));assert.equal((await store.onRequest({request:request('store','/api/auth/session','GET',undefined,sCookie),env:storeEnv})).status,401);
  // PKCE mismatch leaves the legitimate code usable, but never authenticates the attacker.

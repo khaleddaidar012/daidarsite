@@ -32,6 +32,8 @@ import { FUNNEL_RANGES, FUNNEL_RANGE_DAYS, funnelRangeLabel, analyticsTimestampM
 import { formatDate, shortId, translateAuditAction } from '../i18n'
 import { PageHeader, StatCard } from '../ui/Primitives'
 
+import { PaidStoreRevenue } from './StoreAnalyticsView'
+
 type TimeRange = FunnelRange
 
 export function OverviewView({
@@ -39,6 +41,7 @@ export function OverviewView({
   adminId,
   workspace,
   storeAnalytics,
+  paidRevenue,
   notifications,
   loading,
   onRefresh,
@@ -48,6 +51,7 @@ export function OverviewView({
   adminId: string
   workspace: WorkspacePayload | null
   storeAnalytics: StoreAnalyticsPayload | null
+  paidRevenue: { active_paid_stores: number; monthly_piastres: number } | null
   notifications: PendingNotifications
   loading: boolean
   onRefresh: () => void
@@ -242,6 +246,8 @@ export function OverviewView({
           onClick={() => onNavigate('payments')}
         />
       </div>
+
+      <PaidStoreRevenue locale={locale} paidRevenue={paidRevenue} loading={loading} />
 
       {/* Main 2-Column Enterprise Grid */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">

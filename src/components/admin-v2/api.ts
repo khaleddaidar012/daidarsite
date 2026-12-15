@@ -102,6 +102,9 @@ export const adminApi = {
       method: 'POST', body: JSON.stringify(payload),
     })
   },
+  getPaidStoreRevenue() {
+    return requestJson<{ active_paid_stores: number; monthly_piastres: number }>('/api/ecosystem/admin/store/paid-revenue')
+  },
   createMerchant(payload: {
     store_name: string
     activity_type: string

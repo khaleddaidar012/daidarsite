@@ -46,6 +46,7 @@ export function AdminV2App({
 
   const [workspace, setWorkspace] = useState<WorkspacePayload | null>(null)
   const [storeAnalytics, setStoreAnalytics] = useState<StoreAnalyticsPayload | null>(null)
+  const [paidRevenue, setPaidRevenue] = useState<Awaited<ReturnType<typeof adminApi.getPaidStoreRevenue>> | null>(null)
   const [workspaceLoading, setWorkspaceLoading] = useState(true)
   const [workspaceError, setWorkspaceError] = useState('')
   const [notifications, setNotifications] = useState<PendingNotifications>({
@@ -110,15 +111,17 @@ export function AdminV2App({
     setWorkspaceLoading(true)
     setWorkspaceError('')
     try {
-      const [ws, analytics, empReqs, domReqs, transfers] = await Promise.all([
+      const [ws, analytics, empReqs, domReqs, transfers, revenue] = await Promise.all([
         adminApi.getWorkspace(1),
         adminApi.getStoreAnalytics().catch(() => null),
         adminApi.getEmployeeRenewalRequests().catch(() => []),
         adminApi.getDomainRequests().catch(() => []),
         adminApi.getHubTransfers().catch(() => []),
+        adminApi.getPaidStoreRevenue().catch(() => null),
       ])
       setWorkspace(ws)
       setStoreAnalytics(analytics)
+      setPaidRevenue(revenue)
 
       const storePayments = (ws.store_requests || []).filter((r) => r.status === 'pending').length
       const employeeRenewals = empReqs.filter((r) => r.status === 'pending').length
@@ -208,6 +211,7 @@ export function AdminV2App({
             adminId={account.user.id}
             workspace={workspace}
             storeAnalytics={storeAnalytics}
+            paidRevenue={paidRevenue}
             notifications={notifications}
             loading={workspaceLoading}
             onRefresh={() => void loadCoreSummary()}
@@ -225,7 +229,7 @@ export function AdminV2App({
           />
         )}
 
-        {activeTab === 'analytics' && <StoreAnalyticsView locale={locale} />}
+        {activeTab === 'analytics' && <StoreAnalyticsView locale={locale} paidRevenue={paidRevenue} loading={workspaceLoading} />}
 
         {activeTab === 'stores' && (
           <StoresView
