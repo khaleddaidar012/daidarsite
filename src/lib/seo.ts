@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import type { Locale } from '@/types'
+import { STORE_PLANS } from '../../matjari/lib/subscription-plans'
+import { systemManagementPlans } from '@/lib/system-management'
 
 export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || 'https://daidarsoluations.com'
@@ -63,6 +65,10 @@ export function buildWebSiteJsonLd(locale: Locale) {
 
 export function buildMatjariSoftwareJsonLd(locale: Locale) {
   const isArabic = locale === 'ar'
+  const plans = Object.values(STORE_PLANS)
+  const prices = plans.map((p) => p.monthlyPrice)
+  const lowPrice = Math.min(...prices)
+  const highPrice = Math.max(...prices)
   return {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
@@ -73,15 +79,70 @@ export function buildMatjariSoftwareJsonLd(locale: Locale) {
     offers: {
       '@type': 'AggregateOffer',
       priceCurrency: 'EGP',
-      lowPrice: '200',
-      highPrice: '550',
-      offerCount: '3',
+      lowPrice: String(lowPrice),
+      highPrice: String(highPrice),
+      offerCount: String(plans.length),
+      offers: plans.map((plan) => ({
+        '@type': 'Offer',
+        name: isArabic ? `متجري — الباقة ${plan.nameAr}` : `Matjari — ${plan.nameEn} Plan`,
+        price: String(plan.monthlyPrice),
+        priceCurrency: plan.currency,
+        url: `${SITE_URL}/${locale}/pricing`,
+        availability: 'https://schema.org/InStock',
+      })),
     },
     provider: {
       '@type': 'Organization',
       name: isArabic ? BRAND_NAME.ar : BRAND_NAME.en,
       url: SITE_URL,
     },
+  }
+}
+
+export function buildPricingCatalogJsonLd(locale: Locale) {
+  const isArabic = locale === 'ar'
+  const storeOffers = Object.values(STORE_PLANS).map((plan) => ({
+    '@type': 'Offer',
+    name: isArabic
+      ? `منصة متجري — الباقة ${plan.nameAr} (حتى ${plan.activeProductLimit} منتج نشط)`
+      : `Matjari Cloud Store — ${plan.nameEn} Plan (up to ${plan.activeProductLimit} active products)`,
+    price: String(plan.monthlyPrice),
+    priceCurrency: plan.currency,
+    priceSpecification: {
+      '@type': 'UnitPriceSpecification',
+      price: plan.monthlyPrice,
+      priceCurrency: plan.currency,
+      unitCode: 'MON',
+    },
+    url: `${SITE_URL}/${locale}/hub/stores`,
+    availability: 'https://schema.org/InStock',
+  }))
+
+  const managementOffers = systemManagementPlans.map((plan) => ({
+    '@type': 'Offer',
+    name: isArabic
+      ? `خدمة إدارة السيستم اليومية — ${plan.hours} ${plan.hours === 1 ? 'ساعة' : 'ساعات'} يوميًا`
+      : `Daily System Management — ${plan.hours} hr/day`,
+    price: String(plan.price),
+    priceCurrency: 'EGP',
+    priceSpecification: {
+      '@type': 'UnitPriceSpecification',
+      price: plan.price,
+      priceCurrency: 'EGP',
+      unitCode: 'MON',
+    },
+    url: `${SITE_URL}/${locale}/hub`,
+    availability: 'https://schema.org/InStock',
+  }))
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'OfferCatalog',
+    name: isArabic
+      ? 'الأسعار الرسمية لمنصة متجري وخدمات دعيدر للحلول البرمجية في مصر (بالجنيه المصري)'
+      : 'Official Egypt Pricing Catalog — Matjari & Daidar Solutions (EGP)',
+    url: `${SITE_URL}/${locale}/pricing`,
+    itemListElement: [...storeOffers, ...managementOffers],
   }
 }
 

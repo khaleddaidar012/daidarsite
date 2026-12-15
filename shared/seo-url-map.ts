@@ -126,7 +126,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/pricing',
     role: 'pillar',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 108,
     parentSubPath: '',
     owningClusters: ['CL-PRICING-EGYPT', 'CL-PRICING-EGYPT-EN'],
@@ -137,7 +137,7 @@ export const CANONICAL_URL_OWNERS: readonly CanonicalUrlOwner[] = [
   {
     subPath: '/products/daidar-flow',
     role: 'support',
-    status: 'planned',
+    status: 'live',
     plannedWaveTask: 107,
     parentSubPath: '/hub',
     owningClusters: ['CL-PRODUCT-FLOW'],

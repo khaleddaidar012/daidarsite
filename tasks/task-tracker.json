@@ -107,9 +107,9 @@
       "title": "SEO-020: صفحات أسعار مصر الرسمية بالجنيه المصري من المصدر المعتمد",
       "group": "SEO",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 108-seo-authoritative-egp-pricing-pages.md",
-      "notes": "الموجة 2 من خطة SEO"
+      "notes": "مكتمل — /ar/pricing و/en/pricing من المصدر المعتمد STORE_PLANS وsystemManagementPlans + OfferCatalog JSON-LD + تحديث StoreCostTool + خريطة docs/SEO_020_PRICING_FACTS_MAP.md + test-seo-pricing.cjs"
     },
     {
       "id": "SEO-109..113",

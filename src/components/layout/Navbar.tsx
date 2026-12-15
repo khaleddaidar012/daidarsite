@@ -111,6 +111,7 @@ export function Navbar({ locale }: NavbarProps) {
         { icon: ShieldCheck, title: 'تتبع المشاريع', desc: 'متابعة مراحل تنفيذ مشروعك مباشرة', badge: 'متاح الآن', href: '/track' },
         { icon: Sparkles, title: 'الأدوات المجانية (20 أداة)', desc: 'حاسبات أرباح وتكلفة ومولدات ونماذج Excel', badge: 'مجاني', href: `/${locale}/tools` },
         { icon: Layers, title: 'كل منتجات دعيدر (Hub · متجري · Flow)', desc: 'الحالة الفعلية وورقة حقائق كل منتج', badge: 'دليل', href: `/${locale}/products` },
+        { icon: Star, title: 'الأسعار والباقات (مصر · EGP)', desc: 'الأسعار الرسمية المعتمدة بالجنيه المصري', badge: 'أسعار', href: `/${locale}/pricing` },
       ]
     : [
         { icon: Blocks, title: 'Daidar Hub', desc: 'Unified portal for accounts & billing', badge: 'Live', href: withUtm(`/${locale}/hub`) },
@@ -118,6 +119,7 @@ export function Navbar({ locale }: NavbarProps) {
         { icon: ShieldCheck, title: 'Project Tracking', desc: 'Live client milestone portal', badge: 'Live', href: '/track' },
         { icon: Sparkles, title: 'Free Tools (20 Tools)', desc: 'Profit & cost calculators, generators & Excel', badge: 'Free', href: `/${locale}/tools` },
         { icon: Layers, title: 'All Products (Hub · Matjari · Flow)', desc: 'Honest status & factsheets for each product', badge: 'Guide', href: `/${locale}/products` },
+        { icon: Star, title: 'Pricing (Egypt · EGP)', desc: 'Official EGP plans & scoped quotes', badge: 'EGP', href: `/${locale}/pricing` },
       ]
 
   const isActive = (href: string) => {
