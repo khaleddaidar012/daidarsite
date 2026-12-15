@@ -157,6 +157,42 @@
       "notes": "إجمالي الملحمة 104 مهمة عبر 9 مسارات (PART-001..104)"
     },
     {
+      "id": "LEVEL-001..010",
+      "title": "مستويات شركاء دعيدر — الأساس ومحرك الترقية التلقائية وربط العمولات (5 مستويات 20%–30% + Global User ID)",
+      "group": "Daidar Partners",
+      "priority": "P0",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_LEVELS.md",
+      "notes": "LEVEL-001..010: تحليل، Migration، المستويات الافتراضية، العملاء المؤهلين، الترقية التلقائية، ربط Commission Rules Engine، الاستردادات، وسجل الترقيات"
+    },
+    {
+      "id": "LEVEL-011..014",
+      "title": "مستويات شركاء دعيدر — بطاقة المستوى، Progress Bar، صفحة مسار التطور، وإشعارات الترقية",
+      "group": "Daidar Partners",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_LEVELS.md",
+      "notes": "LEVEL-011..014: واجهات المسوق (AR/EN + Light/Dark) وإشعارات الترقية بدون تكرار"
+    },
+    {
+      "id": "LEVEL-015..017",
+      "title": "مستويات شركاء دعيدر — إدارة Super Admin وإصدارات القواعد ومعاينة الأثر وتقارير المستويات",
+      "group": "Daidar Partners",
+      "priority": "P1",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_LEVELS.md",
+      "notes": "LEVEL-015..017: تعديل المستويات والعمولات (20%–30%)، حفظ إصدارات القواعد، وتقارير الإدارة"
+    },
+    {
+      "id": "LEVEL-018..023",
+      "title": "مستويات شركاء دعيدر — اختبارات الصلاحيات والاحتيال والتزامن ودقة العمولات وPlaywright والتسليم",
+      "group": "Daidar Partners",
+      "priority": "P0",
+      "status": "todo",
+      "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_LEVELS.md",
+      "notes": "LEVEL-018..023: اختبارات أمنية ومالية وتزامن وتجاوب ولقطات Playwright وتقرير Preview"
+    },
+    {
       "id": "UX-74",
       "title": "تاسك 74 (P0): إصلاح المدخل العام لتتبع المشاريع من الفوتر دون رابط خاص",
       "group": "UX & Plans",
