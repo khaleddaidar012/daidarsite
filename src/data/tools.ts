@@ -522,6 +522,40 @@ export const FREE_TOOLS: FreeToolItem[] = [
       },
     ],
   },
+  {
+    slug: 'expense-budget-tracker',
+    categoryId: 'commerce',
+    categoryAr: 'حاسبات تجارية للمحلات',
+    categoryEn: 'Commerce Calculators',
+    titleAr: 'حاسبة المصروفات والميزانية والأهداف المالية',
+    titleEn: 'Expense, Budget & Financial Goals Tracker',
+    shortDescAr:
+      'احسب مصروفاتك اليومية والأسبوعية والشهرية والسنوية تلقائيًا، وتابع سقف الميزانية وأهداف الادخار برسومات بيانية تفاعلية وتصدير CSV.',
+    shortDescEn:
+      'Track daily, weekly, monthly, and yearly expenses with interactive charts, monthly budget cap alerts, savings goals, and CSV export.',
+    seoTitleAr: 'حاسبة المصروفات اليومية والشهرية والسنوية والأهداف المالية مجانًا',
+    seoTitleEn: 'Free Daily, Weekly, Monthly & Yearly Expense & Goals Calculator',
+    seoDescAr:
+      'أداة مجانية لحساب المصروفات اليومية والأسبوعية والشهرية والسنوية مع رسومات بيانية (Donut & Bar Charts) وأهداف ادخار وحفظ محلي آمن.',
+    seoDescEn:
+      'Free expense and budget calculator converting daily, weekly, monthly, and yearly spend with interactive charts and savings goals.',
+    badgeAr: 'جديد · رسومات بيانية',
+    badgeEn: 'New · Charts & Goals',
+    faqs: [
+      {
+        qAr: 'كيف تحوّل الأداة المصروف بين اليومي والأسبوعي والشهري والسنوي؟',
+        aAr: 'تُحوّل كل بند إلى معدل يومي موحد ثم تعرض إجمالي إنفاقك تلقائيًا لكل فترة (يومي × 7 أسبوعيًا × 30 شهريًا × 365 سنويًا).',
+        qEn: 'How does the tool convert between daily, weekly, monthly, and yearly?',
+        aEn: 'Every item is normalized to a daily rate and projected across weekly (×7), monthly (×30), and yearly (×365) views automatically.',
+      },
+      {
+        qAr: 'هل تُحفظ بيانات مصروفاتي بأمان؟',
+        aAr: 'نعم، تُحفظ محليًا داخل متصفحك فقط ولا تُرسل إلى أي خادم خارجي، مع إمكانية تصديرها إلى ملف Excel (CSV) في أي وقت.',
+        qEn: 'Is my expense data stored privately?',
+        aEn: 'Yes, all data stays locally in your browser storage and is never sent to a server, with one-click CSV export.',
+      },
+    ],
+  },
 ]
 
 export const LISTED_FREE_TOOLS = FREE_TOOLS.filter((tool) => tool.slug !== 'interest-free-installments-calculator')

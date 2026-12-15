@@ -18,6 +18,7 @@ import {
 } from './UtilityGenerators'
 import { ExcelTemplatesTool } from './ExcelTemplatesTool'
 import { ReadyVsCustomTool, SoftwareNeedsTool } from './DecisionTools'
+import { ExpenseBudgetTrackerTool } from './ExpenseBudgetTrackerTool'
 
 export function ToolRenderer({ slug, locale }: { slug: string; locale: Locale }) {
   switch (slug) {
@@ -61,6 +62,8 @@ export function ToolRenderer({ slug, locale }: { slug: string; locale: Locale })
       return <ExcelTemplatesTool locale={locale} kind="expenses" />
     case 'feasibility-study-template':
       return <ExcelTemplatesTool locale={locale} kind="feasibility" />
+    case 'expense-budget-tracker':
+      return <ExpenseBudgetTrackerTool locale={locale} />
     default:
       return null
   }
