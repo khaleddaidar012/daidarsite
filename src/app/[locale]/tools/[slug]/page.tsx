@@ -70,6 +70,7 @@ export default async function FreeToolDetailPage({ params }: Props) {
       <ToolMeasurement slug={tool.slug} instant={tool.categoryId === "cost" || tool.categoryId === "commerce"} ar={isAr}>
       <ToolShell
         locale={locale}
+        slug={tool.slug}
         category={isAr ? tool.categoryAr : tool.categoryEn}
         title={isAr ? tool.titleAr : tool.titleEn}
         description={isAr ? tool.shortDescAr : tool.shortDescEn}

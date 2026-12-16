@@ -35,9 +35,9 @@
       "title": "مشاركة الأدوات المجانية (أزرار مشاركة وروابط سريعة)",
       "group": "Free Tools & Admin",
       "priority": "P0",
-      "status": "todo",
+      "status": "done",
       "source": "origin/codex/free-tools-seo-plan -> tasks/TOOL-SHARE-01.md",
-      "notes": "مخططة أولًا في tasks/INDEX.md"
+      "notes": "مكتمل — shared/tool-share.ts + ToolShareBar.tsx داخل ToolShell لكل الأدوات (نسخ الرابط، واتساب، فيسبوك، ومشاركة الجهاز عند توفرها بدون معاملات تتبع) + test-p0-ux-tracking-share.cjs"
     },
     {
       "id": "ADMIN-NAV-01",
@@ -251,18 +251,18 @@
       "title": "تاسك 74 (P0): إصلاح المدخل العام لتتبع المشاريع من الفوتر دون رابط خاص",
       "group": "UX & Plans",
       "priority": "P0",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 74-ux-public-project-tracking-entry.md",
-      "notes": "رسالة توجيه واضحة بدل رابط المتابعة غير صالح"
+      "notes": "مكتمل — شاشة تعريفية ودودة «افتح رابط المتابعة الخاص اللي وصلك من دعيدر» عند فتح /track بدون رمز مع مسار لصق الرابط والمساعدة عبر واتساب وفصل حالة الرمز الملغى/غير الصالح"
     },
     {
       "id": "REF-83",
       "title": "تاسك 83 (P0): إصلاح زر معاينة العميل في إدارة المشاريع ليفتح كارت العميل الصحيح",
       "group": "UX & Plans",
       "priority": "P0",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 83-project-client-preview-canonical-routing.md",
-      "notes": "خلل قائم في بطاقة إدارة المشروع"
+      "notes": "مكتمل — توحيد رابط النسخ والمعاينة عبر shared/project-tracking-url.ts مع noopener/noreferrer/no-referrer + تقييد scope في employee.webmanifest إلى /employee لمنع اختطاف روابط /track + معالجة غياب الرمز"
     },
     {
       "id": "UX-75..78",

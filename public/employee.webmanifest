@@ -6,7 +6,7 @@
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/employee",
-  "scope": "/",
+  "scope": "/employee",
   "display": "standalone",
   "background_color": "#f8fafc",
   "theme_color": "#0284c7",

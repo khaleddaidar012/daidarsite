@@ -2,9 +2,11 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Sparkles, Store } from 'lucide-react'
 import type { Locale } from '@/types'
+import { ToolShareBar } from './ToolShareBar'
 
 interface ToolShellProps {
   locale: Locale
+  slug?: string
   category: string
   title: string
   description: string
@@ -14,6 +16,7 @@ interface ToolShellProps {
 
 export function ToolShell({
   locale,
+  slug,
   category,
   title,
   description,
@@ -49,9 +52,11 @@ export function ToolShell({
           </p>
         </header>
 
-        <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c1d36] p-5 sm:p-8 shadow-sm mb-10">
+        <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c1d36] p-5 sm:p-8 shadow-sm mb-6">
           {children}
         </section>
+
+        {slug && <ToolShareBar locale={locale} slug={slug} title={title} />}
 
         {/* Contextual CTA to Matjari / Daidar */}
         <section className="rounded-3xl border border-[#0099DC]/25 bg-gradient-to-br from-[#071B33] via-[#0b294d] to-[#103C68] p-6 sm:p-8 text-white mb-10">
