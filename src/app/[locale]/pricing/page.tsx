@@ -30,6 +30,7 @@ import {
   buildPricingCatalogJsonLd,
 } from '@/lib/seo'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
+import { AeoAnswerBlock } from '@/components/seo/AeoAnswerBlock'
 
 type Props = { params: Promise<{ locale: string }> }
 
@@ -478,6 +479,9 @@ export default async function PricingPage({ params }: Props) {
             ))}
           </div>
         </section>
+
+        {/* AEO Direct Answers (Pricing-specific) */}
+        <AeoAnswerBlock locale={locale} group="pricing" />
 
         {/* Bottom CTA */}
         <section className="rounded-[24px] bg-[#081525] text-white p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-6">

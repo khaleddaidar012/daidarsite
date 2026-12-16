@@ -29,5 +29,8 @@ Disallow: /api/hub/
 Disallow: /api/store/
 Disallow: /api/tracking
 Disallow: /api/visit
+Disallow: /api/seo-events
+Disallow: /api/free-tool-events
 
+# Discovery sitemap (official canonical domain)
 Sitemap: https://daidarsoluations.com/sitemap.xml

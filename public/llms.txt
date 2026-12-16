@@ -1,0 +1,36 @@
+# Daidar Solutions (دعيدر للحلول البرمجية)
+# Experimental public discovery summary (GEO / SEO-070).
+# Note: Not a search ranking guarantee or sitemap replacement. Public routes only.
+
+> Daidar Solutions is an Egyptian software engineering company based in Damietta serving businesses across Egypt. We build ready-to-launch e-commerce stores (Matjari), unified cloud subscriptions (Daidar Hub), retail operations software (Daidar Flow), and custom websites & ERP/CRM systems.
+
+- Official Domain: https://daidarsoluations.com
+- Sitemap: https://daidarsoluations.com/sitemap.xml
+- Languages: Arabic (https://daidarsoluations.com/ar) and English (https://daidarsoluations.com/en)
+- Service Region: Damietta & all governorates of Egypt
+
+## Core Public Pages
+- [Home (Arabic)](https://daidarsoluations.com/ar)
+- [Home (English)](https://daidarsoluations.com/en)
+- [Official EGP Pricing](https://daidarsoluations.com/ar/pricing)
+- [Matjari — Ready E-Commerce Platform in Egypt](https://daidarsoluations.com/ar/products/matjari)
+- [Daidar Hub — Unified Account & Subscriptions](https://daidarsoluations.com/ar/products/daidar-hub)
+- [Daidar Flow — Sales & Inventory System](https://daidarsoluations.com/ar/products/daidar-flow)
+- [Software Services](https://daidarsoluations.com/ar/services)
+- [Egypt Industry Solutions](https://daidarsoluations.com/ar/industries)
+- [Damietta Local Software Services](https://daidarsoluations.com/ar/local/damietta)
+- [E-Commerce Platforms Comparison in Egypt](https://daidarsoluations.com/ar/compare/ecommerce-platforms-egypt)
+- [Portfolio & Case Studies](https://daidarsoluations.com/ar/portfolio)
+- [Free Business Tools & Calculators](https://daidarsoluations.com/ar/tools)
+- [Knowledge & Articles Hub](https://daidarsoluations.com/ar/articles)
+- [Request a Quote](https://daidarsoluations.com/ar/request)
+
+## Verified Pricing Facts (EGP)
+- Matjari Online Store: 200 EGP/mo (100 active products), 350 EGP/mo (300 active products), 550 EGP/mo (500 active products); 14-day free trial; 0% sales commission; 5 store themes; installable PWA.
+- Daily System Management (Daidar Hub): 800 / 1,200 / 1,600 EGP/mo.
+- Daidar Flow (manual activation tier): 350 EGP/mo.
+- Custom websites, mobile apps, and ERP/CRM systems: quoted in writing after scoping requirements.
+
+## Scope & Privacy Notice
+- Only public indexable pages are listed above.
+- Private dashboards, admin panels, employee portals, customer accounts, and internal APIs are disallowed via robots.txt and excluded from discovery.

@@ -167,12 +167,12 @@
     },
     {
       "id": "SEO-157..162",
-      "title": "الموجة 7 SEO: AEO وGEO والسمعة وبوابات الجودة الآلية والاختبار الختامي",
+      "title": "الموجة 7 SEO: AEO وGEO والسمعة وبوابات الجودة الآلية والاختبار الختامي والتسليم (157–162)",
       "group": "SEO",
-      "priority": "P2",
-      "status": "todo",
+      "priority": "P0",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 157..162",
-      "notes": "6 تاسكات ختامية لمنظومة SEO"
+      "notes": "مكتمل — AeoAnswerBlock (157) + public/llms.txt وتحديث robots.txt (158) + خطة Off-page الأخلاقية (159) + بوابة الجودة الموحدة npm run seo:gate (11/11 PASSED) (160) + الاختبارات الشاملة (admin/reviews/portfolio/articles/hub/matjari/tsc/next build 183 صفحة) ودليل الإطلاق والرجوع والتسليم SEO_073/074 (161–162)"
     },
     {
       "id": "PART-MVP",
