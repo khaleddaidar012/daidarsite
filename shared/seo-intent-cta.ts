@@ -27,8 +27,8 @@ export type SeoIntentCtaConfig = {
   note: string
 }
 
-const WHATSAPP_PREFILL_AR = 'https://wa.me/201025673799?text=' + encodeURIComponent('مرحبًا، أحتاج استشارة سريعة حول خدمات ومنتجات دعيدر.')
-const WHATSAPP_PREFILL_EN = 'https://wa.me/201025673799?text=' + encodeURIComponent('Hello, I would like a quick consultation about Daidar services and products.')
+const WHATSAPP_PREFILL_AR = 'https://wa.me/201061532875?text=' + encodeURIComponent('مرحبًا، أحتاج استشارة سريعة حول خدمات ومنتجات دعيدر.')
+const WHATSAPP_PREFILL_EN = 'https://wa.me/201061532875?text=' + encodeURIComponent('Hello, I would like a quick consultation about Daidar services and products.')
 
 export function resolveIntentCta(pageType: SeoIntentPageType, locale: 'ar' | 'en'): SeoIntentCtaConfig {
   const isAr = locale === 'ar'

@@ -6,7 +6,7 @@ import ChatUnreadBadge from '@/components/shared/ChatUnreadBadge'
 import EmployeesManager from './EmployeesManager'
 import ProjectTracker from '@/components/shared/ProjectTracker'
 import AdminClock from './AdminClock'
-import { LayoutDashboard, FolderKanban, Users, Mail, ArrowUpLeft, LogOut, ExternalLink, ShieldCheck, Sparkles, Blocks, Database, MessageCircle, Newspaper, Star } from 'lucide-react'
+import { LayoutDashboard, FolderKanban, Users, Mail, ArrowUpLeft, LogOut, ExternalLink, ShieldCheck, Sparkles, Blocks, Database, MessageCircle, Newspaper, Star, Search } from 'lucide-react'
 import './admin.css'
 import HubAdminManager from './HubAdminManager'
 import D1UsageDashboard from './D1UsageDashboard'
@@ -16,6 +16,7 @@ import AdminNotifications from './AdminNotifications'
 import ArticleEditorManager from '@/components/shared/ArticleEditorManager'
 import ReviewsManager, { AdminReviewLinkBanner } from './ReviewsManager'
 import ProjectsManager from './ProjectsManager'
+import SeoCenterManager from './SeoCenterManager'
 
 import { FreeToolNotifications, FreeToolReport } from './FreeToolAnalytics'
 
@@ -26,6 +27,7 @@ const sections = [
   { id: 'chat', label: 'شات الموظفين', icon: MessageCircle, detail: 'المحادثات الخاصة ومجموعات الفريق' },
   { id: 'tracking', label: 'تتبع المشاريع', icon: FolderKanban, detail: 'الجدول الشهري ومتابعة العملاء' },
   { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard, detail: 'متابعة أداء الموقع' },
+  { id: 'seo', label: 'مركز SEO', icon: Search, detail: 'تكاملات البحث، الكلمات المفتاحية، الصفحات، الفحوصات، والتوصيات' },
   { id: 'projects', label: 'إدارة المشاريع', icon: FolderKanban, detail: 'إدارة معرض الأعمال والصور والترتيب' },
   { id: 'articles', label: 'المقالات', icon: Newspaper, detail: 'إدارة مقالات الموقع والتصنيفات' },
   { id: 'reviews', label: 'إدارة تقييمات العملاء', icon: Star, detail: 'إدارة التقييمات والربط بالمشاريع والرابط المخفي' },
@@ -136,6 +138,7 @@ export default function AdminDashboard() {
         {activeSection === 'free-tools' && <FreeToolReport selected={selectedTool} onSelect={setSelectedTool} />}
         {activeSection === 'articles' && <ArticleEditorManager scope="admin" onUnauthorized={() => setSession(null)} />}
         {activeSection === 'reviews' && <ReviewsManager onUnauthorized={() => setSession(null)} />}
+        {activeSection === 'seo' && <SeoCenterManager onUnauthorized={() => setSession(null)} onOpenArticles={() => navigate('articles')} />}
         <div hidden={activeSection !== 'tracking'}><ProjectTracker /></div><div hidden={activeSection !== 'databases'}><D1UsageDashboard /></div>
         <footer className="admin-footer"><span>دعيدر للحلول البرمجية</span><span>لوحة الإدارة · كل التفاصيل في مكان واحد</span></footer>
       </>}

@@ -61,6 +61,7 @@ export async function handleAdminSeoRequest(
       pendingRecsCount,
       latestSnapshots,
       recentAudits,
+      articlesStats,
     ] = await Promise.all([
       listSeoIntegrations(env),
       getSeoConversionSummary(env, days),
@@ -81,6 +82,13 @@ export async function handleAdminSeoRequest(
         summary_json: string
         created_at: number
       }>(),
+      env.DB!.prepare(
+        `SELECT
+           COUNT(*) AS total,
+           SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) AS published,
+           SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS draft
+         FROM articles`
+      ).first<{ total: number; published: number | null; draft: number | null }>().catch(() => ({ total: 0, published: 0, draft: 0 })),
     ])
 
     return json({
@@ -94,6 +102,9 @@ export async function handleAdminSeoRequest(
         mapped_public_owners: CANONICAL_URL_OWNERS.length,
         open_audit_issues: openIssuesCount?.count || 0,
         pending_recommendations: pendingRecsCount?.count || 0,
+        articles_total: articlesStats?.total || 0,
+        articles_published: articlesStats?.published || 0,
+        articles_draft: articlesStats?.draft || 0,
       },
       latest_snapshots: (latestSnapshots.results || []).map((row) => ({
         ...row,
@@ -383,6 +394,61 @@ export async function handleAdminSeoRequest(
       note: typeof body.note === 'string' ? body.note : '',
     })
     return json(res, res.ok ? 200 : res.status)
+  }
+
+  // 7b. Verified Competitor & Content Gap Observations (SEO-067)
+  if (subpath === 'competitors' && method === 'GET') {
+    const rows = await env.DB!.prepare(
+      "SELECT id, metric_date, country, locale, path, metrics_json, created_at FROM seo_metric_snapshots WHERE provider = 'competitor' ORDER BY created_at DESC LIMIT 60"
+    ).all<{ id: string; metric_date: string; country: string; locale: string; path: string; metrics_json: string; created_at: number }>()
+    return json({
+      observations: (rows.results || []).map((row) => ({
+        id: row.id,
+        observed_date: row.metric_date,
+        country: row.country,
+        locale: row.locale,
+        target_daidar_path: row.path,
+        created_at: row.created_at,
+        ...(JSON.parse(row.metrics_json) as Record<string, unknown>),
+      })),
+    })
+  }
+  if (subpath === 'competitors' && method === 'POST') {
+    if (!rights.seo_manage_keywords && !rights.seo_manage_audits) {
+      return json({ error: 'ليس لديك صلاحية تسجيل ملاحظات المنافسين' }, 403)
+    }
+    const body = await parseJsonBody(request)
+    if (!body) return json({ error: 'بيانات غير صالحة' }, 400)
+    const competitorName = typeof body.competitor_name === 'string' ? body.competitor_name.trim().slice(0, 120) : ''
+    const sourceUrl = typeof body.source_url === 'string' ? body.source_url.trim().slice(0, 240) : ''
+    const gapSummary = typeof body.gap_summary === 'string' ? body.gap_summary.trim().slice(0, 500) : ''
+    const targetPath = typeof body.target_daidar_path === 'string' ? body.target_daidar_path.trim().slice(0, 160) : '/ar'
+    if (!competitorName || !gapSummary) {
+      return json({ error: 'اسم المنافس وملخص الفجوة الموثّقة مطلوبان' }, 422)
+    }
+    if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) {
+      return json({ error: 'رابط المصدر يجب أن يبدأ بـ http:// أو https://' }, 422)
+    }
+    const id = crypto.randomUUID()
+    const now = Date.now()
+    const metricDate = new Date(now).toISOString().slice(0, 10)
+    const payload = {
+      competitor_name: competitorName,
+      source_url: sourceUrl,
+      gap_summary: gapSummary,
+      opportunity_type: typeof body.opportunity_type === 'string' ? body.opportunity_type.slice(0, 48) : 'content_gap',
+      evidence_note: 'ملاحظة عامة موثّقة يدويًا بدون تخمين زيارات أو أسعار غير منشورة',
+    }
+    await env.DB!.prepare(
+      `INSERT INTO seo_metric_snapshots (id, provider, metric_date, country, locale, device, path, query_type, metrics_json, created_at)
+       VALUES (?, 'competitor', ?, 'EG', ?, 'all', ?, 'all', ?, ?)`
+    )
+      .bind(id, metricDate, body.locale === 'en' ? 'en' : 'ar', targetPath, JSON.stringify(payload), now)
+      .run()
+    await recordSeoAuditLog(env, actor, 'seo_competitor_observation_added', 'seo_metric_snapshot', id, {
+      competitor_name: competitorName,
+    })
+    return json({ ok: true, id })
   }
 
   // 8. Employee SEO Permissions (Admin-only)

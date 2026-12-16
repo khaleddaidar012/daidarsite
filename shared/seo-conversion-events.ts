@@ -77,9 +77,13 @@ export function isValidSeoConversionEvent(name: string): name is SeoConversionEv
   return CLIENT_EVENT_SET.has(name) || SERVER_EVENT_SET.has(name)
 }
 
+const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+
 export function containsSeoPii(value: string): boolean {
   if (!value) return false
-  return SEO_PII_PATTERNS.some((pattern) => pattern.test(value))
+  // Strip standard UUIDs before phone-digit detection so random UUID segments never false-positive as phone numbers
+  const withoutUuids = value.replace(UUID_PATTERN, '')
+  return SEO_PII_PATTERNS.some((pattern) => pattern.test(withoutUuids))
 }
 
 export function isPrivateConversionPath(rawPath: string): boolean {

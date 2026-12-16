@@ -161,9 +161,9 @@
       "title": "الموجة 6 SEO: واجهة لوحة DAIDAR SEO Center داخل /admin (149–156)",
       "group": "SEO",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 149..156",
-      "notes": "بناء واجهة SeoCenterManager.tsx المربوطة بـ /api/admin/seo/* لمتابعة النظرة العامة، الكلمات، الصفحات وSERP Preview، الفحوصات، Local، المنافسين، والتوصيات"
+      "notes": "مكتمل — SeoCenterManager.tsx بـ 8 تبويبات داخل /admin (النظرة العامة والتكاملات، الكلمات، الصفحات ومعاينة SERP واسترجاع النسخ، سير عمل المحتوى، الفحص التقني وPSI والتحويلات، SEO المحلي لمصر ودمياط، المنافسون والفجوات، التوصيات بالأدلة) + docs/SEO_061_068_SEO_CENTER_GUIDE.md + test-seo-wave6.cjs"
     },
     {
       "id": "SEO-157..162",
