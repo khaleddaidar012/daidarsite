@@ -199,8 +199,14 @@ export function SoftwareNeedsTool({ locale }: { locale: Locale }) {
 export function ReadyVsCustomTool({ locale }: { locale: Locale }) {
   const isAr = locale === 'ar'
   const [matjariPlan, setMatjariPlan] = useState<200 | 350 | 550>(200)
-  const [customBuild, setCustomBuild] = useState('25000')
+  const [customBuild, setCustomBuild] = useState('10000')
   const [annualMaintenance, setAnnualMaintenance] = useState('4000')
+
+  const CUSTOM_PRESETS = [
+    { value: '10000', ar: 'متجر مخصص عادي', en: 'Standard Custom Store' },
+    { value: '15000', ar: '+ بوابة دفع إلكتروني', en: '+ Payment Gateway' },
+    { value: '20000', ar: '+ ربط شحن ومخزون', en: '+ Shipping & Inventory' },
+  ] as const
 
   const buildCost = Math.max(0, Number(customBuild) || 0)
   const yearlyMaint = Math.max(0, Number(annualMaintenance) || 0)
@@ -214,6 +220,35 @@ export function ReadyVsCustomTool({ locale }: { locale: Locale }) {
 
   return (
     <div className="space-y-6">
+      <div>
+        <span className="block text-sm font-bold mb-2">
+          {isAr ? 'مستوى المتجر المخصص (اختر سريعًا أو عدّل السعر):' : 'Custom Store Tier (Quick Presets or Custom Value):'}
+        </span>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {CUSTOM_PRESETS.map((preset) => {
+            const active = customBuild === preset.value
+            return (
+              <button
+                key={preset.value}
+                type="button"
+                data-tool-event="use"
+                onClick={() => setCustomBuild(preset.value)}
+                className={`rounded-xl border px-3.5 py-2.5 text-start transition-colors ${
+                  active
+                    ? 'border-[#0099DC] bg-[#0099DC]/10 text-[#071B33] dark:text-white'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0099DC]/50'
+                }`}
+              >
+                <div className="text-xs sm:text-sm font-bold">{isAr ? preset.ar : preset.en}</div>
+                <div className="text-sm font-black text-[#0099DC] dark:text-[#38D5FF] mt-0.5">
+                  {fmt(Number(preset.value), isAr)} {cur}
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div>
           <span className="block text-sm font-bold mb-1.5">{isAr ? 'باقة متجري (جاهز)' : 'Matjari Plan (Ready)'}</span>
