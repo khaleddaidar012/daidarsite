@@ -13,6 +13,7 @@ import D1UsageDashboard from './D1UsageDashboard'
 import PasswordVault from './PasswordVault'
 import { KeyRound } from 'lucide-react'
 import AdminNotifications from './AdminNotifications'
+import { CalmPreloader } from '@/components/ui/CalmPreloader'
 import ArticleEditorManager from '@/components/shared/ArticleEditorManager'
 import ReviewsManager, { AdminReviewLinkBanner } from './ReviewsManager'
 import ProjectsManager from './ProjectsManager'
@@ -110,7 +111,7 @@ export default function AdminDashboard() {
   }
   const input = 'w-full rounded-xl border border-slate-300 bg-white text-slate-900 p-3 focus:outline-none focus:ring-2 focus:ring-sky-500'
   const button = 'rounded-xl bg-sky-600 text-white px-5 py-3 font-bold disabled:opacity-50 hover:bg-sky-700'
-  if (loading) return <main dir="rtl" className="min-h-screen grid place-items-center">جارٍ تحميل لوحة الإدارة…</main>
+  if (loading) return <CalmPreloader locale="ar" brand="daidar" fullScreen title="جارٍ تحميل لوحة الإدارة" subtitle="يتم تجهيز إحصائياتك وأدواتك…" />
   return <main dir="rtl" className="admin-workspace min-h-screen text-slate-900">
     <header className="admin-topbar"><div className="admin-topbar-inner"><a href="/admin" className="admin-brand"><img src="/logo.png" alt="دعيدر" /><span>دعيدر<span className="admin-brand-caption">مساحة الإدارة</span></span></a>{session && <nav aria-label="أقسام لوحة الإدارة" className="admin-nav">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-tooltip={label} aria-label={label} aria-current={activeSection === id ? 'page' : undefined} onClick={() => navigate(id)} className={[activeSection === id ? 'active' : '',id==='crm'?'crm-nav-button':''].join(' ')}><Icon size={19} /><span className="admin-nav-label">{label}</span>{id === 'chat' && <ChatUnreadBadge className="admin-unread-badge"/>}{id === 'messages' && unreadMessages > 0 && <span className="admin-unread-badge" aria-label={`${unreadMessages} رسالة غير مقروءة`}>{unreadMessages > 99 ? '99+' : unreadMessages.toLocaleString('ar-EG')}</span>}</button>)}</nav>}<div className="admin-header-actions"><a href="/ar/hub/admin" className="admin-hub-link"><Blocks size={17} /><span>إدارة Hub</span></a><a href="/ar" target="_blank" rel="noreferrer" title="عرض الموقع" aria-label="عرض الموقع"><ExternalLink size={18} /></a>{session && <AdminNotifications onNavigate={navigate} />}{session && <FreeToolNotifications onOpen={(slug) => { setSelectedTool(slug); navigate("free-tools") }} />}{session && <button title="تسجيل الخروج" aria-label="تسجيل الخروج" disabled={busy} onClick={async () => { setBusy(true); try { await api('logout', 'POST'); setSession(null); setActiveSection('overview'); setStats([]); setMessages([]) } catch (e) { handleError(e as Error) } finally { setBusy(false) } }}><LogOut size={18} /></button>}</div></div></header>
     <div className="admin-content max-w-6xl mx-auto">

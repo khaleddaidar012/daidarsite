@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell } from 'lucide-react'
+import { BarChart3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getFreeToolBySlug, FREE_TOOLS } from '@/data/tools'
 
@@ -49,9 +49,17 @@ export function FreeToolNotifications({ onOpen }: { onOpen: (slug: string) => vo
   }
 
   const total = items.reduce((sum, item) => sum + item.count, 0)
-  return <div className="relative">
-    <button type="button" aria-label={`إشعارات الأدوات المجانية، ${total} زيارة جديدة`} aria-expanded={open} onClick={() => setOpen(!open)}>
-      <Bell size={16} aria-hidden /> زيارات الأدوات {total > 0 && <b>{total > 99 ? '99+' : total}</b>}
+  return <div className="admin-notifications">
+    <button
+      type="button"
+      className="admin-notification-bell"
+      title="زيارات الأدوات المجانية"
+      aria-label={`إشعارات الأدوات المجانية، ${total} زيارة جديدة`}
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+    >
+      <BarChart3 size={18} aria-hidden />
+      {total > 0 && <span className="admin-notification-badge">{total > 99 ? '99+' : total}</span>}
     </button>
     {open && <div className="absolute end-0 z-50 mt-2 w-72 max-w-[85vw] space-y-2 rounded-xl border bg-white p-3 text-slate-800 shadow-lg">
       {error && <p role="alert">تعذر تحديث إشعارات الأدوات.</p>}
