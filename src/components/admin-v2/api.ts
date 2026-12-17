@@ -102,6 +102,45 @@ export const adminApi = {
       method: 'POST', body: JSON.stringify(payload),
     })
   },
+  async getMarketingAnalytics(params: {
+    range?: FunnelRange
+    source?: string
+    campaign?: string
+    device?: string
+    internal?: 'exclude' | 'only' | 'include'
+    includeTest?: boolean
+  } = {}) {
+    const qs = new URLSearchParams()
+    if (params.range) qs.set('range', params.range)
+    if (params.source && params.source !== 'all') qs.set('source', params.source)
+    if (params.campaign && params.campaign !== 'all') qs.set('campaign', params.campaign)
+    if (params.device && params.device !== 'all') qs.set('device', params.device)
+    if (params.internal) qs.set('internal', params.internal)
+    if (params.includeTest) qs.set('include_test', '1')
+    const data = await requestJson<{ report?: any }>(`/api/ecosystem/admin/store/admin/marketing-analytics?${qs}`)
+    return data.report || null
+  },
+  classifyMarketingAccount(payload: { user_id: string; classification: string; note?: string }) {
+    return requestJson<{ success: boolean }>('/api/ecosystem/admin/store/admin/marketing-analytics/classify', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  saveCampaignAnalytics(payload: {
+    source: string
+    campaign: string
+    day: string
+    spend_piasters: number
+    impressions?: number | null
+    clicks?: number | null
+    meta_leads?: number | null
+    notes?: string
+  }) {
+    return requestJson<{ success: boolean }>('/api/ecosystem/admin/store/admin/marketing-analytics/campaign', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
   getPaidStoreRevenue() {
     return requestJson<{ active_paid_stores: number; monthly_piastres: number }>('/api/ecosystem/admin/store/paid-revenue')
   },

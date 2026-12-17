@@ -3,6 +3,13 @@ import { currentActor, publicUser, newSession, passwordHash, passwordMatches, di
 import { CRO_PREVIEW_ORIGIN } from '../../../shared/cro-preview';
 import { metaLandingEvent, sendMetaGrowth, sendMetaGrowthOnce, type MetaGrowthEnv } from '../../../shared/growth-meta';
 import { growthReport } from '../../lib/growth-report';
+import {
+  getAdvancedMarketingReport,
+  recordTechError,
+  recordVisitorBehavior,
+  saveAccountClassification,
+  saveCampaignManualEntry,
+} from '../../lib/marketing-analytics';
 import { sanitizeUtmValue } from '../../../shared/utm';
 import { growthContextFromCookies } from '../../../shared/growth-context';
 import { saveGrowthContext } from '../../../shared/growth-server';
@@ -683,6 +690,24 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       const nextStatus = /EXPIRE/i.test(verified.rawStatus) ? 'expired' : /FAIL|DECLIN/i.test(verified.rawStatus) ? 'failed' : /CANCEL/i.test(verified.rawStatus) ? 'cancelled' : 'pending';
       await db.prepare("UPDATE kashier_payment_sessions SET status=?,raw_status=?,updated_at=datetime('now') WHERE id=? AND activated_subscription_id IS NULL").bind(nextStatus, verified.rawStatus, sessionRow.id).run();
       return new Response(JSON.stringify({ success: true, status: nextStatus, raw_status: verified.rawStatus, activated: false, mode: sessionRow.mode }), { headers });
+    }
+    if (path === 'behavior' && method === 'POST') {
+      await rateLimit(db, request, 'behavior', 240, 3600000);
+      const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+      if (!body) return fail('بيانات السلوك غير صالحة', 400);
+      const ctx = growthContextFromCookies(request.headers.get('Cookie') || '');
+      const isInternal = actor?.role === 'super_admin' || body.is_internal === true;
+      const res = await recordVisitorBehavior(db, body, ctx, { isInternal, isTest: Boolean(body.is_test) });
+      return new Response(JSON.stringify({ success: res.ok }), { headers });
+    }
+    if (path === 'tech-error' && method === 'POST') {
+      await rateLimit(db, request, 'tech_error', 120, 3600000);
+      const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+      if (!body) return fail('بيانات الخطأ غير صالحة', 400);
+      const ctx = growthContextFromCookies(request.headers.get('Cookie') || '');
+      const isInternal = actor?.role === 'super_admin' || body.is_internal === true;
+      const res = await recordTechError(db, body, ctx, { isInternal, isTest: Boolean(body.is_test), storeId: actor?.store_id || null });
+      return new Response(JSON.stringify({ success: res.ok, error: res.error }), { status: res.ok ? 200 : 400, headers });
     }
     if (path === 'events' && method === 'POST') {
       await rateLimit(db, request, 'events', 180, 3600000);
@@ -1617,6 +1642,38 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         // The existing timeline remains available before the additive tracking migration.
       }
       return new Response(JSON.stringify({ success: true, funnel: { ...funnel, growth } }), { headers });
+    }
+    if (path === 'admin/marketing-analytics' && method === 'GET') {
+      await ensureM14M15Tables(db);
+      await ensureTrialAndSoftDeleteTables(db);
+      const report = await getAdvancedMarketingReport(db, url);
+      return new Response(JSON.stringify({ success: true, report }), { headers });
+    }
+    if (path === 'admin/marketing-analytics/classify' && method === 'POST') {
+      const input = await request.json().catch(() => ({})) as any;
+      const res = await saveAccountClassification(db, {
+        userId: String(input.user_id || ''),
+        classification: input.classification,
+        note: typeof input.note === 'string' ? input.note : '',
+        adminId: actor?.id || 'super_admin',
+      });
+      if (!res.ok) return fail(res.error || 'تعذر حفظ التصنيف', 400);
+      return Response.json({ success: true }, { headers });
+    }
+    if (path === 'admin/marketing-analytics/campaign' && method === 'POST') {
+      const input = await request.json().catch(() => ({})) as any;
+      const res = await saveCampaignManualEntry(db, {
+        source: String(input.source || ''),
+        campaign: String(input.campaign || ''),
+        day: String(input.day || ''),
+        spend_piasters: Number(input.spend_piasters),
+        impressions: input.impressions !== undefined && input.impressions !== '' ? Number(input.impressions) : null,
+        clicks: input.clicks !== undefined && input.clicks !== '' ? Number(input.clicks) : null,
+        meta_leads: input.meta_leads !== undefined && input.meta_leads !== '' ? Number(input.meta_leads) : null,
+        notes: typeof input.notes === 'string' ? input.notes : '',
+      });
+      if (!res.ok) return fail(res.error || 'تعذر حفظ بيانات الحملة', 400);
+      return Response.json({ success: true }, { headers });
     }
     if (path === 'stores') {
       if (method === 'GET') {

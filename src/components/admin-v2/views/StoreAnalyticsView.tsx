@@ -4,18 +4,16 @@ import { useEffect, useState } from 'react'
 import { adminApi } from '../api'
 import type { AdminLocale, StoreAnalyticsPayload } from '../types'
 import { ErrorBanner } from '../ui/Primitives'
-import { StoreFunnelAnalytics } from './StoreFunnelAnalytics'
-import type { FunnelRange } from '../../../../shared/funnel-analytics'
+import { AdvancedMarketingAnalytics } from './AdvancedMarketingAnalytics'
 
 export function StoreAnalyticsView(props: RevenueProps) {
-  const [range, setRange] = useState<FunnelRange>('30d')
-  return <StoreFunnelAnalytics
-    locale={props.locale}
-    range={range}
-    onRangeChange={setRange}
-    orders={<StoreOrders locale={props.locale} />}
-    revenue={<PaidStoreRevenue {...props} />}
-  />
+  return (
+    <AdvancedMarketingAnalytics
+      locale={props.locale}
+      orders={<StoreOrders locale={props.locale} />}
+      revenue={<PaidStoreRevenue {...props} />}
+    />
+  )
 }
 
 function StoreOrders({ locale }: { locale: AdminLocale }) {

@@ -9,6 +9,10 @@ import { ALLOWED_UTM_KEYS, sanitizeUtmValue, type UtmParams } from './utm';
 
 export const CLIENT_ALLOWED_EVENTS = [
   'campaign_visit',
+  'pricing_viewed',
+  'features_viewed',
+  'reviews_viewed',
+  'video_watched',
   'start_clicked',
   'demo_opened',
   'auth_started',
@@ -50,6 +54,10 @@ export const FUNNEL_STAGE_ORDER: readonly {
   authoritative: 'client' | 'server';
 }[] = [
   { event: 'campaign_visit', labelAr: 'زيارة صفحة الحملة', labelEn: 'Campaign visit', authoritative: 'client' },
+  { event: 'pricing_viewed', labelAr: 'مشاهدة الأسعار', labelEn: 'Pricing viewed', authoritative: 'client' },
+  { event: 'features_viewed', labelAr: 'مشاهدة المميزات', labelEn: 'Features viewed', authoritative: 'client' },
+  { event: 'reviews_viewed', labelAr: 'مشاهدة تقييمات العملاء', labelEn: 'Reviews viewed', authoritative: 'client' },
+  { event: 'video_watched', labelAr: 'مشاهدة الفيديو', labelEn: 'Video watched', authoritative: 'client' },
   { event: 'start_clicked', labelAr: 'ضغط زر البدء', labelEn: 'Start clicked', authoritative: 'client' },
   { event: 'demo_opened', labelAr: 'فتح المتجر التجريبي', labelEn: 'Demo store opened', authoritative: 'client' },
   { event: 'auth_started', labelAr: 'بدء الدخول / التسجيل', labelEn: 'Auth started', authoritative: 'client' },

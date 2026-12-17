@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { User } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { TRIAL_DURATION_DAYS } from '../../lib/store-status';
-import { trackMatjariEvent } from '../services/analytics';
+import { startMatjariBehaviorSession, trackMatjariEvent, type BehaviorTrackerHandle } from '../services/analytics';
 import { captureGrowthContext, growthConsent, setGrowthConsent, type GrowthConsent } from '../../../shared/growth-context';
 import { StoreDraftModal } from './StoreDraftModal';
 import { LandingHeader, LandingHero } from './LandingMasthead';
@@ -41,11 +41,21 @@ export function HeroLandingView({
   const text = (ar: string, en: string) => isArabic ? ar : en;
   const signedIn = hasStore || currentUser?.role === 'super_admin';
 
+  const behaviorRef = useRef<BehaviorTrackerHandle | null>(null);
+
   useEffect(() => {
     trackMatjariEvent('campaign_visit', { meta: { locale } });
+    const tracker = startMatjariBehaviorSession(locale);
+    behaviorRef.current = tracker;
+    return () => {
+      tracker.stop();
+      behaviorRef.current = null;
+    };
   }, [locale]);
 
   const start = (source: string) => {
+    behaviorRef.current?.markStep('start_free');
+    behaviorRef.current?.flush();
     trackMatjariEvent('start_clicked', { meta: { locale, source_cta: source } });
     if (signedIn) onOpenDashboard();
     else if (signInFirst) onOpenSetup();
@@ -53,6 +63,8 @@ export function HeroLandingView({
   };
 
   const demo = onOpenDemo ? (source: string) => {
+    behaviorRef.current?.markStep('demo');
+    behaviorRef.current?.flush();
     onOpenDemo(source);
   } : undefined;
 
