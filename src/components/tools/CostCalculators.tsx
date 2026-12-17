@@ -102,11 +102,11 @@ export function CustomSystemCostTool({ locale }: { locale: Locale }) {
   const [usersTier, setUsersTier] = useState<'small' | 'medium' | 'enterprise'>('medium')
 
   const MODS = [
-    { id: 'crm', ar: 'إدارة العملاء (CRM)', en: 'CRM & Customers', min: 7000, max: 12000 },
-    { id: 'inventory', ar: 'إدارة المخزون والفروع', en: 'Inventory & Branches', min: 9000, max: 16000 },
-    { id: 'invoices', ar: 'الفواتير والحسابات والتقارير', en: 'Invoicing & Accounting', min: 8000, max: 15000 },
-    { id: 'hr', ar: 'الموظفين والحضور والرواتب', en: 'Staff, Attendance & Payroll', min: 7000, max: 13000 },
-    { id: 'portal', ar: 'بوابة عملاء لمتابعة الطلبات', en: 'Customer Self-Service Portal', min: 9000, max: 16000 },
+    { id: 'crm', ar: 'إدارة العملاء (CRM)', en: 'CRM & Customers', min: 2000, max: 2500 },
+    { id: 'inventory', ar: 'إدارة المخزون والفروع', en: 'Inventory & Branches', min: 3000, max: 4000 },
+    { id: 'invoices', ar: 'الفواتير والحسابات والتقارير', en: 'Invoicing & Accounting', min: 3000, max: 4000 },
+    { id: 'hr', ar: 'الموظفين والحضور والرواتب', en: 'Staff, Attendance & Payroll', min: 2500, max: 3500 },
+    { id: 'portal', ar: 'بوابة عملاء لمتابعة الطلبات', en: 'Customer Self-Service Portal', min: 2500, max: 3500 },
   ]
 
   const toggle = (id: string) =>
@@ -114,9 +114,14 @@ export function CustomSystemCostTool({ locale }: { locale: Locale }) {
 
   const modMin = MODS.filter((m) => modules.includes(m.id)).reduce((s, m) => s + m.min, 0)
   const modMax = MODS.filter((m) => modules.includes(m.id)).reduce((s, m) => s + m.max, 0)
-  const mult = usersTier === 'small' ? 1 : usersTier === 'medium' ? 1.2 : 1.5
-  const minTotal = Math.round((8000 + modMin) * mult)
-  const maxTotal = Math.round((14000 + modMax) * mult)
+  const tierBase =
+    usersTier === 'small'
+      ? [1500, 2500]
+      : usersTier === 'medium'
+        ? [5500, 7500]
+        : [9500, 12500]
+  const minTotal = tierBase[0] + modMin
+  const maxTotal = tierBase[1] + modMax
 
   return (
     <div className="space-y-6">
