@@ -17,12 +17,12 @@ export function WebsiteCostTool({ locale }: { locale: Locale }) {
 
   const base =
     siteType === 'landing'
-      ? [3500, 6500]
+      ? [2500, 3500]
       : siteType === 'company'
-        ? [7500, 14000]
-        : [16000, 30000]
-  const addMin = (bilingual ? 1500 : 0) + (cms ? 2500 : 0) + (seoPack ? 1500 : 0)
-  const addMax = (bilingual ? 3000 : 0) + (cms ? 5000 : 0) + (seoPack ? 3000 : 0)
+        ? [5500, 7000]
+        : [9500, 12000]
+  const addMin = (bilingual ? 500 : 0) + (cms ? 1000 : 0) + (seoPack ? 500 : 0)
+  const addMax = (bilingual ? 1000 : 0) + (cms ? 1200 : 0) + (seoPack ? 800 : 0)
   const minTotal = base[0] + addMin
   const maxTotal = base[1] + addMax
   const weeks = siteType === 'landing' ? '1–2' : siteType === 'company' ? '2–3' : '4–6'
