@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Locale } from '@/types'
 import { buildAlternates, buildMatjariSoftwareJsonLd } from '@/lib/seo'
+import { CalmPreloader } from '@/components/ui/CalmPreloader'
 
 type Props = {
   params: Promise<{ locale: string }>
@@ -52,8 +53,15 @@ export default async function MatjariHubPage({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <link rel="stylesheet" href={`/matjari/assets/matjari.css?v=${assetVersion}`} />
+      {entry && <link rel="modulepreload" href={`/matjari/${entry}`} />}
       <div id="root" className="min-h-[70vh] w-full">
-        <main className="mx-auto max-w-4xl px-6 py-16 text-slate-900">
+        <CalmPreloader
+          locale={locale}
+          brand="matjari"
+          title={locale === 'en' ? 'Preparing Matjari' : 'جارٍ تجهيز منصة متجري'}
+          subtitle={locale === 'en' ? 'Loading your storefront experience…' : 'لحظات بسيطة وتكون جاهزًا…'}
+        />
+        <main className="sr-only">
           {locale === 'en' ? (
             <>
               <h1 className="text-3xl font-extrabold tracking-tight">

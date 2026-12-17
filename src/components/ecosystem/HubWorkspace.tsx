@@ -10,6 +10,7 @@ import { AdminV2App } from '@/components/admin-v2/AdminV2App';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildDaidarSupportWhatsAppUrl } from '../../../shared/whatsapp';
+import { CalmPreloader } from '@/components/ui/CalmPreloader';
 import styles from './workspace.module.css';
 type User={id:string;name:string;email:string;platform_admin:boolean};
 type Service={id:string;system:string;title:string;activity?:string;plan:string;status:string;start:number|null;end:number|null;can_access:boolean;offline?:boolean;preview_url?:string|null};
@@ -50,6 +51,9 @@ export default function HubWorkspace({locale,section='home',adminTab}:{locale:'a
  const privatePage=['dashboard','my-services','subscriptions','account','admin'].includes(section);
  if(section==='admin'&&account?.user.platform_admin){
   return <AdminV2App locale={locale} account={account} initialTab={adminTab} />;
+ }
+ if(loading&&privatePage){
+  return <CalmPreloader locale={locale} brand="daidar" fullScreen title={text('جارٍ تجهيز دعيدر هب','Preparing Daidar Hub')} subtitle={text('يتم تحميل حسابك وصلاحياتك…','Loading your account and workspace…')} />;
  }
  return <div className={styles.page} dir={ar?'rtl':'ltr'}><header className={styles.header}><div className={styles.headerInner}><a href={href('home')} className={styles.brand}><span className={styles.brandIcon}><Blocks size={25}/></span>{text('دعيدر هب','Daidar Hub')}</a><nav className={styles.navigation} aria-label={text('التنقل الرئيسي','Main navigation')}><a href={href('home')} aria-current={section==='home'?'page':undefined}>{text('الرئيسية','Home')}</a>{account&&<a href={href('dashboard')}>{text('خدماتي','My services')}</a>}<a href={href('services')}>{text('طلب خدمة جديدة','New service')}</a><a href={`/${ar?'en':'ar'}/hub${section==='home'?'':'/'+section}`} lang={ar?'en':'ar'}><Globe size={17}/><span className="sr-only">{ar?'English':'العربية'}</span></a>{account?<details className={styles.menu}><summary><UserRound size={18} className="inline"/> {account.user.name}</summary><div className={styles.menuPanel}><a href={href('dashboard')}>{text('لوحة التحكم','Dashboard')}</a><a href={href('subscriptions')}>{text('اشتراكاتي','Subscriptions')}</a><a href={href('account')}>{text('حسابي','Account')}</a>{account.user.platform_admin&&<a href={href('admin')}>{text('الإدارة المركزية','Administration')}</a>}<button onClick={()=>void logout()}><LogOut size={15} className="inline"/> {text('تسجيل الخروج','Sign out')}</button></div></details>:!loading&&<><a href={login(section==='admin'?'admin':'dashboard')}>{text('تسجيل الدخول','Sign in')}</a>{section!=='admin'&&<a className={styles.button} href={login('dashboard')+'&mode=signup'}>{text('إنشاء حساب','Create account')}</a>}</>}<a href={`/store-login?lang=${locale}`} className="rounded-xl bg-sky-600 px-3 py-2 text-sm font-bold text-white">{text('دخول أصحاب المتاجر','Store owner login')}</a></nav></div></header><main className={styles.container}>
  {error&&<div role="alert" className={`${styles.notice} ${styles.error}`}><p>{error}</p><button className={styles.button} onClick={()=>void load()}>{text('إعادة المحاولة','Retry')}</button></div>}

@@ -5,6 +5,7 @@ import { Check, Circle, ExternalLink, HelpCircle, Link2, LoaderCircle, MessageCi
 import { useEffect, useState, type FormEvent } from 'react'
 import styles from './tracking.module.css'
 import { statuses } from '@/components/shared/ProjectTracker'
+import { CalmPreloader } from '@/components/ui/CalmPreloader'
 import {
   buildProjectClientTrackPath,
   extractTrackTokenFromInput,
@@ -118,10 +119,13 @@ export default function TrackPage() {
         </div>
 
         {mode === 'loading' && (
-          <div className={`${styles.card} bg-white rounded-3xl p-8 text-center`}>
-            <p role="status" className="text-slate-600 font-semibold">
-              {isAr ? 'جارٍ تحميل حالة المشروع…' : 'Loading project status…'}
-            </p>
+          <div className={`${styles.card} bg-white rounded-3xl p-4`}>
+            <CalmPreloader
+              locale={lang}
+              brand="daidar"
+              title={isAr ? 'جارٍ تحميل حالة المشروع' : 'Loading project status'}
+              subtitle={isAr ? 'يتم التحقق من رابط المتابعة الخاص بك…' : 'Verifying your private tracking link…'}
+            />
           </div>
         )}
 

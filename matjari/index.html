@@ -17,7 +17,21 @@
     <title>دعيدر للحلول البرمجية | منصة متجري</title>
   </head>
   <body class="bg-slate-50 text-slate-900 font-cairo antialiased selection:bg-sky-100 selection:text-sky-900">
-    <div id="root"></div>
+    <div id="root">
+      <style>
+        @keyframes mCalmSlide{0%{transform:translateX(-110%)}50%{transform:translateX(45%)}100%{transform:translateX(210%)}}
+        @keyframes mCalmSpin{to{transform:rotate(360deg)}}
+        .m-calm-wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;background:#f8fafc}
+        .m-calm-ring{width:34px;height:34px;border-radius:9999px;border:2.5px solid rgba(15,23,42,.12);border-top-color:#0284c7;animation:mCalmSpin .85s linear infinite}
+        .m-calm-rail{width:140px;height:3px;border-radius:9999px;background:#e2e8f0;overflow:hidden}
+        .m-calm-bar{width:50%;height:100%;border-radius:9999px;background:linear-gradient(90deg,#0284c7,#38bdf8);animation:mCalmSlide 1.4s cubic-bezier(.4,0,.2,1) infinite}
+        @media (prefers-reduced-motion:reduce){.m-calm-ring,.m-calm-bar{animation:none!important}}
+      </style>
+      <div class="m-calm-wrap" role="status" aria-live="polite" aria-label="Loading">
+        <div class="m-calm-ring"></div>
+        <div class="m-calm-rail"><div class="m-calm-bar"></div></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
