@@ -5,6 +5,7 @@ import type { Locale } from '@/types'
 import { ArticlesIndexClient } from '@/components/articles/ArticlesIndexClient'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { CONTENT_HUB_CLUSTERS } from '@/data/content-hub'
+import { STATIC_SEO_ARTICLES } from '@/data/static-articles'
 import { buildAlternates } from '@/lib/seo'
 
 type Props = {
@@ -85,6 +86,43 @@ export default async function ArticlesPage({ params }: Props) {
               <Arrow size={13} />
             </span>
           </Link>
+        </section>
+
+        {/* Featured Static SEO Guides (100% SSR Indexable) */}
+        <section aria-label={isAr ? 'الأدلة العملية المميزة' : 'Featured Practical Guides'} className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xl font-black text-[#071B33] dark:text-white">
+              {isAr ? 'الأدلة العملية الكاملة للتجارة الإلكترونية في مصر' : 'Complete E-Commerce Guides for Egypt'}
+            </h2>
+            <span className="rounded-full bg-sky-500/10 px-3 py-1 text-xs font-bold text-sky-700 dark:text-sky-300">
+              {isAr ? `${STATIC_SEO_ARTICLES.length} أدلة محدثة` : `${STATIC_SEO_ARTICLES.length} Updated Guides`}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {STATIC_SEO_ARTICLES.map((article) => (
+              <Link
+                key={article.slug}
+                href={`/${locale}/articles/guide/${article.slug}`}
+                className="group rounded-2xl border border-[#dfe7ed] dark:border-[#1c334d] bg-white dark:bg-[#0c1d31] hover:border-[#08bde1] p-5 flex flex-col justify-between gap-3 transition-colors"
+              >
+                <div className="space-y-2">
+                  <span className="inline-block rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                    {isAr ? article.categoryAr : article.categoryEn}
+                  </span>
+                  <h3 className="text-[15px] font-extrabold text-[#11263c] dark:text-white group-hover:text-[#0088c2] leading-snug">
+                    {isAr ? article.titleAr : article.titleEn}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                    {isAr ? article.seoDescAr : article.seoDescEn}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0088c2] dark:text-[#5bdcf1]">
+                  <span>{isAr ? 'اقرأ الدليل كاملًا' : 'Read full guide'}</span>
+                  <Arrow size={13} />
+                </span>
+              </Link>
+            ))}
+          </div>
         </section>
       </div>
       <ArticlesIndexClient locale={locale} />

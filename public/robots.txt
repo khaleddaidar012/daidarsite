@@ -32,5 +32,42 @@ Disallow: /api/visit
 Disallow: /api/seo-events
 Disallow: /api/free-tool-events
 
+# AI Search & Answer Engine Crawlers (public marketing, guides, tools & pricing only)
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /employee
+Disallow: /ar/hub/admin
+Disallow: /en/hub/admin
+Disallow: /ar/hub/dashboard
+Disallow: /en/hub/dashboard
+Disallow: /ar/hub/account
+Disallow: /en/hub/account
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /employee
+Disallow: /ar/hub/admin
+Disallow: /en/hub/admin
+Disallow: /ar/hub/dashboard
+Disallow: /en/hub/dashboard
+Disallow: /ar/hub/account
+Disallow: /en/hub/account
+Disallow: /api/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /employee
+Disallow: /ar/hub/admin
+Disallow: /en/hub/admin
+Disallow: /ar/hub/dashboard
+Disallow: /en/hub/dashboard
+Disallow: /ar/hub/account
+Disallow: /en/hub/account
+Disallow: /api/
+
 # Discovery sitemap (official canonical domain)
 Sitemap: https://daidarsoluations.com/sitemap.xml

@@ -28,7 +28,7 @@ const sections = [
   { id: 'chat', label: 'شات الموظفين', icon: MessageCircle, detail: 'المحادثات الخاصة ومجموعات الفريق' },
   { id: 'tracking', label: 'تتبع المشاريع', icon: FolderKanban, detail: 'الجدول الشهري ومتابعة العملاء' },
   { id: 'overview', label: 'نظرة عامة', icon: LayoutDashboard, detail: 'متابعة أداء الموقع' },
-  { id: 'seo', label: 'مركز SEO', icon: Search, detail: 'تكاملات البحث، الكلمات المفتاحية، الصفحات، الفحوصات، والتوصيات' },
+  { id: 'seo', label: 'محركات البحث والتسويق بالمحتوى', icon: Search, detail: 'الزيارات العضوية، المقالات، الأنشطة، الكلمات المفتاحية، وتكاملات Search Console وGA4' },
   { id: 'projects', label: 'إدارة المشاريع', icon: FolderKanban, detail: 'إدارة معرض الأعمال والصور والترتيب' },
   { id: 'articles', label: 'المقالات', icon: Newspaper, detail: 'إدارة مقالات الموقع والتصنيفات' },
   { id: 'reviews', label: 'إدارة تقييمات العملاء', icon: Star, detail: 'إدارة التقييمات والربط بالمشاريع والرابط المخفي' },

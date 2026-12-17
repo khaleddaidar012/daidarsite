@@ -36,6 +36,18 @@ export const metadata: Metadata = {
     locale: 'ar_EG',
     alternateLocale: 'en_US',
     siteName: 'دعيدر للحلول البرمجية | Daidar Solutions',
+    images: [
+      {
+        url: '/logo.png',
+        width: 512,
+        height: 512,
+        alt: 'دعيدر للحلول البرمجية | Daidar Solutions',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    images: ['/logo.png'],
   },
   robots: {
     index: true,

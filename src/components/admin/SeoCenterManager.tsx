@@ -23,6 +23,8 @@ import {
 import { DAIDAR_BRAND_ENTITY } from '@/data/brand-entity'
 import { CONTENT_HUB_CLUSTERS } from '@/data/content-hub'
 import { INDUSTRY_SOLUTIONS } from '@/data/industries'
+import { STATIC_SEO_ARTICLES } from '@/data/static-articles'
+import { LISTED_FREE_TOOLS } from '@/data/tools'
 
 type Props = {
   onUnauthorized?: () => void
@@ -523,16 +525,33 @@ export default function SeoCenterManager({ onUnauthorized, onOpenArticles }: Pro
   }
 
   return (
-    <section className="space-y-6" aria-label="DAIDAR SEO Center">
+    <section className="space-y-6" aria-label="محركات البحث والتسويق بالمحتوى">
       {/* Honesty & Architecture Banner */}
       <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-3">
           <ShieldCheck className="text-sky-700 shrink-0 mt-0.5" size={20} />
           <div className="text-sm text-slate-800">
-            <strong className="font-extrabold">DAIDAR SEO Center — النطاق الرسمي: https://daidarsoluations.com</strong>
+            <strong className="font-extrabold">محركات البحث والتسويق بالمحتوى — النطاق الرسمي: https://daidarsoluations.com</strong>
             <p className="text-xs text-slate-600 mt-0.5">
               {overview?.data_honesty_notice || 'كل البيانات تعتمد على مصادر حقيقية متصلة فقط؛ لا توجد أرقام تجريبية أو وهمية.'}
             </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span className="rounded-full bg-white border border-sky-200 px-2.5 py-0.5 text-sky-800">
+                أدلة ثابتة مفهرسة: {STATIC_SEO_ARTICLES.length} (AR/EN)
+              </span>
+              <span className="rounded-full bg-white border border-sky-200 px-2.5 py-0.5 text-sky-800">
+                صفحات الأنشطة التجارية: {INDUSTRY_SOLUTIONS.length}
+              </span>
+              <span className="rounded-full bg-white border border-sky-200 px-2.5 py-0.5 text-sky-800">
+                أدوات مجانية: {LISTED_FREE_TOOLS.length}
+              </span>
+              <a
+                href="/ar/hub/admin/analytics"
+                className="rounded-full bg-sky-600 px-2.5 py-0.5 text-white hover:bg-sky-700 transition-colors"
+              >
+                فتح تحليلات متجري والتحويلات ↗
+              </a>
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-2">

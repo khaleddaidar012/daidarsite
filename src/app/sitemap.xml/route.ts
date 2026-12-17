@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getPublishedProjects } from '@/data/projects'
 import { CONTENT_HUB_CLUSTERS } from '@/data/content-hub'
+import { STATIC_SEO_ARTICLES } from '@/data/static-articles'
 import { INDUSTRY_SOLUTIONS } from '@/data/industries'
 import { PRODUCT_PAGES } from '@/data/products'
 import { SERVICE_PAGES } from '@/data/services'
@@ -91,7 +92,13 @@ export async function GET() {
     priority: '0.8',
   }))
 
-  const urls = [...STATIC_ENTRIES, ...productEntries, ...industryEntries, ...clusterEntries, ...serviceEntries, ...toolEntries, ...projectEntries]
+  const staticArticleEntries: SitemapEntry[] = STATIC_SEO_ARTICLES.map((article) => ({
+    subPath: `/articles/guide/${article.slug}`,
+    changefreq: 'monthly',
+    priority: '0.85',
+  }))
+
+  const urls = [...STATIC_ENTRIES, ...productEntries, ...industryEntries, ...clusterEntries, ...staticArticleEntries, ...serviceEntries, ...toolEntries, ...projectEntries]
     .map((entry) => renderEntry(entry, lastmod))
     .join('\n')
 
