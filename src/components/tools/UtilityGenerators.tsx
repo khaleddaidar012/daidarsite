@@ -8,6 +8,57 @@ import { WhatsAppLinkTool } from './WhatsAppLinkTool'
 const fmt = (n: number, isAr: boolean) =>
   new Intl.NumberFormat(isAr ? 'ar-EG' : 'en-EG', { maximumFractionDigits: 2 }).format(n)
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function printCleanHtml(html: string) {
+  const iframe = document.createElement('iframe')
+  iframe.setAttribute('aria-hidden', 'true')
+  iframe.style.position = 'fixed'
+  iframe.style.right = '0'
+  iframe.style.bottom = '0'
+  iframe.style.width = '0'
+  iframe.style.height = '0'
+  iframe.style.border = '0'
+  iframe.style.opacity = '0'
+  iframe.style.pointerEvents = 'none'
+  document.body.appendChild(iframe)
+
+  const doc = iframe.contentDocument || iframe.contentWindow?.document
+  if (!doc || !iframe.contentWindow) {
+    iframe.remove()
+    window.print()
+    return
+  }
+
+  doc.open()
+  doc.write(html)
+  doc.close()
+
+  let cleaned = false
+  const cleanup = () => {
+    if (cleaned) return
+    cleaned = true
+    setTimeout(() => iframe.remove(), 500)
+  }
+
+  iframe.contentWindow.onafterprint = cleanup
+  setTimeout(() => {
+    try {
+      iframe.contentWindow?.focus()
+      iframe.contentWindow?.print()
+    } finally {
+      setTimeout(cleanup, 60000)
+    }
+  }, 200)
+}
+
 export function QrCodeTool({ locale }: { locale: Locale }) {
   const isAr = locale === 'ar'
   const [content, setContent] = useState('https://daidarsoluations.com')
@@ -157,6 +208,119 @@ export function DocumentGeneratorTool({
   const removeItem = (id: number) =>
     setItems((prev) => (prev.length > 1 ? prev.filter((x) => x.id !== id) : prev))
 
+  const handlePrintDocument = () => {
+    const dir = isAr ? 'rtl' : 'ltr'
+    const docTitle = isQuote ? (isAr ? 'عرض سعر' : 'QUOTATION') : isAr ? 'فاتورة بيع' : 'INVOICE'
+    const rowsHtml = items
+      .map(
+        (item, idx) => `
+          <tr>
+            <td class="num">${idx + 1}</td>
+            <td class="desc">${escapeHtml(item.desc || '—')}</td>
+            <td class="center">${item.qty}</td>
+            <td class="end">${escapeHtml(fmt(item.price, isAr))} ${escapeHtml(cur)}</td>
+            <td class="end strong">${escapeHtml(fmt(Math.max(0, item.qty) * Math.max(0, item.price), isAr))} ${escapeHtml(cur)}</td>
+          </tr>
+        `
+      )
+      .join('')
+
+    const html = `<!DOCTYPE html>
+<html lang="${isAr ? 'ar' : 'en'}" dir="${dir}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(docTitle)} - ${escapeHtml(docNo)}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { margin: 0; padding: 0; background: #ffffff; color: #081525; font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif; }
+    .sheet { min-height: 265mm; display: flex; flex-direction: column; justify-content: space-between; }
+    .accent-bar { height: 6px; border-radius: 999px; background: linear-gradient(90deg, #081525 0%, #0088c2 65%, #08bde1 100%); margin-bottom: 22px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 18px; border-bottom: 1.5px solid #dfe7ed; }
+    .seller-name { font-size: 24px; font-weight: 800; color: #081525; margin: 0 0 8px; }
+    .meta-line { font-size: 13px; color: #475569; margin: 3px 0; }
+    .meta-line strong { color: #081525; }
+    .doc-box { text-align: ${isAr ? 'left' : 'right'}; }
+    .doc-badge { display: inline-block; background: #081525; color: #ffffff; font-size: 14px; font-weight: 800; padding: 6px 14px; border-radius: 8px; letter-spacing: 0.4px; }
+    .doc-meta { margin-top: 8px; font-size: 12.5px; color: #475569; line-height: 1.7; }
+    .doc-meta .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: #081525; }
+    table { width: 100%; border-collapse: collapse; margin-top: 22px; font-size: 13px; }
+    thead th { background: #081525; color: #ffffff; font-weight: 700; padding: 10px 12px; text-align: start; }
+    thead th:first-child { border-radius: ${isAr ? '0 8px 8px 0' : '8px 0 0 8px'}; width: 42px; text-align: center; }
+    thead th:last-child { border-radius: ${isAr ? '8px 0 0 8px' : '0 8px 8px 0'}; }
+    thead th.center, tbody td.center { text-align: center; }
+    thead th.end, tbody td.end { text-align: ${isAr ? 'left' : 'right'}; white-space: nowrap; }
+    tbody td { padding: 11px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    tbody tr:nth-child(even) td { background: #f8fafc; }
+    tbody td.num { text-align: center; color: #64748b; font-weight: 700; }
+    tbody td.desc { font-weight: 600; color: #081525; }
+    tbody td.strong { font-weight: 800; color: #081525; }
+    .summary-wrap { display: flex; justify-content: flex-end; margin-top: 22px; }
+    .summary { width: 290px; border: 1.5px solid #dfe7ed; border-radius: 12px; padding: 14px 16px; background: #f8fafc; }
+    .sum-row { display: flex; justify-content: space-between; font-size: 13px; color: #334155; padding: 5px 0; }
+    .sum-row.discount { color: #e11d48; }
+    .sum-total { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1.5px solid #cbd5e1; font-size: 16px; font-weight: 900; color: #081525; }
+    .sum-total .amount { color: #0088c2; }
+    .notes { margin-top: 24px; padding: 12px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; font-size: 12.5px; color: #475569; line-height: 1.7; }
+    .notes-label { font-weight: 800; color: #081525; margin-bottom: 4px; }
+    .powered { margin-top: 28px; padding-top: 12px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 11px; font-weight: 600; color: #94a3b8; letter-spacing: 0.3px; direction: ltr; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div>
+      <div class="accent-bar"></div>
+      <div class="header">
+        <div>
+          <h1 class="seller-name">${escapeHtml(seller || '—')}</h1>
+          <div class="meta-line">${isAr ? 'موجّهة إلى:' : 'Billed To:'} <strong>${escapeHtml(client || '—')}</strong></div>
+        </div>
+        <div class="doc-box">
+          <div class="doc-badge">${escapeHtml(docTitle)}</div>
+          <div class="doc-meta">
+            <div>${isAr ? 'الرقم:' : 'No:'} <span class="mono">${escapeHtml(docNo || '—')}</span></div>
+            <div>${isAr ? 'التاريخ:' : 'Date:'} <span class="mono">${escapeHtml(date || '—')}</span></div>
+            ${isQuote ? `<div>${isAr ? `صالح لمدة ${escapeHtml(validDays)} يومًا` : `Valid for ${escapeHtml(validDays)} days`}</div>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>${isAr ? 'البند' : 'Description'}</th>
+            <th class="center">${isAr ? 'الكمية' : 'Qty'}</th>
+            <th class="end">${isAr ? 'سعر الوحدة' : 'Unit Price'}</th>
+            <th class="end">${isAr ? 'الإجمالي' : 'Total'}</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div class="summary-wrap">
+        <div class="summary">
+          <div class="sum-row"><span>${isAr ? 'المجموع الفرعي' : 'Subtotal'}</span><strong>${escapeHtml(fmt(subtotal, isAr))} ${escapeHtml(cur)}</strong></div>
+          ${discVal > 0 ? `<div class="sum-row discount"><span>${isAr ? 'الخصم' : 'Discount'}</span><strong>-${escapeHtml(fmt(discVal, isAr))} ${escapeHtml(cur)}</strong></div>` : ''}
+          ${taxVal > 0 ? `<div class="sum-row"><span>${isAr ? `الضريبة (${escapeHtml(taxPct)}%)` : `Tax (${escapeHtml(taxPct)}%)`}</span><strong>${escapeHtml(fmt(taxVal, isAr))} ${escapeHtml(cur)}</strong></div>` : ''}
+          <div class="sum-total">
+            <span>${isAr ? 'الإجمالي النهائي' : 'Grand Total'}</span>
+            <span class="amount">${escapeHtml(fmt(grandTotal, isAr))} ${escapeHtml(cur)}</span>
+          </div>
+        </div>
+      </div>
+
+      ${notes.trim() ? `<div class="notes"><div class="notes-label">${isAr ? 'ملاحظات' : 'Notes'}</div><div>${escapeHtml(notes)}</div></div>` : ''}
+    </div>
+
+    <div class="powered">Powered by daidarsoluations</div>
+  </div>
+</body>
+</html>`
+
+    printCleanHtml(html)
+  }
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 print:hidden">
@@ -231,6 +395,15 @@ export function DocumentGeneratorTool({
         )}
       </div>
 
+      <label className="block print:hidden">
+        <span className="block text-xs font-bold mb-1">{isAr ? 'ملاحظات أسفل المستند' : 'Document Notes'}</span>
+        <input
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#081529] px-3 py-2 text-sm"
+        />
+      </label>
+
       {/* Printable Preview Sheet */}
       <div className="rounded-2xl border border-slate-300 dark:border-slate-700 bg-white text-[#071B33] p-6 space-y-5 shadow-sm">
         <div className="flex flex-wrap justify-between items-start gap-4 border-b border-slate-200 pb-4">
@@ -287,12 +460,16 @@ export function DocumentGeneratorTool({
         </div>
 
         {notes && <p className="text-xs text-slate-500 border-t border-slate-100 pt-3">{notes}</p>}
+        <div dir="ltr" className="border-t border-slate-100 pt-3 text-center text-[11px] font-semibold text-slate-400">
+          Powered by daidarsoluations
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-3 print:hidden">
         <button
           type="button"
-          data-tool-event="use" onClick={() => window.print()}
+          data-tool-event="use"
+          onClick={handlePrintDocument}
           className="inline-flex items-center gap-2 rounded-xl bg-[#0099DC] hover:bg-[#0086c4] px-5 py-2.5 text-sm font-extrabold text-white"
         >
           <Printer size={16} />
@@ -332,6 +509,57 @@ export function ProductCatalogTool({ locale }: { locale: Locale }) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {}
+  }
+
+  const handlePrintCatalog = () => {
+    const dir = isAr ? 'rtl' : 'ltr'
+    const cardsHtml = products
+      .map(
+        (p) => `
+          <div class="card">
+            <div>
+              <div class="p-name">${escapeHtml(p.name || '—')}</div>
+              ${p.category ? `<div class="p-cat">${escapeHtml(p.category)}</div>` : ''}
+            </div>
+            <div class="p-price">${escapeHtml(fmt(p.price, isAr))} ${escapeHtml(cur)}</div>
+          </div>
+        `
+      )
+      .join('')
+
+    const html = `<!DOCTYPE html>
+<html lang="${isAr ? 'ar' : 'en'}" dir="${dir}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(storeName || (isAr ? 'كتالوج المنتجات' : 'Product Catalog'))}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { margin: 0; padding: 0; background: #ffffff; color: #081525; font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif; }
+    .sheet { min-height: 265mm; display: flex; flex-direction: column; justify-content: space-between; }
+    .accent-bar { height: 6px; border-radius: 999px; background: linear-gradient(90deg, #081525 0%, #0088c2 65%, #08bde1 100%); margin-bottom: 20px; }
+    .title { font-size: 24px; font-weight: 800; color: #081525; margin: 0 0 18px; padding-bottom: 12px; border-bottom: 1.5px solid #dfe7ed; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .card { border: 1.5px solid #dfe7ed; border-radius: 12px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #f8fafc; page-break-inside: avoid; }
+    .p-name { font-size: 14px; font-weight: 800; color: #081525; }
+    .p-cat { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .p-price { font-size: 15px; font-weight: 900; color: #0088c2; white-space: nowrap; }
+    .powered { margin-top: 28px; padding-top: 12px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 11px; font-weight: 600; color: #94a3b8; letter-spacing: 0.3px; direction: ltr; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div>
+      <div class="accent-bar"></div>
+      <h1 class="title">${escapeHtml(storeName || '—')}</h1>
+      <div class="grid">${cardsHtml}</div>
+    </div>
+    <div class="powered">Powered by daidarsoluations</div>
+  </div>
+</body>
+</html>`
+
+    printCleanHtml(html)
   }
 
   return (
@@ -378,7 +606,7 @@ export function ProductCatalogTool({ locale }: { locale: Locale }) {
           {copied ? <Check size={16} /> : <Copy size={16} />}
           <span>{copied ? (isAr ? 'تم نسخ الكتالوج لواتساب!' : 'Copied for WhatsApp!') : (isAr ? 'نسخ كقائمة لواتساب' : 'Copy WhatsApp List')}</span>
         </button>
-        <button type="button" data-tool-event="use" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-5 py-2.5 text-sm font-bold">
+        <button type="button" data-tool-event="use" onClick={handlePrintCatalog} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-5 py-2.5 text-sm font-bold">
           <Printer size={16} />
           <span>{isAr ? 'طباعة / حفظ PDF' : 'Print / Save PDF'}</span>
         </button>
