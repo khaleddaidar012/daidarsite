@@ -1,5 +1,61 @@
 // Serve only the mapped public storefront on customer domains. Management stays
 // on the configured first-party origin; never accept hostnames from query input.
+
+async function rewriteStorefrontMeta(response: Response, db: any, storeId: string, pageUrl: URL): Promise<Response> {
+ if (!db || !storeId) return response;
+ const contentType = response.headers.get('content-type') || '';
+ if (!contentType.includes('text/html')) return response;
+ let store: { name?: string; activity_type?: string; bio?: string; logo_data?: string } | null = null;
+ try {
+  store = await db.prepare('SELECT name, activity_type, bio, logo_data FROM stores WHERE id = ? LIMIT 1').bind(storeId).first();
+ } catch {
+  return response;
+ }
+ if (!store?.name) return response;
+ const title = String(store.name).trim();
+ const bio = String(store.bio || '').trim();
+ const activity = String(store.activity_type || '').trim();
+ const description = bio || (activity ? `تصفّح منتجات ${title} (${activity}) واطلب مباشرة أونلاين.` : `تصفّح منتجات ${title} واطلب مباشرة أونلاين.`);
+ const hasLogo = Boolean(store.logo_data && String(store.logo_data).trim());
+ const imageUrl = hasLogo ? `${pageUrl.origin}/api/store/icon?store_id=${encodeURIComponent(storeId)}` : '';
+ const canonicalUrl = `${pageUrl.origin}${pageUrl.pathname}`;
+
+ const HTMLRewriterCtor = (globalThis as any).HTMLRewriter;
+ if (typeof HTMLRewriterCtor !== 'function') return response;
+
+ const rewriter = new HTMLRewriterCtor()
+  .on('title', {
+   element(el: any) { el.setInnerContent(title); },
+  })
+  .on('meta', {
+   element(el: any) {
+    const name = (el.getAttribute('name') || '').toLowerCase();
+    const prop = (el.getAttribute('property') || '').toLowerCase();
+    if (name === 'description' || prop === 'og:description' || name === 'twitter:description') {
+     el.setAttribute('content', description);
+    } else if (prop === 'og:title' || name === 'twitter:title' || prop === 'og:site_name') {
+     el.setAttribute('content', title);
+    } else if (prop === 'og:url') {
+     el.setAttribute('content', canonicalUrl);
+    } else if (prop === 'og:image' || name === 'twitter:image') {
+     if (imageUrl) el.setAttribute('content', imageUrl);
+     else el.remove();
+    } else if (prop === 'og:image:alt' || name === 'twitter:image:alt') {
+     if (imageUrl) el.setAttribute('content', title);
+     else el.remove();
+    }
+   },
+  })
+  .on('link[rel="canonical"]', {
+   element(el: any) { el.setAttribute('href', canonicalUrl); },
+  });
+
+ const rewritten = rewriter.transform(response);
+ const headers = new Headers(rewritten.headers);
+ headers.set('Cache-Control', 'public, max-age=300');
+ return new Response(rewritten.body, { status: rewritten.status, statusText: rewritten.statusText, headers });
+}
+
 export async function onRequest(context:any) {
  const {env,request}=context;
  const shortUrl=new URL(request.url);
@@ -21,8 +77,14 @@ export async function onRequest(context:any) {
   if(/^shop-\d+$/.test(slug))return new Response('Store not found',{status:404});
   const row=db?await db.prepare('SELECT store_id FROM store_short_links WHERE slug=? UNION ALL SELECT id AS store_id FROM stores WHERE id=? LIMIT 1').bind(slug,slug).first():null;
   if(!row)return new Response('Store not found',{status:404});
+  const originalUrl=new URL(request.url);
   shortUrl.pathname='/ar/hub/stores';shortUrl.search='';
-  return context.next(new Request(shortUrl,request));
+  const res=await context.next(new Request(shortUrl,request));
+  return rewriteStorefrontMeta(res,db,row.store_id,originalUrl);
+ }
+ if(isPrimaryHost&&/^\/(ar|en)\/hub\/stores\/?$/.test(shortUrl.pathname)&&shortUrl.searchParams.get('view')==='storefront'&&shortUrl.searchParams.get('store_id')){
+  const res=await context.next();
+  return rewriteStorefrontMeta(res,env.ECOSYSTEM_STORE_DB,shortUrl.searchParams.get('store_id')!,shortUrl);
  }
  if(env.DOMAIN_ROUTING_ENABLED!=='1')return context.next();
  const url=new URL(request.url);
@@ -55,8 +117,10 @@ export async function onRequest(context:any) {
  }
  if(url.pathname.startsWith('/.well-known/')||url.pathname.startsWith('/matjari/')||url.pathname.startsWith('/_next/')||url.pathname==='/favicon.ico'||url.pathname==='/matjari-sw.js'||url.pathname==='/matjari.webmanifest'||url.pathname==='/offline-matjari.html')return context.next();
  if(url.pathname==='/'||/^\/(ar|en)\/hub\/stores\/?$/.test(url.pathname)){
+  const originalUrl=new URL(request.url);
   url.pathname='/ar/hub/stores';url.search='';url.searchParams.set('view','storefront');url.searchParams.set('store_id',mapping.store_id);
-  return context.next(new Request(url,request));
+  const res=await context.next(new Request(url,request));
+  return rewriteStorefrontMeta(res,db,mapping.store_id,originalUrl);
  }
  return new Response('Not found',{status:404});
 }
