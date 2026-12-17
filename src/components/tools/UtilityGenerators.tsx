@@ -8,7 +8,7 @@ import { WhatsAppLinkTool } from './WhatsAppLinkTool'
 const fmt = (n: number, isAr: boolean) =>
   new Intl.NumberFormat(isAr ? 'ar-EG' : 'en-EG', { maximumFractionDigits: 2 }).format(n)
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -17,7 +17,7 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;')
 }
 
-function printCleanHtml(html: string) {
+export function printCleanHtml(html: string) {
   const iframe = document.createElement('iframe')
   iframe.setAttribute('aria-hidden', 'true')
   iframe.style.position = 'fixed'

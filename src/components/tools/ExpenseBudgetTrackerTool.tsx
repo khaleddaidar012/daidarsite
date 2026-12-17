@@ -16,6 +16,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import type { Locale } from '@/types'
+import { escapeHtml, printCleanHtml } from './UtilityGenerators'
 
 type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
 type CategoryKey =
@@ -320,6 +321,92 @@ export function ExpenseBudgetTrackerTool({ locale }: { locale: Locale }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
+  const printReport = () => {
+    const dir = isAr ? 'rtl' : 'ltr'
+    const curLabel = isAr ? 'ج.م' : 'EGP'
+    const nFmt = (n: number) =>
+      new Intl.NumberFormat(isAr ? 'ar-EG' : 'en-EG', { maximumFractionDigits: 0 }).format(Math.round(n))
+    const rowsHtml = expenses
+      .map((e, idx) => {
+        const d = toDaily(e.amount, e.frequency)
+        return `
+          <tr>
+            <td class="num">${idx + 1}</td>
+            <td class="desc">${escapeHtml(e.name)}</td>
+            <td>${escapeHtml(isAr ? CATEGORIES[e.category].ar : CATEGORIES[e.category].en)}</td>
+            <td class="end">${escapeHtml(nFmt(d * 30))} ${escapeHtml(curLabel)}</td>
+            <td class="end strong">${escapeHtml(nFmt(d * 365))} ${escapeHtml(curLabel)}</td>
+          </tr>
+        `
+      })
+      .join('')
+
+    const goalsHtml = goals.length
+      ? `<h2 class="sec">${isAr ? 'الأهداف المالية' : 'Financial Goals'}</h2>
+         <div class="goals">${goals
+           .map((g) => {
+             const pct = g.target > 0 ? Math.min(100, Math.round((g.saved / g.target) * 100)) : 0
+             return `<div class="goal"><div><strong>${escapeHtml(g.title)}</strong><span>${escapeHtml(nFmt(g.saved))} / ${escapeHtml(nFmt(g.target))} ${escapeHtml(curLabel)} (${pct}%)</span></div><div class="bar"><div class="fill" style="width:${pct}%"></div></div></div>`
+           })
+           .join('')}</div>`
+      : ''
+
+    const html = `<!DOCTYPE html>
+<html lang="${isAr ? 'ar' : 'en'}" dir="${dir}">
+<head>
+  <meta charset="utf-8" />
+  <title>${isAr ? 'تقرير المصروفات والميزانية' : 'Expense & Budget Report'}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { margin: 0; padding: 0; background: #ffffff; color: #081525; font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif; }
+    .sheet { min-height: 265mm; display: flex; flex-direction: column; justify-content: space-between; }
+    .accent { height: 6px; border-radius: 999px; background: linear-gradient(90deg, #081525 0%, #0088c2 65%, #08bde1 100%); margin-bottom: 18px; }
+    h1 { font-size: 22px; font-weight: 800; margin: 0 0 14px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
+    .kpi { border: 1.5px solid #dfe7ed; border-radius: 10px; padding: 10px 12px; background: #f8fafc; }
+    .kpi span { display: block; font-size: 11px; color: #64748b; font-weight: 700; }
+    .kpi strong { display: block; font-size: 16px; color: #081525; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    thead th { background: #081525; color: #ffffff; padding: 9px 10px; text-align: start; }
+    thead th.end, tbody td.end { text-align: ${isAr ? 'left' : 'right'}; white-space: nowrap; }
+    tbody td { padding: 9px 10px; border-bottom: 1px solid #e2e8f0; }
+    tbody tr:nth-child(even) td { background: #f8fafc; }
+    tbody td.num { text-align: center; color: #64748b; width: 36px; }
+    tbody td.desc, tbody td.strong { font-weight: 700; }
+    .sec { font-size: 15px; font-weight: 800; margin: 20px 0 10px; }
+    .goals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .goal { border: 1px solid #dfe7ed; border-radius: 10px; padding: 10px 12px; font-size: 12px; }
+    .goal > div:first-child { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .bar { height: 7px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    .fill { height: 100%; background: #0088c2; }
+    .powered { margin-top: 24px; padding-top: 10px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 11px; font-weight: 600; color: #94a3b8; direction: ltr; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div>
+      <div class="accent"></div>
+      <h1>${isAr ? 'تقرير المصروفات والميزانية والأهداف' : 'Expense, Budget & Goals Report'}</h1>
+      <div class="kpis">
+        <div class="kpi"><span>${isAr ? 'يومي' : 'Daily'}</span><strong>${escapeHtml(nFmt(totals.daily))} ${escapeHtml(curLabel)}</strong></div>
+        <div class="kpi"><span>${isAr ? 'أسبوعي' : 'Weekly'}</span><strong>${escapeHtml(nFmt(totals.weekly))} ${escapeHtml(curLabel)}</strong></div>
+        <div class="kpi"><span>${isAr ? 'شهري' : 'Monthly'}</span><strong>${escapeHtml(nFmt(totals.monthly))} ${escapeHtml(curLabel)}</strong></div>
+        <div class="kpi"><span>${isAr ? 'سنوي' : 'Yearly'}</span><strong>${escapeHtml(nFmt(totals.yearly))} ${escapeHtml(curLabel)}</strong></div>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>${isAr ? 'البند' : 'Item'}</th><th>${isAr ? 'التصنيف' : 'Category'}</th><th class="end">${isAr ? 'شهري' : 'Monthly'}</th><th class="end">${isAr ? 'سنوي' : 'Yearly'}</th></tr></thead>
+        <tbody>${rowsHtml || `<tr><td colspan="5" style="text-align:center;color:#64748b">${isAr ? 'لا توجد بنود مسجلة' : 'No items recorded'}</td></tr>`}</tbody>
+      </table>
+      ${goalsHtml}
+    </div>
+    <div class="powered">Powered by daidarsoluations</div>
+  </div>
+</body>
+</html>`
+    printCleanHtml(html)
+  }
+
   const maxComparison = Math.max(monthlyIncome, totals.monthly, monthlyBudgetCap, 1)
 
   return (
@@ -363,7 +450,7 @@ export function ExpenseBudgetTrackerTool({ locale }: { locale: Locale }) {
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={printReport}
             className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-[9px] border border-[#dfe7ed] dark:border-[#1c334d] bg-white dark:bg-[#0c1d31] text-xs font-bold text-[#11263c] dark:text-white hover:border-[#08bde1] cursor-pointer"
           >
             <Printer size={14} />
