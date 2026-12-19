@@ -1,18 +1,35 @@
 import type { Metadata } from 'next'
+import dynamic from 'next/dynamic'
 import type { Locale } from '@/types'
 import { buildAlternates, buildOrganizationJsonLd, buildWebSiteJsonLd } from '@/lib/seo'
 import { HeroSection } from '@/components/sections/HeroSection'
 import { ServicesSection } from '@/components/sections/ServicesSection'
 import { HubBannerSection } from '@/components/sections/HubBannerSection'
-import { PortfolioPreview } from '@/components/sections/PortfolioPreview'
-import { TestimonialsSection } from '@/components/sections/TestimonialsSection'
-import { WhyDaidarSection } from '@/components/sections/WhyDaidarSection'
-import { ProcessSection } from '@/components/sections/ProcessSection'
-import { SolutionFinderSection } from '@/components/sections/SolutionFinderSection'
-import { ArticlesPreview } from '@/components/sections/ArticlesPreview'
 import { AboutSection } from '@/components/sections/AboutSection'
-import { FaqSection } from '@/components/sections/FaqSection'
 import { CtaSection } from '@/components/sections/CtaSection'
+
+// Code-split heavy below-the-fold interactive sections while keeping full SSR HTML for SEO
+const PortfolioPreview = dynamic(() =>
+  import('@/components/sections/PortfolioPreview').then((m) => m.PortfolioPreview)
+)
+const TestimonialsSection = dynamic(() =>
+  import('@/components/sections/TestimonialsSection').then((m) => m.TestimonialsSection)
+)
+const WhyDaidarSection = dynamic(() =>
+  import('@/components/sections/WhyDaidarSection').then((m) => m.WhyDaidarSection)
+)
+const ProcessSection = dynamic(() =>
+  import('@/components/sections/ProcessSection').then((m) => m.ProcessSection)
+)
+const SolutionFinderSection = dynamic(() =>
+  import('@/components/sections/SolutionFinderSection').then((m) => m.SolutionFinderSection)
+)
+const ArticlesPreview = dynamic(() =>
+  import('@/components/sections/ArticlesPreview').then((m) => m.ArticlesPreview)
+)
+const FaqSection = dynamic(() =>
+  import('@/components/sections/FaqSection').then((m) => m.FaqSection)
+)
 
 type Props = {
   params: Promise<{ locale: string }>

@@ -594,6 +594,498 @@ export const STATIC_SEO_ARTICLES: StaticSeoArticle[] = [
     relatedIndustrySlug: 'furniture-damietta',
     relatedArticleSlugs: ['how-to-create-online-store-egypt-2026', 'ready-store-vs-custom-ecommerce'],
   },
+  {
+    slug: 'do-i-need-commercial-register-ecommerce-egypt',
+    clusterSlug: 'ecommerce-guides',
+    categoryAr: 'التجارة الإلكترونية',
+    categoryEn: 'E-Commerce',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 6,
+    titleAr: 'هل أحتاج سجلًا تجاريًا وبطاقة ضريبية لبدء متجر إلكتروني في مصر؟',
+    titleEn: 'Do I Need a Commercial Register & Tax Card to Start an Online Store in Egypt?',
+    seoTitleAr: 'هل أحتاج سجل تجاري لبدء متجر إلكتروني في مصر 2026؟ | دليل التاجر',
+    seoTitleEn: 'Commercial Register for Online Stores in Egypt 2026 Guide',
+    seoDescAr: 'إجابة عملية وواضحة عن متى تبدأ متجرك الإلكتروني في مصر بدون أوراق مسبقة ومتى تحتاج سجلًا تجاريًا وبطاقة ضريبية لبوابات الدفع والتعاقدات.',
+    seoDescEn: 'Practical guide on when you can start selling online in Egypt immediately vs when a commercial register and tax card are required for gateways and contracts.',
+    directAnswerAr: 'تقنيًا يمكنك إنشاء متجرك الإلكتروني على منصة متجري وتجربته 14 يومًا مجانًا واستقبال طلبات الدفع عند الاستلام (COD) أو التحويلات المباشرة بدون تقديم أوراق مسبقة. أما قانونيًا وتشغيليًا، فبمجرد استقرار المبيعات أو رغبتك في التعاقد المباشر مع بوابات الدفع الإلكتروني (مثل Paymob أو Kashier) وشركات الشحن الكبرى كشركة، ستحتاج إلى استخراج السجل التجاري والبطاقة الضريبية (يُرجى دائمًا استشارة محاسب قانوني وفق آخر لوائح مصلحة الضرائب المصرية).',
+    directAnswerEn: 'Technically, you can launch a Matjari store and start your 14-day free trial accepting COD or direct orders without paperwork upfront. Legally and operationally, once sales become steady or you contract directly with payment gateways and major couriers as a company, you will need a commercial register and tax card (always consult a licensed Egyptian accountant for current tax compliance).',
+    sectionsAr: [
+      {
+        heading: '1. الفرق بين مرحلة اختبار السوق ومرحلة التوسع الرسمي',
+        paragraphs: [
+          'أصحاب المشاريع المنزلية والبراندات الجديدة يريدون التأكد أولًا من وجود طلب حقيقي على منتجاتهم قبل الدخول في مصاريف تأسيس شركة.',
+          'البدء بتجربة 14 يومًا مجانًا على متجري يمنحك متجرًا احترافيًا جاهزًا لقياس الطلب الفعلي بأقل مخاطرة ممكنة.',
+        ],
+      },
+      {
+        heading: '2. متى تصبح الأوراق الرسمية ضرورية؟',
+        paragraphs: ['ستحتاج السجل التجاري والبطاقة الضريبية في الحالات التالية:'],
+        bullets: [
+          'تفعيل بوابات الدفع بالبطاقات البنكية وحساب بنكي تجاري باسم العلامة.',
+          'التعاقد المباشر مع شركات شحن كبرى بأسعار شركات.',
+          'إصدار فواتير ضريبية إلكترونية للتعامل مع الشركات (B2B).',
+          'الالتزام بقواعد التجارة الإلكترونية في مصلحة الضرائب المصرية عند تحقيق دخل تجاري مستمر.',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: 'Testing demand vs formalizing your business',
+        paragraphs: [
+          'Validate product demand first with a low-risk Matjari trial, then formalize with a commercial register and tax card as you enable corporate payment gateways, courier contracts, and tax compliance.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'هل تطلب منصة متجري سجلًا تجاريًا عند فتح حساب جديد؟',
+        aAr: 'لا، يمكنك فتح حسابك وإطلاق متجرك فورًا لمدة 14 يومًا مجانًا بدون تقديم أوراق مسبقة.',
+        qEn: 'Does Matjari require a commercial register to sign up?',
+        aEn: 'No — you can sign up and start your 14-day free trial immediately.',
+      },
+    ],
+    relatedToolSlug: 'ready-vs-custom-store',
+    relatedIndustrySlug: 'home-business',
+    relatedArticleSlugs: ['how-to-create-online-store-egypt-2026', 'egypt-online-payment-methods-guide'],
+  },
+  {
+    slug: 'egypt-online-payment-methods-guide',
+    clusterSlug: 'ecommerce-guides',
+    categoryAr: 'التجارة الإلكترونية',
+    categoryEn: 'E-Commerce',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 6,
+    titleAr: 'دليل الدفع الإلكتروني في مصر: Paymob وKashier وإنستاباي وفودافون كاش وCOD',
+    titleEn: 'Egypt Online Payment Methods Guide: Paymob, Kashier, InstaPay, Wallets & COD',
+    seoTitleAr: 'وسائل الدفع الإلكتروني للمتاجر في مصر 2026 (Paymob وKashier وإنستاباي وCOD)',
+    seoTitleEn: 'Payment Methods for Online Stores in Egypt 2026 | Daidar',
+    seoDescAr: 'كيف تختار مزيج وسائل الدفع الأنسب لمتجرك في مصر لرفع التحويل وتقليل المرتجعات: الدفع عند الاستلام، المحافظ، إنستاباي، وبوابات الدفع.',
+    seoDescEn: 'Choose the right payment mix for your Egyptian online store — Cash on Delivery, InstaPay, Vodafone Cash, Paymob, and Kashier.',
+    directAnswerAr: 'أنجح مزيج دفع للمتاجر الإلكترونية في مصر يجمع بين خيارين أو أكثر حسب شريحة العميل: الدفع عند الاستلام (COD) لطمأنة المشتري الجديد، مع خيار الدفع المسبق عبر إنستاباي أو فودافون كاش أو بوابات البطاقات (Paymob / Kashier) مقابل ميزة بسيطة مثل شحن مخفض أو أولوية تجهيز — مما يرفع نسبة التحويل ويقلل المرتجعات.',
+    directAnswerEn: 'The highest-converting Egyptian stores combine Cash on Delivery (COD) for first-time buyer trust with prepaid options (InstaPay, Vodafone Cash, Paymob/Kashier cards) sweetened by a small shipping discount to cut COD returns.',
+    sectionsAr: [
+      {
+        heading: 'مقارنة سريعة بين أشهر طرق الدفع في السوق المصري',
+        paragraphs: ['لكل طريقة دفع دور واضح في رحلة العميل المصري:'],
+        bullets: [
+          'الدفع عند الاستلام (COD): الأكثر انتشارًا للمشترين الجدد، لكنه يحتاج تأكيدًا هاتفيًا أو برسالة لتقليل المرتجعات.',
+          'إنستاباي والمحافظ الإلكترونية (فودافون كاش / أورانج / اتصالات): سريعة ومألوفة جدًا للمشتري المصري وممتازة لتحصيل عربون الجدية.',
+          'بوابات البطاقات (Paymob / Kashier): مثالية للبراندات المتوسطة والكبيرة ومنتجات السعر المرتفع والطلبات من الخارج.',
+        ],
+      },
+      {
+        heading: 'كيف تشجّع العميل على الدفع المسبق بدون خسارة عملاء COD؟',
+        paragraphs: [
+          'لا تلغِ الدفع عند الاستلام فجأة إذا كان يمثل أغلب مبيعاتك؛ بدلًا من ذلك قدّم خصمًا 15–25 جنيهًا على الشحن لمن يدفع مسبقًا أو اطلب عربون شحن بسيط لطلبات المحافظات البعيدة.',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: 'Balancing COD trust with prepaid conversion',
+        paragraphs: [
+          'Keep COD available for new buyers while incentivizing prepaid InstaPay, mobile wallets, or card payments with a modest shipping discount.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'هل أحتاج بوابة دفع بالفيزا في أول يوم لمتجري؟',
+        aAr: 'ليس بالضرورة؛ أغلب المتاجر الناجحة في مصر تبدأ بالدفع عند الاستلام والمحافظ وإنستاباي، ثم تضيف بوابة بطاقات مع توسع المبيعات.',
+        qEn: 'Do I need a credit-card gateway on day one?',
+        aEn: 'Not necessarily — many Egyptian stores start smoothly with COD, wallets, and InstaPay, then add card gateways as volume grows.',
+      },
+    ],
+    relatedToolSlug: 'profit-margin-calculator',
+    relatedIndustrySlug: 'electronics-retail',
+    relatedArticleSlugs: ['reduce-cod-returns-egypt-stores', 'do-i-need-commercial-register-ecommerce-egypt'],
+  },
+  {
+    slug: 'reduce-cod-returns-egypt-stores',
+    clusterSlug: 'store-growth-retention',
+    categoryAr: 'زيادة المبيعات',
+    categoryEn: 'Sales Growth',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 6,
+    titleAr: 'كيف تقلل نسبة المرتجعات في طلبات الدفع عند الاستلام (COD) في مصر؟',
+    titleEn: 'How to Reduce Cash-on-Delivery (COD) Returns in Egyptian Online Stores',
+    seoTitleAr: 'تقليل مرتجعات الدفع عند الاستلام (COD) في مصر — 7 خطوات عملية',
+    seoTitleEn: 'Reduce COD Returns in Egypt — 7 Practical Steps | Daidar',
+    seoDescAr: 'خطوات عملية مجربة لتقليل مرتجعات الشحن في مصر وحماية أرباحك: تأكيد الطلب السريع، وضوح المقاس والصور، وعربون الجدية الذكي.',
+    seoDescEn: 'Proven operational tactics to cut COD delivery returns in Egypt: rapid confirmation, accurate specs, and smart shipping deposits.',
+    directAnswerAr: 'لتقليل مرتجعات الدفع عند الاستلام (COD) في مصر: (1) أكّد الطلب خلال ساعتين فقط بينما العميل متحمس، (2) اكتب المقاسات والخامات بوضوح مع صور حقيقية بدون مبالغة، (3) وضّح إجمالي السعر شامل الشحن قبل التأكيد، (4) أرسل إشعارًا بموعد المندوب، و(5) اطلب عربون شحن رمزي للطلبات عالية القيمة أو المحافظات البعيدة.',
+    directAnswerEn: 'Cut COD returns in Egypt by confirming orders within 2 hours, publishing realistic product photos and exact sizing, displaying total cost including shipping upfront, notifying buyers before courier arrival, and collecting a small shipping deposit on high-ticket orders.',
+    sectionsAr: [
+      {
+        heading: '7 أسباب رئيسية لمرتجعات الـ COD وكيف تعالج كل سبب',
+        paragraphs: ['مرتجعات الشحن تكلفك شحن الذهاب والعودة وتكلفة الإعلان معًا. عالج الأسباب الجذرية:'],
+        bullets: [
+          '1. تأخير التأكيد والشحن أكثر من 72 ساعة يجعل العميل يبرد أو يشتري من مكان آخر.',
+          '2. اختلاف لون أو خامة المنتج عن الصور — صوّر المنتج في ضوء طبيعي حقيقي.',
+          '3. مفاجأة العميل بسعر الشحن عند الاستلام — اعرض السعر النهائي بوضوح قبل إتمام الطلب.',
+          '4. عدم التأكد من رقم الهاتف والعنوان التفصيلي (الدور/الشقة/أقرب علامة مميزة).',
+          '5. تشجيع الدفع المسبق بخصم بسيط على الشحن يرفع التزام العميل بالاستلام.',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: 'Fixing the root causes of COD refusals',
+        paragraphs: [
+          'Confirm fast, ship fast, show realistic photography and transparent shipping totals, and reward prepaid orders with reduced delivery fees.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'ما أسرع خطوة تخفض المرتجعات هذا الأسبوع؟',
+        aAr: 'تأكيد الطلب خلال أقل من ساعتين برسالة واتساب واضحة تحتوي على الأصناف والسعر الإجمالي شامل الشحن وموعد التسليم المتوقع.',
+        qEn: 'What single step reduces COD returns fastest?',
+        aEn: 'Confirming orders within 2 hours with a clear summary of items, total price including shipping, and expected delivery window.',
+      },
+    ],
+    relatedToolSlug: 'profit-margin-calculator',
+    relatedIndustrySlug: 'shoes-bags',
+    relatedArticleSlugs: ['egypt-online-payment-methods-guide', 'calculate-net-profit-after-ads-shipping-returns'],
+  },
+  {
+    slug: 'increase-average-order-value-egypt',
+    clusterSlug: 'store-growth-retention',
+    categoryAr: 'زيادة المبيعات',
+    categoryEn: 'Sales Growth',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 5,
+    titleAr: 'كيف ترفع متوسط قيمة السلة (AOV) بعروض الباقات والشحن المجاني المشروط؟',
+    titleEn: 'How to Increase Average Order Value (AOV) with Bundles & Free-Shipping Thresholds',
+    seoTitleAr: 'رفع متوسط قيمة الطلب (AOV) في متجرك الإلكتروني بمصر | دعيدر',
+    seoTitleEn: 'Boost Average Order Value (AOV) in Egypt Online Stores',
+    seoDescAr: 'بدل مضاعفة ميزانية الإعلانات، ضاعف ربحك من نفس العملاء عبر عروض الباقات، الشحن المجاني المشروط، والمنتجات المكملة داخل متجري.',
+    seoDescEn: 'Increase revenue from existing traffic using smart product bundles, free-shipping thresholds, and complementary cross-sells.',
+    directAnswerAr: 'أسهل طريقة لرفع أرباح متجرك بدون زيادة تكلفة الإعلان هي رفع متوسط قيمة الطلب (AOV): حدّد الشحن المجاني عند قيمة تزيد 25–30% عن متوسط سلتك الحالية، وأنشئ قسم «عروض الباقات» (مثل قطعتين أو 3 معًا بسعر موفّر)، واعرض منتجات مكملة واضحة في متجرك.',
+    directAnswerEn: 'Raise store profits without raising ad spend by setting a free-shipping threshold 25–30% above your current average cart, featuring value bundles, and cross-selling natural companion items.',
+    sectionsAr: [
+      {
+        heading: '3 تكتيكات عملية تناسب المشتري المصري',
+        paragraphs: ['المشتري المصري يكره دفع مصاريف الشحن ويفضل استثمار نفس المبلغ في قطعة إضافية:'],
+        bullets: [
+          'الشحن المجاني المشروط: لو متوسط طلبك 400 ج.م، اجعل الشحن المجاني للطلبات فوق 550 ج.م.',
+          'بوكسات التوفير (Bundles): اجمع منتجًا أساسيًا مع منتج مكمل بسعر أقل من شرائهما منفردين.',
+          'خصم القطعة الثانية: «اشترِ قطعة واحصل على خصم 20% على الثانية» — فعّال جدًا في الملابس والعطور والإكسسوارات.',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: '3 AOV levers tailored for Egyptian shoppers',
+        paragraphs: [
+          'Use free-shipping thresholds, curated bundles, and second-item discounts to turn single-item buyers into higher-margin multi-item orders.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'كيف أتأكد أن عرض الباقة لا يقلل من صافي ربحي؟',
+        aAr: 'استخدم حاسبة الخصومات والعروض المجانية من دعيدر لحساب صافي الربح بعد الخصم والشحن قبل إطلاق العرض.',
+        qEn: 'How do I ensure bundle discounts remain profitable?',
+        aEn: 'Use Daidar free Discount & Offer Calculator to verify net margin after shipping before publishing any offer.',
+      },
+    ],
+    relatedToolSlug: 'discount-offer-calculator',
+    relatedIndustrySlug: 'accessories-gifts',
+    relatedArticleSlugs: ['increase-retail-store-sales-egypt', 'calculate-net-profit-after-ads-shipping-returns'],
+  },
+  {
+    slug: 'flat-subscription-vs-per-order-commission',
+    clusterSlug: 'ecommerce-guides',
+    categoryAr: 'مقارنات المنصات',
+    categoryEn: 'Platform Comparisons',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 5,
+    titleAr: 'اشتراك شهري ثابت أم عمولة لكل طلب؟ حساب التكلفة الحقيقية للتاجر المصري',
+    titleEn: 'Flat Monthly Subscription vs Per-Order Commission: Real Math for Egyptian Merchants',
+    seoTitleAr: 'اشتراك شهري ثابت أم عمولة لكل طلب؟ حساب التكلفة الحقيقية في مصر',
+    seoTitleEn: 'Flat Monthly Plan vs Per-Order Commission Math in Egypt',
+    seoDescAr: 'احسب بالأرقام متى يكون الاشتراك الشهري الثابت بدون عمولة (مثل متجري 200 ج.م) أوفر بكثير من المنصات التي تأخذ نسبة أو مبلغًا على كل طلب.',
+    seoDescEn: 'Compare real EGP numbers between flat 0%-commission monthly plans (Matjari 200 EGP) and per-order fee store builders.',
+    directAnswerAr: 'إذا كان متجرك يحقق أكثر من 30–50 طلبًا شهريًا، فإن الاشتراك الشهري الثابت بدون عمولة (مثل 200 ج.م/شهر في متجري) يصبح أوفر بكثير من أي منصة تقتطع رسومًا أو نسبة على كل طلب — وكلما زادت مبيعاتك انخفضت نسبة تكلفة المنصة إلى شبه صفر.',
+    directAnswerEn: 'Once a store crosses 30–50 orders per month, a flat 0%-commission subscription (like Matjari at 200 EGP/month) beats per-order percentage/fixed fees — and your platform cost ratio drops toward zero as you scale.',
+    sectionsAr: [
+      {
+        heading: 'مثال رقمي بسيط يوضح الفرق على مدار السنة',
+        paragraphs: [
+          'افترض أن متوسط طلبك 400 ج.م وتحقق 150 طلبًا شهريًا (مبيعات 60,000 ج.م):',
+        ],
+        bullets: [
+          'على منصة تأخذ 1.5 ج.م + 0.5% لكل طلب: ستدفع 225 ج.م ثابت + 300 ج.م نسبة = 525 ج.م شهريًا (6,300 ج.م سنويًا) وتزيد كلما بعت أكثر.',
+          'على منصة متجري (الباقة الأساسية 200 ج.م بـ 0% عمولة): تدفع 200 ج.م فقط شهريًا (2,400 ج.م سنويًا) مهما ارتفع حجم مبيعاتك.',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: 'Simple EGP math over 12 months',
+        paragraphs: [
+          'At 150 orders/month averaging 400 EGP, per-order fee platforms grow linearly with revenue while Matjari Basic stays flat at 200 EGP/month with 0% commission.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'هل ترفع متجري سعر الاشتراك إذا زادت مبيعاتي؟',
+        aAr: 'لا، العمولة 0% على المبيعات دائمًا؛ الترقية بين الباقات (200 / 350 / 550 ج.م) مرتبطة فقط بعدد المنتجات النشطة والمزايا الإضافية.',
+        qEn: 'Does Matjari charge more when my sales revenue grows?',
+        aEn: 'No — commission is always 0%. Plans (200 / 350 / 550 EGP) depend only on active product limits and operational features.',
+      },
+    ],
+    relatedToolSlug: 'profit-margin-calculator',
+    relatedIndustrySlug: 'groceries-food',
+    relatedArticleSlugs: ['best-ecommerce-platforms-egypt-comparison', 'online-store-cost-egypt-breakdown'],
+  },
+  {
+    slug: 'move-from-instagram-dm-to-online-store',
+    clusterSlug: 'store-growth-retention',
+    categoryAr: 'التجارة الإلكترونية',
+    categoryEn: 'E-Commerce',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 5,
+    titleAr: 'متى تنتقل من البيع عبر إنستغرام وفيسبوك فقط إلى متجر إلكتروني مستقل؟',
+    titleEn: 'When to Move from Selling Only on Instagram/Facebook DMs to Your Own Store',
+    seoTitleAr: 'الانتقال من البيع عبر إنستغرام وفيسبوك إلى متجر إلكتروني | دعيدر',
+    seoTitleEn: 'Moving from Instagram DMs to an Online Store in Egypt',
+    seoDescAr: '5 علامات واضحة تخبرك إن الوقت حان لإطلاق متجر إلكتروني مستقل بجانب صفحات السوشيال ميديا لمضاعفة التحويل وتوفير ساعات الرد اليومية.',
+    seoDescEn: '5 clear signals it is time to launch an independent online store alongside Instagram and Facebook to stop leaking leads.',
+    directAnswerAr: 'الوقت المثالي لإطلاق متجر إلكتروني بجانب إنستغرام وفيسبوك هو فور ملاحظة إحدى هذه العلامات: تلقي أكثر من 20 رسالة يوميًا بنفس السؤال «بكام؟»، ضياع طلبات بسبب التأخر في الرد ليلًا، أو رغبتك في تشغيل إعلانات ممولة بمعدل تحويل أعلى بدل دفع تكلفة رسائل غير جادة.',
+    directAnswerEn: 'Launch your own storefront as soon as you receive 20+ repetitive "how much?" DMs daily, miss late-night orders, or want ad clicks to convert directly on product pages instead of paying for low-intent messages.',
+    sectionsAr: [
+      {
+        heading: 'السوشيال ميديا للتسويق — والمتجر لإتمام البيع',
+        paragraphs: [
+          'أنجح البراندات المصرية لا تترك إنستغرام ولا فيسبوك؛ بل تستخدمهما لجذب الانتباه وصناعة المحتوى، وتضع رابط المتجر كوجهة نهائية سريعة للطلب في 30 ثانية.',
+        ],
+        bullets: [
+          'انخفاض الرسائل العشوائية غير الجادة لأن السعر والتفاصيل واضحة في المتجر.',
+          'عدم الاعتماد الكلي على خوارزميات المنصات أو خطر تقييد الصفحة.',
+          'بناء قاعدة بيانات حقيقية لعملائك وطلباتهم.',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: 'Social media for discovery, your store for conversion',
+        paragraphs: [
+          'Keep Instagram and Facebook for content and reach, and send ready buyers to your storefront link to complete orders smoothly 24/7.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'هل أحتاج إغلاق رسائل الصفحة بعد عمل المتجر؟',
+        aAr: 'لا، اترك الرسائل للاستفسارات الخاصة وضع رابط المتجر في الرد التلقائي وفي البايو ليتجه أغلب المشترين للطلب المباشر.',
+        qEn: 'Should I turn off page DMs after launching a store?',
+        aEn: 'No — keep DMs for custom questions while placing your store link in auto-replies and your bio.',
+      },
+    ],
+    relatedToolSlug: 'whatsapp-link-generator',
+    relatedIndustrySlug: 'perfumes-cosmetics',
+    relatedArticleSlugs: ['whatsapp-orders-store-egypt', 'how-to-create-online-store-egypt-2026'],
+  },
+  {
+    slug: 'write-arabic-product-descriptions-that-sell',
+    clusterSlug: 'store-growth-retention',
+    categoryAr: 'إدارة المتاجر',
+    categoryEn: 'Store Operations',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 5,
+    titleAr: 'كيف تكتب وصف منتج مقنع بالعربي يزيد نسبة الشراء في متجرك؟',
+    titleEn: 'How to Write Persuasive Arabic Product Descriptions That Convert',
+    seoTitleAr: 'كتابة وصف منتج احترافي بالعربي لزيادة مبيعات المتجر | دعيدر',
+    seoTitleEn: 'Write High-Converting Arabic Product Descriptions | Daidar',
+    seoDescAr: 'قالب عملي بسيط لكتابة وصف المنتجات بالعربي يجيب عن تساؤلات المشتري المصري، يقلل المرتجعات، ويرفع نسبة إتمام الطلب.',
+    seoDescEn: 'Practical formula for writing clear Arabic product descriptions that answer buyer questions, reduce returns, and lift checkout rates.',
+    directAnswerAr: 'وصف المنتج الناجح بالعربي يتكوّن من 4 عناصر مرتبة: (1) جملة فائدة رئيسية توضح ماذا يحل المنتج، (2) 4–5 نقاط مواصفات دقيقة (الخامة، المقاس، الأبعاد، الوزن، الضمان)، (3) محتويات العبوة وماذا يستلم العميل بالضبط، و(4) ملاحظة قصيرة عن التوصيل والاستبدال.',
+    directAnswerEn: 'High-converting Arabic product copy follows 4 clear blocks: one core benefit line, 4–5 concrete spec bullets (material, size, weight, warranty), exact box contents, and a reassuring delivery/exchange note.',
+    sectionsAr: [
+      {
+        heading: 'مثال قبل وبعد لكتابة وصف منتج فعلي',
+        paragraphs: [
+          'بدل كتابة «شنطة جلد جميلة جدًا ومميزة»، اكتب: «شنطة كروس يومية مقاومة للماء — مقاس 24×16 سم تسع الموبايل والمحفظة والمفاتيح، خامة جلد صناعي معالج سهل التنظيف، سحاب معدني متين، متوفرة باللون الأسود والجملي، شحن خلال 2–4 أيام عمل مع إمكانية المعاينة».',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: 'Replace vague adjectives with concrete buyer answers',
+        paragraphs: [
+          'Concrete dimensions, material care, and delivery expectations build immediate trust and drastically reduce chat inquiries and returns.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'ما الطول المناسب لوصف المنتج؟',
+        aAr: 'من 60 إلى 150 كلمة منظمة في نقاط قصيرة سهلة القراءة على شاشة الموبايل.',
+        qEn: 'How long should a product description be?',
+        aEn: '60 to 150 words broken into scannable bullets tailored for mobile screens.',
+      },
+    ],
+    relatedToolSlug: 'product-catalog-builder',
+    relatedIndustrySlug: 'fashion-retail',
+    relatedArticleSlugs: ['reduce-cod-returns-egypt-stores', 'increase-retail-store-sales-egypt'],
+  },
+  {
+    slug: 'return-exchange-policy-egypt-consumer-protection',
+    clusterSlug: 'store-growth-retention',
+    categoryAr: 'إدارة المتاجر',
+    categoryEn: 'Store Operations',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 5,
+    titleAr: 'كيف تصيغ سياسة استبدال واسترجاع واضحة تزيد ثقة العميل المصري؟',
+    titleEn: 'How to Write a Clear Return & Exchange Policy That Builds Buyer Trust in Egypt',
+    seoTitleAr: 'صياغة سياسة الاستبدال والاسترجاع للمتاجر الإلكترونية في مصر | دعيدر',
+    seoTitleEn: 'Return & Exchange Policy Guide for Egyptian Online Stores',
+    seoDescAr: 'العناصر الأساسية لكتابة سياسة استبدال واسترجاع متوافقة مع قانون حماية المستهلك المصري وترفع ثقة المشتري قبل إتمام الطلب.',
+    seoDescEn: 'Essential elements of a transparent return and exchange policy aligned with Egyptian consumer expectations to boost checkout confidence.',
+    directAnswerAr: 'سياسة الاستبدال والاسترجاع الواضحة ليست عبئًا بل أداة رفع مبيعات: وضّح مدة الاستبدال والاسترجاع (14 يومًا وفق القواعد العامة لقانون حماية المستهلك المصري رقم 181 لسنة 2018 مع استثناءات السلع الشخصية/المفتوحة إن وجدت)، حالة المنتج المطلوبة، من يتحمل مصاريف الشحن في حالتي العيب مقابل تغيير الرأي، ومدة استرداد المبلغ.',
+    directAnswerEn: 'A clear return policy increases checkout conversion: state the 14-day window under Egypt Consumer Protection Law No. 181/2018 (plus hygiene/unsealed exceptions), required item condition, shipping responsibility for defects vs preference changes, and refund timelines.',
+    sectionsAr: [
+      {
+        heading: '5 بنود لا غنى عنها في صفحة سياسة الاستبدال',
+        paragraphs: ['اجعل لغتها بسيطة وودودة وغير مخيفة للمشتري:'],
+        bullets: [
+          'المدة المحددة للاستبدال أو الاسترجاع من تاريخ الاستلام.',
+          'حالة المنتج (غير مستخدم وبغلافه الأصلي وبطاقة السعر).',
+          'الاستثناءات الواضحة (مثل العطور المفتوحة أو منتجات العناية الشخصية بعد فتح الختم).',
+          'تكلفة الشحن: مجانية في حالة وجود عيب صناعة أو خطأ في الطلب، وعلى العميل عند تغيير المقاس أو الرأي.',
+          'وسيلة التواصل السريعة (واتساب المتجر) ومدة رد المبلغ.',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: '5 trust-building return policy essentials',
+        paragraphs: [
+          'State timeframes, item condition, hygiene exceptions, shipping fee rules, and fast WhatsApp support contact clearly.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'هل وجود سياسة استبدال واضحة يزيد المرتجعات؟',
+        aAr: 'على العكس، التجربة العملية تثبت أن وضوح السياسة يرفع ثقة المشتري الجاد ويقلل التردد قبل الشراء والنزاعات بعد التسليم.',
+        qEn: 'Does publishing a clear return policy increase returns?',
+        aEn: 'No — clear policies reassure genuine buyers and reduce post-delivery disputes.',
+      },
+    ],
+    relatedToolSlug: 'whatsapp-link-generator',
+    relatedIndustrySlug: 'fashion-retail',
+    relatedArticleSlugs: ['reduce-cod-returns-egypt-stores', 'write-arabic-product-descriptions-that-sell'],
+  },
+  {
+    slug: 'calculate-net-profit-after-ads-shipping-returns',
+    clusterSlug: 'store-growth-retention',
+    categoryAr: 'التسويق الإلكتروني',
+    categoryEn: 'Digital Marketing',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 6,
+    titleAr: 'كيف تحسب هامش الربح الصافي بعد تكلفة الإعلان والشحن والمرتجعات؟',
+    titleEn: 'How to Calculate Real Net Profit After Ads, Shipping & COD Returns',
+    seoTitleAr: 'حساب صافي الربح الحقيقي للمتاجر الإلكترونية بعد الإعلان والمرتجعات | دعيدر',
+    seoTitleEn: 'Net Profit Calculator Guide for E-Commerce After Ads & Returns',
+    seoDescAr: 'لا تنخدع بحجم المبيعات الإجمالي — معادلة واضحة ومثال عملي بالجنيه المصري لحساب صافي الربح ونقطة التعادل قبل زيادة ميزانية الإعلانات.',
+    seoDescEn: 'Avoid vanity revenue traps: practical EGP formula for true net profit and break-even ROAS including COGS, ads, packaging, and COD return rates.',
+    directAnswerAr: 'لحساب صافي الربح الحقيقي للطلب في مصر، استخدم المعادلة: صافي الربح = سعر البيع − (تكلفة المنتج + التغليف + تكلفة الاستحواذ الإعلاني لكل طلب مُسلَّم + نصيب الطلب من تكلفة المرتجعات). احسب دائمًا تكلفة الإعلان على «الطلبات المُسلَّمة فعليًا» وليس على عدد الرسائل أو الطلبات الأولية.',
+    directAnswerEn: 'Calculate true net profit per delivered order in Egypt as: Selling Price − (Product Cost + Packaging + Ad Cost per Delivered Order + Amortized Return Shipping Cost). Always measure ad cost against delivered orders, not raw leads.',
+    sectionsAr: [
+      {
+        heading: 'مثال عملي سريع بالجنيه المصري',
+        paragraphs: [
+          'لو تبيع منتجًا بـ 500 ج.م، وتكلفة شرائه وتغليفه 240 ج.م، ومعدل التسليم الفعلي 80% (20% مرتجعات)، وتكلفة الإعلان للطلب الأولي 70 ج.م:',
+        ],
+        bullets: [
+          'تكلفة الإعلان الحقيقية للطلب المُسلَّم = 70 ÷ 0.80 = 87.5 ج.م.',
+          'نصيب الطلب المُسلَّم من شحن المرتجعات (افترض 60 ج.م للمرتجع) = 60 × (20 ÷ 80) = 15 ج.م.',
+          'صافي ربح الطلب المُسلَّم = 500 − 240 − 87.5 − 15 = 157.5 ج.م صافي حقيقي.',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: 'Always measure CPA per delivered order',
+        paragraphs: [
+          'Factoring your actual delivery rate (e.g., 80%) and return shipping overhead into unit economics keeps ad scaling profitable.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'هل توفر دعيدر أداة مجانية لحساب هامش الربح والمصروفات؟',
+        aAr: 'نعم، استخدم «حاسبة هامش الربح» و«أداة حساب المصروفات والميزانية» مجانًا في قسم الأدوات المجانية بدعيدر.',
+        qEn: 'Does Daidar offer free margin and budget calculators?',
+        aEn: 'Yes — both the Profit Margin Calculator and Expense Budget Tracker are 100% free in Daidar Free Tools.',
+      },
+    ],
+    relatedToolSlug: 'expense-budget-tracker',
+    relatedIndustrySlug: 'home-business',
+    relatedArticleSlugs: ['reduce-cod-returns-egypt-stores', 'increase-average-order-value-egypt'],
+  },
+  {
+    slug: 'pwa-vs-native-android-app-egypt',
+    clusterSlug: 'software-guides',
+    categoryAr: 'تطبيقات الأندرويد وPWA',
+    categoryEn: 'Android Apps & PWA',
+    publishedAt: '2026-12-19',
+    updatedAt: '2026-12-19',
+    readingMinutes: 5,
+    titleAr: 'تطبيق PWA أم تطبيق أندرويد أصلي (Native)؟ أيهما أوفر وأسرع لمشروعك؟',
+    titleEn: 'PWA vs Native Android App: Which Is Faster & Smarter for Your Store in Egypt?',
+    seoTitleAr: 'الفرق بين تطبيق PWA وتطبيق أندرويد أصلي للمتاجر في مصر | دعيدر',
+    seoTitleEn: 'PWA vs Native Android App for Online Stores in Egypt',
+    seoDescAr: 'مقارنة عملية بين متجر الويب القابل للتثبيت (PWA المدمج في متجري) وتطوير تطبيق أندرويد أصلي من حيث التكلفة والسرعة وسهولة التحديث.',
+    seoDescEn: 'Compare installable PWA storefronts (included in Matjari) vs native Android apps on cost, update speed, and buyer friction.',
+    directAnswerAr: 'لأغلب المحلات والمتاجر الإلكترونية في مصر، تطبيق الويب التقدمي (PWA المدمج مجانًا في متجري) هو الخيار الأذكى والأوفر: يثبّته العميل على هاتفه بضغطة واحدة بدون تحميل 80 ميجابايت من المتجر، ويتحدث تلقائيًا بدون رسوم برمجة تطبيق منفصل. أما التطبيق الأصلي (Native) فيصبح مبررًا فقط عندما تتجاوز مبيعاتك آلاف العملاء المتكررين وتحتاج خصائص هاتف متقدمة.',
+    directAnswerEn: 'For most Egyptian stores, an installable PWA (included free in Matjari) wins on cost and friction: shoppers install it in one tap without an app-store download and updates go live instantly. Native apps make sense once repeat volume justifies dedicated mobile maintenance.',
+    sectionsAr: [
+      {
+        heading: 'لماذا يناسب الـ PWA المشتري المصري على باقات الموبايل؟',
+        paragraphs: [
+          'أغلب المستخدمين يترددون في تحميل تطبيق جديد من Google Play لمجرد تجربة متجر لأول مرة، بينما يفتح رابط الـ PWA فورًا من واتساب أو إنستغرام ويمكن تثبيته كأيقونة على الشاشة الرئيسية.',
+        ],
+        bullets: [
+          'تكلفة تأسيس إضافية = 0 ج.م داخل منصة متجري.',
+          'تحديث فوري للأسعار والمنتجات بدون انتظار مراجعة المتاجر.',
+          'يعمل على أندرويد وآيفون والكمبيوتر من رابط واحد.',
+        ],
+      },
+    ],
+    sectionsEn: [
+      {
+        heading: 'Zero app-store friction for mobile shoppers',
+        paragraphs: [
+          'One link opens immediately from WhatsApp or Instagram and installs as a home-screen icon across Android, iOS, and desktop.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        qAr: 'هل كل متاجر منصة متجري تدعم التثبيت كتطبيق PWA؟',
+        aAr: 'نعم، جميع باقات متجري تدعم تثبيت المتجر كتطبيق PWA على الهاتف والكمبيوتر تلقائيًا بدون تكلفة إضافية.',
+        qEn: 'Do all Matjari stores include PWA installation?',
+        aEn: 'Yes — PWA installation is built into every Matjari plan at no extra cost.',
+      },
+    ],
+    relatedToolSlug: 'website-cost-calculator',
+    relatedIndustrySlug: 'groceries-food',
+    relatedArticleSlugs: ['how-to-create-online-store-egypt-2026', 'ready-store-vs-custom-ecommerce'],
+  },
 ]
 
 export function getStaticSeoArticleBySlug(slug: string): StaticSeoArticle | undefined {

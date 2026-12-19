@@ -14,6 +14,7 @@ import type { Locale } from '@/types'
 import {
   COMPARE_FAQS,
   COMPARISON_REVIEW_DATE,
+  COMPETITOR_COMPARISONS,
   ECOMMERCE_COMPARISON_OPTIONS,
 } from '@/data/comparisons'
 import { buildAlternates, buildFaqJsonLd } from '@/lib/seo'
@@ -245,6 +246,35 @@ export default async function EcommerceComparisonPage({ params }: Props) {
               <Arrow size={15} />
             </span>
           </Link>
+        </section>
+
+        {/* Dedicated Head-to-Head Competitor Comparisons */}
+        <section aria-label={isAr ? 'مقارنات تفصيلية مع المنافسين' : 'Detailed Competitor Comparisons'} className="space-y-4">
+          <h2 className="text-[22px] sm:text-[26px] font-extrabold text-[#11263c] dark:text-white">
+            {isAr ? 'مقارنات مباشرة مع أشهر المنصات في مصر' : 'Head-to-Head Comparisons in Egypt'}
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {COMPETITOR_COMPARISONS.map((comp) => (
+              <Link
+                key={comp.slug}
+                href={`/${locale}/compare/${comp.slug}`}
+                className="group rounded-[18px] border border-[#dfe7ed] dark:border-[#1c334d] bg-white dark:bg-[#0c1d31] hover:border-[#08bde1] p-5 flex flex-col justify-between gap-3 transition-colors"
+              >
+                <div className="space-y-1.5">
+                  <span className="inline-block rounded-full bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+                    {isAr ? `متجري مقابل ${comp.competitorNameAr}` : `Matjari vs ${comp.competitorNameEn}`}
+                  </span>
+                  <h3 className="text-[15px] font-extrabold text-[#11263c] dark:text-white group-hover:text-[#0088c2] leading-snug">
+                    {isAr ? comp.h1Ar : comp.h1En}
+                  </h3>
+                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0088c2] dark:text-[#5bdcf1]">
+                  <span>{isAr ? 'اقرأ المقارنة الكاملة' : 'Read full comparison'}</span>
+                  <Arrow size={13} />
+                </span>
+              </Link>
+            ))}
+          </div>
         </section>
 
         {/* FAQ */}

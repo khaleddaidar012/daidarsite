@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getPublishedProjects } from '@/data/projects'
 import { CONTENT_HUB_CLUSTERS } from '@/data/content-hub'
+import { COMPETITOR_COMPARISONS } from '@/data/comparisons'
 import { STATIC_SEO_ARTICLES } from '@/data/static-articles'
 import { INDUSTRY_SOLUTIONS } from '@/data/industries'
 import { PRODUCT_PAGES } from '@/data/products'
@@ -98,7 +99,13 @@ export async function GET() {
     priority: '0.85',
   }))
 
-  const urls = [...STATIC_ENTRIES, ...productEntries, ...industryEntries, ...clusterEntries, ...staticArticleEntries, ...serviceEntries, ...toolEntries, ...projectEntries]
+  const comparisonEntries: SitemapEntry[] = COMPETITOR_COMPARISONS.map((comp) => ({
+    subPath: `/compare/${comp.slug}`,
+    changefreq: 'monthly',
+    priority: '0.85',
+  }))
+
+  const urls = [...STATIC_ENTRIES, ...comparisonEntries, ...productEntries, ...industryEntries, ...clusterEntries, ...staticArticleEntries, ...serviceEntries, ...toolEntries, ...projectEntries]
     .map((entry) => renderEntry(entry, lastmod))
     .join('\n')
 
