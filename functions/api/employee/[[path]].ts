@@ -1,3 +1,6 @@
+import { employeeInviteSummary } from '../../lib/employee-partner-invites'
+import { ensurePartnersLevelsSchema } from '../../lib/partners-levels'
+import { academyLibrary } from '../../lib/academy-library'
 import {crm,crmRights} from '../../lib/crm'
 import {storeRights} from '../../lib/store-permissions'
 import { passwordVault } from '../../lib/password-vault'
@@ -42,6 +45,14 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
     }
     const employee = await employeeSession(request, env)
     if (!employee) return json({ error: 'سجل دخولك أولاً' }, 401)
+    if (path === 'partner-invite' && request.method === 'GET') {
+      await ensurePartnersLevelsSchema(env.DB)
+      const summary = await employeeInviteSummary(env.DB, employee.id, new URL(request.url).origin)
+      return json(summary, 200, { 'Cache-Control': 'private, no-store' })
+    }
+    if (path === 'academy/library' || path.startsWith('academy/library/')) {
+      return await academyLibrary(request, env.DB, path.slice('academy/'.length), { kind: 'employee', id: employee.id })
+    }
     if (path === 'ecosystem-stats' && request.method === 'GET') {
       if (!employee.view_ecosystem_stats) return json({ error: 'حسابك لا يملك صلاحية عرض إحصائيات دعيدر هب.' }, 403)
       if (!env.ECOSYSTEM_DB || !env.ECOSYSTEM_STORE_DB || !env.ECOSYSTEM_HUB_DB) return json({ error: 'مصادر بيانات المنظومة غير مكتملة.' }, 503)

@@ -90,34 +90,39 @@ export function captureGrowthContext(): GrowthContext | null {
   const consent = growthConsent(document.cookie);
   if (consent !== 'analytics' && consent !== 'marketing') return null;
   try {
-    let visitor = localStorage.getItem(VISITOR);
-    if (!isId(visitor)) {
-      visitor = crypto.randomUUID();
-      localStorage.setItem(VISITOR, visitor);
-    }
+    const previousContext = growthContextFromCookies(document.cookie);
     const now = Date.now();
-    const previous = JSON.parse(sessionStorage.getItem(SESSION) || 'null');
-    const session = isId(previous?.id) && now - previous.at < SESSION_GAP ? previous.id : crypto.randomUUID();
-    sessionStorage.setItem(SESSION, JSON.stringify({ id: session, at: now }));
-    const stored = JSON.parse(localStorage.getItem(TOUCHES) || 'null');
-    const saved = stored?.createdAt && now - stored.createdAt < 180*86400000 ? stored : null;
+    let storedVisitor: string | null = null;
+    let previous: { id: string; at: number } | null = null;
+    let stored: { createdAt: number; first: GrowthTouch; last: GrowthTouch; referrer: string; landing: string } | null = null;
+    try { storedVisitor = localStorage.getItem(VISITOR); } catch {}
+    try { previous = JSON.parse(sessionStorage.getItem(SESSION) || 'null'); } catch {}
+    try { stored = JSON.parse(localStorage.getItem(TOUCHES) || 'null'); } catch {}
+    const visitor = isId(storedVisitor) ? storedVisitor : previousContext?.visitor || crypto.randomUUID();
+    const session = previous
+      ? isId(previous.id) && now - previous.at < SESSION_GAP ? previous.id : crypto.randomUUID()
+      : previousContext?.session || crypto.randomUUID();
+    try { localStorage.setItem(VISITOR, visitor); } catch {}
+    try { sessionStorage.setItem(SESSION, JSON.stringify({ id: session, at: now })); } catch {}
+    const saved = stored?.createdAt && now - stored.createdAt < 180*86400000 ? stored : previousContext;
     const current = growthTouch(location.search);
+    const ua = navigator.userAgent;
+    const socialBrowser = /Instagram/i.test(ua) ? 'instagram' : /FBAN|FBAV|FB_IAB|FBIOS|FB4A|Messenger/i.test(ua) ? 'facebook' : '';
+    if (!Object.keys(current).length && !Object.keys(cleanTouch(saved?.last)).length && socialBrowser) current.utm_source = socialBrowser;
     const last = Object.keys(current).length ? current : cleanTouch(saved?.last);
     let referrer = cleanHost(saved?.referrer);
     if (!referrer && document.referrer) {
       const host = new URL(document.referrer).hostname;
       if (host !== location.hostname) referrer = cleanHost(host);
     }
-    const ua = navigator.userAgent;
     const context: GrowthContext = {
       visitor, session, first: saved?.first ? cleanTouch(saved.first) : current, last,
       referrer, landing: saved?.landing || landingPath(location.pathname),
       device: /iPad|Tablet/i.test(ua) ? 'tablet' : /Android|Mobile|iPhone/i.test(ua) ? 'mobile' : 'desktop',
-      browser: /Instagram/i.test(ua) ? 'instagram' : /FBAN|FBAV|FB_IAB|Messenger/i.test(ua) ? 'facebook'
-        : /WhatsApp/i.test(ua) ? 'whatsapp' : /Edg/i.test(ua) ? 'edge' : /Firefox|FxiOS/i.test(ua) ? 'firefox'
-        : /Chrome|CriOS/i.test(ua) ? 'chrome' : /Safari/i.test(ua) ? 'safari' : 'other',
+      browser: socialBrowser || (/WhatsApp/i.test(ua) ? 'whatsapp' : /Edg/i.test(ua) ? 'edge' : /Firefox|FxiOS/i.test(ua) ? 'firefox'
+        : /Chrome|CriOS/i.test(ua) ? 'chrome' : /Safari/i.test(ua) ? 'safari' : 'other'),
     };
-    localStorage.setItem(TOUCHES, JSON.stringify({ first: context.first, last, referrer, landing: context.landing, createdAt: saved?.createdAt || now }));
+    try { localStorage.setItem(TOUCHES, JSON.stringify({ first: context.first, last, referrer, landing: context.landing, createdAt: stored?.createdAt || now })); } catch {}
     document.cookie = GROWTH_CONTEXT + '=' + encodeURIComponent(JSON.stringify(context)) +
       '; Path=/; SameSite=Lax; Max-Age=1800' + (location.protocol === 'https:' ? '; Secure' : '');
     return context;

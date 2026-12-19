@@ -1,5 +1,8 @@
 'use client'
 
+import { PublicAssessmentsAdmin } from './PublicAssessmentsAdmin'
+import { AcademyLibraryAdmin } from './AcademyLibraryAdmin'
+
 import React, { useCallback, useEffect, useState } from 'react'
 import {
   TrendingUp,
@@ -579,6 +582,13 @@ export function PartnersAdminView({
             </div>
           )}
 
+          <section className="space-y-2 rounded-2xl border bg-white p-4">
+            <h3 className="font-black">{ar ? 'مكافآت إحالات الموظفين (5%)' : 'Employee referral bonuses (5%)'}</h3>
+            {(report.employee_referrals || []).map((row: { id: string; name: string; referred: number; approved: number; bonus_piasters: number }) => <div key={row.id} className="flex flex-wrap justify-between gap-2 border-t py-2 text-sm">
+              <strong>{row.name}</strong>
+              <span>{ar ? 'المسجلون' : 'Invited'} {row.referred} · {ar ? 'المعتمدون' : 'Approved'} {row.approved} · {ar ? 'المكافأة المحتسبة' : 'Earned bonus'} {(row.bonus_piasters / 100).toLocaleString()} EGP</span>
+            </div>)}
+          </section>
           <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
             {[
               { label: ar ? 'إجمالي الشركاء' : 'Total Partners', value: report.summary.total_partners },
@@ -942,6 +952,8 @@ export function PartnersAdminView({
       )}
 
       {/* TAB 4: ACADEMY CMS & LEARNING ANALYTICS (ACAD-021) */}
+      {subTab === 'academy' && <PublicAssessmentsAdmin />}
+      {subTab === 'academy' && <AcademyLibraryAdmin ar={ar} legacy={academyAdmin?.legacy_exams ?? []} onLegacyChange={loadAll} />}
       {subTab === 'academy' && academyAdmin && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

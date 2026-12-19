@@ -8,7 +8,10 @@ import {
   Bell,
   Copy,
   Check,
-  MessageCircle,
+  BarChart3,
+  ExternalLink,
+  QrCode,
+  Share2,
   BookOpen,
   FileText,
   X,
@@ -24,20 +27,37 @@ import {
   PartnerJourneySection,
   PartnerLevelCard,
 } from './PartnerLevelVisuals'
+import { AcademyLibrary } from './AcademyLibrary'
 import { PartnerAcademyView, type AcademyPayload } from './PartnerAcademyView'
 import { PartnerVerificationGate } from './PartnerVerificationGate'
 import { CalmPreloader } from '@/components/ui/CalmPreloader'
 
-type PartnerTab = 'overview' | 'journey' | 'academy' | 'tools' | 'notifications'
+type PartnerTab = 'overview' | 'journey' | 'academy' | 'tools' | 'notifications' | 'analytics'
+
+const dhikr = [
+  ['سبحان الله وبحمده', 'Glory and praise be to Allah'],
+  ['أستغفر الله وأتوب إليه', 'I seek Allah’s forgiveness and turn to Him'],
+  ['اللهم صل وسلم على نبينا محمد', 'May Allah bless and grant peace to our Prophet Muhammad'],
+  ['لا حول ولا قوة إلا بالله', 'There is no power or strength except through Allah'],
+]
 
 export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
   const ar = locale === 'ar'
   const [tab, setTab] = useState<PartnerTab>('overview')
   const [journey, setJourney] = useState<(PartnerJourneyPayload & { is_platform_admin?: boolean }) | null>(null)
   const [academy, setAcademy] = useState<AcademyPayload | null>(null)
+  const [academyUnavailable, setAcademyUnavailable] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [copiedLink, setCopiedLink] = useState(false)
+  const [sharedDemo, setSharedDemo] = useState(false)
+  const [reminder, setReminder] = useState(-1)
+  const demoUrl = '/'+locale+'/hub/stores?view=demo'
+  useEffect(() => {
+    const day = Math.floor(Date.now() / 86400000)
+    try { if (localStorage.getItem('daidar-dhikr-day') === String(day)) return } catch {}
+    setReminder(day % dhikr.length)
+  }, [])
   const [dismissedWelcome, setDismissedWelcome] = useState(false)
   const [adminPreviewMode, setAdminPreviewMode] = useState<'portal' | 'onboarding'>(() => {
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === 'onboarding') {
@@ -57,7 +77,8 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
       const aData = await aRes.json().catch(() => ({}))
       if (!jRes.ok) throw new Error(jData.error || (ar ? 'تعذر تحميل بيانات شركاء دعيدر' : 'Failed to load partner data'))
       setJourney(jData)
-      if (aRes.ok) setAcademy(aData)
+      setAcademy(aRes.ok ? aData : null)
+      setAcademyUnavailable(!aRes.ok && jData.partner?.approval_status === 'approved')
     } catch (err: any) {
       setError(err?.message || (ar ? 'تعذر تحميل بوابة الشركاء' : 'Could not load Partners Portal'))
     } finally {
@@ -80,12 +101,19 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
     }
   }
 
-  const shareReferralWhatsApp = () => {
-    if (!journey?.partner.referral_url) return
-    const msg = ar
-      ? `أنشئ متجرك الإلكتروني على منصة متجري من دعيدر بـ 14 يومًا تجربة مجانية و0% عمولة على المبيعات:\n${journey.partner.referral_url}`
-      : `Launch your store on Daidar Matjari with a 14-day free trial and 0% commission:\n${journey.partner.referral_url}`
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer')
+
+  const shareDemo = async () => {
+    const url = new URL(demoUrl, location.origin).href
+    try {
+      if (navigator.share) await navigator.share({ title: ar ? 'متجر سِمت التجريبي' : 'SIMT demo store', url })
+      else {
+        await navigator.clipboard.writeText(url)
+        setSharedDemo(true)
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      window.prompt(ar ? 'رابط متجر سِمت التجريبي' : 'SIMT demo link', url)
+    }
   }
 
   const markNotificationsRead = async () => {
@@ -255,7 +283,8 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
         {/* Navigation Tabs */}
         <nav aria-label={ar ? 'أقسام شركاء دعيدر' : 'Partners navigation'} className="flex flex-wrap gap-2">
           {[
-            { id: 'overview' as const, label: ar ? 'لوحة الشريك' : 'Overview', Icon: LayoutDashboard },
+            { id: 'overview' as const, label: ar ? 'لوحة الإدارة' : 'Dashboard', Icon: LayoutDashboard },
+            { id: 'analytics' as const, label: ar ? 'إحصائيات وتحليل' : 'Analytics', Icon: BarChart3 },
             { id: 'journey' as const, label: ar ? 'مستواي وتطوري' : 'My Partner Journey', Icon: TrendingUp },
             { id: 'academy' as const, label: ar ? 'أكاديمية الشركاء' : 'Academy', Icon: GraduationCap, badge: newArticlesCount },
             { id: 'tools' as const, label: ar ? 'النصوص وحاسبة الأرباح' : 'Scripts & Calculator', Icon: FileText },
@@ -320,6 +349,35 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
         </section>
       )}
 
+      {reminder >= 0 && <button
+        type="button"
+        onClick={() => {
+          setReminder(-1)
+          try { localStorage.setItem('daidar-dhikr-day', String(Math.floor(Date.now() / 86400000))) } catch {}
+        }}
+        className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 text-start text-sm font-bold text-emerald-950"
+      >
+        <span>{dhikr[reminder][ar ? 0 : 1]}</span>
+        <X size={16} aria-label={ar ? 'إخفاء الذكر' : 'Dismiss reminder'} />
+      </button>}
+
+      {tab === 'analytics' && <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="text-xl font-black">{ar ? 'إحصائيات وتحليل' : 'Partner analytics'}</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            [ar ? 'العملاء المؤهلون' : 'Qualified customers', journey.progress.qualified_count],
+            [ar ? 'الدفعات المؤكدة' : 'Confirmed payments', journey.commissions_summary.transactions_count],
+            [ar ? 'إجمالي المبيعات (ج.م)' : 'Total sales (EGP)', journey.commissions_summary.total_sales_egp],
+            [ar ? 'العمولة المؤكدة (ج.م)' : 'Confirmed commission (EGP)', journey.commissions_summary.total_confirmed_egp],
+            [ar ? 'العمولة المدفوعة (ج.م)' : 'Paid commission (EGP)', journey.commissions_summary.total_paid_egp],
+            [ar ? 'العمولة المؤكدة غير المدفوعة (ج.م)' : 'Unpaid confirmed commission (EGP)', journey.commissions_summary.total_confirmed_egp - journey.commissions_summary.total_paid_egp],
+          ].map(([label, amount]) => <div key={label} className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-800">
+            <div className="text-sm">{label}</div>
+            <strong className="mt-2 block text-xl">{Number(amount).toLocaleString(ar ? 'ar-EG' : 'en-EG')}</strong>
+          </div>)}
+        </div>
+      </section>}
+
       {/* TAB 1: OVERVIEW */}
       {tab === 'overview' && (
         <div className="space-y-6">
@@ -356,16 +414,15 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
                   {copiedLink ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
                   <span>{copiedLink ? (ar ? 'تم النسخ' : 'Copied') : (ar ? 'نسخ الرابط' : 'Copy Link')}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={shareReferralWhatsApp}
-                  className="flex-1 sm:flex-none inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5b] text-white px-4 text-xs font-black cursor-pointer"
-                >
-                  <MessageCircle size={15} />
-                  <span>{ar ? 'واتساب' : 'WhatsApp'}</span>
-                </button>
+
               </div>
             </div>
+          </section>
+
+          <section className="flex flex-wrap gap-2 rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <a className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white" href={demoUrl}><ExternalLink size={17} />{ar ? "رابط متجر تجريبي" : "Open demo store"}</a>
+            <button type="button" onClick={() => void shareDemo()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-bold"><Share2 size={17} />{sharedDemo ? (ar ? "تم نسخ رابط التجربة" : "Demo link copied") : (ar ? "مشاركة الرابط التجريبي" : "Share demo link")}</button>
+            <a href={demoUrl.replace("view=demo", "view=demo-qr")} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-bold"><QrCode size={17} />{ar ? "طباعة رمز QR" : "Print demo QR"}</a>
           </section>
 
           {/* Learning Progress Card on Dashboard (ACAD-004) */}
@@ -404,13 +461,12 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
       {tab === 'journey' && <PartnerJourneySection journey={journey} ar={ar} />}
 
       {/* TAB 3: ACADEMY (ACAD-005..020) */}
+      {(tab === 'academy' || tab === 'tools') && academyUnavailable && <div role="alert" className="rounded-xl border bg-white p-4 text-sm text-slate-900">{ar ? 'تعذر تحميل الأكاديمية.' : 'Could not load the academy.'} <button type="button" className="min-h-10 underline" onClick={() => void loadAll()}>{ar ? 'أعد المحاولة' : 'Retry'}</button></div>}
       {tab === 'academy' && academy && (
-        <PartnerAcademyView
-          academy={academy}
-          locale={locale}
-          partnerRate={journey.current_level.commission_rate}
-          onReload={loadAll}
-        />
+        <div className="space-y-5">
+          <PartnerAcademyView academy={academy} locale={locale} partnerRate={journey.current_level.commission_rate} onReload={loadAll} />
+          <AcademyLibrary scope="partners" locale={locale} />
+        </div>
       )}
 
       {/* TAB 4: SCRIPTS & CALCULATOR */}

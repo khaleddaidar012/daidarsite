@@ -1,3 +1,6 @@
+import { managePublicAssessments } from '../../lib/public-assessments';
+import { adminEmployeeInviteTotals, ensureEmployeeInvites, validEmployeeInvite } from '../../lib/employee-partner-invites';
+import { academyLibrary } from '../../lib/academy-library';
 import { croPreviewEnv } from '../../../shared/cro-preview';
 import { ecoUser } from '../../../shared/ecosystem';
 import { authenticated, hash, json, sameOrigin, type Env } from '../../lib/store';
@@ -146,7 +149,7 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
 
       if (path === 'admin/report' && method === 'GET') {
         const report = await getAdminPartnerLevelsReport(db);
-        return json({ success: true, ...report });
+        return json({ success: true, ...report, employee_referrals: await adminEmployeeInviteTotals(db) });
       }
 
       if (path === 'admin/levels/preview-impact' && method === 'POST') {
@@ -260,6 +263,12 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
         return json({ success: true, ...res });
       }
 
+      if (path === 'admin/assessments') return await managePublicAssessments(request, db);
+      if (path === 'admin/academy/library' || path.startsWith('admin/academy/library/')) {
+        await ensurePartnersAcademySchema(db);
+        return await academyLibrary(request, db, path.slice('admin/academy/'.length));
+      }
+
       if (path === 'admin/academy' && method === 'GET') {
         const overview = await getAdminAcademyOverview(db);
         return json({ success: true, ...overview });
@@ -273,6 +282,16 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
       }
 
       return json({ error: 'مسار الإدارة غير موجود' }, 404);
+    }
+
+    if (method === 'GET' && path.startsWith('invite/')) {
+      const code = path.slice('invite/'.length);
+      if (!validEmployeeInvite(code)) return json({ error: 'رابط الإحالة غير صالح.' }, 404);
+      await ensureEmployeeInvites(db);
+      const active = await db.prepare('SELECT i.code FROM employee_partner_invites i JOIN employees e ON e.id=i.employee_id AND e.active=1 WHERE i.code=?').bind(code).first();
+      if (!active) return json({ error: 'رابط الإحالة غير متاح.' }, 404);
+      const location = '/'+locale+'/hub/login?' + new URLSearchParams({ mode: 'signup', return_to: '/'+locale+'/hub/partners' });
+      return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store', 'Set-Cookie': 'daidar_employee_invite=' + code + '; Path=/api/partners; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000' } });
     }
 
     // ── PARTNER PORTAL ROUTES (Authenticated Daidar Hub User) ──
@@ -292,7 +311,8 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
         isPlatformAdmin: identity.isPlatformAdmin,
       },
       url.origin,
-      locale
+      locale,
+      readCookie(request, 'daidar_employee_invite')
     );
 
     // Explicitly block any partner-side tampering with level/commission rate (LEVEL-018)
@@ -385,10 +405,16 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
       return json({ success: true });
     }
 
+    if ((path === 'academy' || path.startsWith('academy/')) && partner.approval_status !== 'approved' && !identity.isPlatformAdmin) {
+      return json({ error: 'الأكاديمية متاحة للحسابات المعتمدة فقط.' }, 403, { 'Cache-Control': 'private, no-store' });
+    }
+    if (path === 'academy/library' || path.startsWith('academy/library/')) {
+      return await academyLibrary(request, db, path.slice('academy/'.length), { kind: 'partner', id: partner.id });
+    }
     if (path === 'academy' && method === 'GET') {
       await ensurePartnersAcademySchema(db);
       const academy = await getAcademyOverviewForPartner(db, partner.id, partner.referral_url);
-      return json({ success: true, partner, ...academy });
+      return json({ success: true, partner, ...academy }, 200, { 'Cache-Control': 'private, no-store' });
     }
 
     if (path === 'academy/progress' && method === 'POST') {

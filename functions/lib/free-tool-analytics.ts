@@ -57,12 +57,13 @@ export async function toolAnalytics(request: Request, env: Env) {
     if (typeof slug !== 'string' || !isTrackedPage(slug) || !Number.isSafeInteger(through) || through <= 0) {
       return json({ error: 'تنبيه غير صالح' }, 400)
     }
-    await db.prepare(`
+    const saved = await db.prepare(`
       INSERT INTO free_tool_reads(scope,admin,slug,through_seq)
       SELECT scope,?,slug,seq FROM free_tool_events WHERE scope=? AND slug=? AND seq=? AND kind='visit'
       ON CONFLICT(scope,admin,slug) DO UPDATE SET through_seq=MAX(through_seq,excluded.through_seq)
-    `).bind(admin, url.origin, slug, through).run()
-    return json({ ok: true })
+      RETURNING through_seq
+    `).bind(admin, url.origin, slug, through).first<{ through_seq: number }>()
+    return saved ? json({ ok: true }) : json({ error: 'الإشعار غير موجود أو تغيّر' }, 404)
   }
   if (request.method !== 'GET') return json({ error: 'غير مسموح' }, 405)
   const day = dayFormat.format(new Date())

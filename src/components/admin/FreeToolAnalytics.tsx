@@ -1,7 +1,7 @@
 'use client'
 
 import { BarChart3 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getFreeToolBySlug, FREE_TOOLS, FREE_TOOLS_HUB_SLUG } from '@/data/tools'
 
 const hubRow = { slug: FREE_TOOLS_HUB_SLUG, titleAr: 'صفحة كل الأدوات المجانية' }
@@ -15,6 +15,7 @@ export function FreeToolNotifications({ onOpen }: { onOpen: (slug: string) => vo
   const [open, setOpen] = useState(false)
   const [error, setError] = useState(false)
   const [pending, setPending] = useState(false)
+  const acknowledged = useRef(new Map<string, number>())
 
   useEffect(() => {
     let active = true
@@ -23,8 +24,8 @@ export function FreeToolNotifications({ onOpen }: { onOpen: (slug: string) => vo
       try {
         const response = await fetch(endpoint + '?inbox=1', { cache: 'no-store' })
         if (!response.ok) throw new Error()
-        const { inbox } = await response.json()
-        if (active) { setItems(inbox); setError(false) }
+        const { inbox }: { inbox: Entry[] } = await response.json()
+        if (active) { setItems(inbox.filter(({ slug, through }) => through > (acknowledged.current.get(slug) ?? 0))); setError(false) }
       } catch { if (active) setError(true) }
     }
     void refresh()
@@ -44,7 +45,10 @@ export function FreeToolNotifications({ onOpen }: { onOpen: (slug: string) => vo
     }))
     const read = new Map(results.flatMap((result) =>
       result.status === 'fulfilled' ? [[result.value.slug, result.value.through] as const] : []))
-    setItems((current) => current.filter(({ slug, through }) => through > (read.get(slug) ?? 0)))
+    for (const [slug, through] of read) {
+      acknowledged.current.set(slug, Math.max(through, acknowledged.current.get(slug) ?? 0))
+    }
+    setItems((current) => current.filter(({ slug, through }) => through > (acknowledged.current.get(slug) ?? 0)))
     setError(read.size !== entries.length)
     setPending(false)
     return read.size === entries.length
@@ -66,11 +70,13 @@ export function FreeToolNotifications({ onOpen }: { onOpen: (slug: string) => vo
     {open && <div className="absolute end-0 z-50 mt-2 w-72 max-w-[85vw] space-y-2 rounded-xl border bg-white p-3 text-slate-800 shadow-lg">
       {error && <p role="alert">تعذر تحديث إشعارات الأدوات.</p>}
       {!items.length && !error && <p>لا توجد زيارات جديدة.</p>}
-      {!!items.length && <button type="button" disabled={pending} onClick={() => void read(items)}>قراءة الكل</button>}
+      {!!items.length && <button type="button" disabled={pending} onClick={async () => { if (await read(items)) setOpen(false) }}>قراءة الكل</button>}
       <ul className="max-h-80 overflow-auto">
         {items.map((item) => <li key={item.slug}>
           <button type="button" disabled={pending} className="w-full rounded-lg p-2 text-start hover:bg-sky-50" onClick={async () => {
-            if (await read([item])) { setOpen(false); onOpen(item.slug) }
+            setOpen(false)
+            onOpen(item.slug)
+            if (!await read([item])) setOpen(true)
           }}>
             <strong>{item.slug === hubRow.slug ? hubRow.titleAr : getFreeToolBySlug(item.slug)?.titleAr || item.slug}</strong>
             <small className="block">{item.count} زيارات · <bdi>{item.source}</bdi> · {new Date(item.last_seen).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}</small>

@@ -45,6 +45,49 @@ async function main() {
     headers: { Cookie:privacy.GROWTH_CONSENT+'='+consent+'; '+contextCookie, 'User-Agent':'Synthetic Browser' },
   });
   assert.equal(privacy.growthContextFromCookies(request('essential').headers.get('cookie')), null);
+  {
+    const draft = load('shared/store-draft.ts');
+    const before = new Map(['window', 'location', 'localStorage', 'sessionStorage', 'document', 'navigator']
+      .map(key => [key, Object.getOwnPropertyDescriptor(globalThis,key)]));
+    const jar = new Map([[privacy.GROWTH_CONSENT,'analytics']]);
+    const cookies = {
+      get cookie() { return [...jar].map(([k,v])=>k+'='+v).join('; '); },
+      set cookie(value) {
+        const [entry,...attrs]=value.split(';');
+        const split=entry.indexOf('=');
+        if (attrs.some(attr=>attr.trim()==='Max-Age=0')) jar.delete(entry.slice(0,split));
+        else jar.set(entry.slice(0,split),entry.slice(split+1));
+      },
+      referrer:'https://m.facebook.com/',
+    };
+    const unavailable = { getItem() { throw Error('Storage blocked'); }, setItem() { throw Error('Storage blocked'); }, removeItem() { throw Error('Storage blocked'); } };
+    const site = new URL('https://daidarsoluations.com/ar/hub/stores');
+    for (const [key, value] of Object.entries({ window: { localStorage: unavailable, sessionStorage: unavailable }, location: site,
+      localStorage: unavailable, sessionStorage: unavailable, document: cookies, navigator: { userAgent:'Android Mobile [FB_IAB/FB4A;FBAV/500.1]' } })) {
+      Object.defineProperty(globalThis,key,{ configurable:true, value });
+    }
+    try {
+      const context = privacy.captureGrowthContext();
+      assert.equal(context.browser,'facebook');
+      assert.equal(context.last.utm_source,'facebook');
+      assert.equal(privacy.captureGrowthContext().session,context.session);
+      const saved = draft.saveStoreDraft({ name:'متجر تجربة', slug:'facebook-trial' });
+      assert.equal(draft.readStoreDraft().name,saved.name);
+      const external = draft.addStoreDraftToHandoff(new URL('https://daidarsoluations.com/ar/hub/stores?view=store_owner&onboarding=1'),saved);
+      draft.clearStoreDraft();
+      assert.equal(draft.readStoreDraft(),null);
+      assert.equal(draft.receiveStoreDraftHandoff(external).slug,'facebook-trial');
+      assert.equal(external.searchParams.has('draft_name'),false);
+      assert.equal(draft.readStoreDraft().slug,'facebook-trial');
+      jar.set(privacy.GROWTH_CONSENT,'essential');
+      assert.equal(privacy.captureGrowthContext(),null);
+    } finally {
+      for (const [key,descriptor] of before) {
+        if (descriptor) Object.defineProperty(globalThis,key,descriptor);
+        else delete globalThis[key];
+      }
+    }
+  }
   const allowed = privacy.growthContextFromCookies(request('marketing').headers.get('cookie'));
   assert.equal(allowed.last.utm_term, undefined);
   assert.equal(allowed.last.campaign_id, data.last.campaign_id);

@@ -5,8 +5,41 @@ import {
   ACADEMY_SCRIPTS_SEED,
   ACADEMY_TRACKS_SEED,
 } from '../../shared/partners-academy-seed';
+import { ensureAcademyLibrary } from './academy-library';
+import type { Database } from './store';
 import { STORE_PLANS } from '../../matjari/lib/subscription-plans';
 import { ensurePartnersLevelsSchema, getPartnerSystemSettings, listPartnerLevels } from './partners-levels';
+
+
+const internalScriptExamples = [
+  {
+    id: 'script-guided-intake', channel: 'whatsapp', stage: 'first_contact', industry: 'general',
+    title_ar: 'واتساب بعد طلب التفاصيل — سؤال يغيّر طريقة عرضك',
+    title_en: 'WhatsApp after an enquiry — qualify before pitching',
+    body_ar: 'أهلًا [الاسم]، معاك [اسمك] من دعيدر. فهمت إنك مهتم بمتجر لمشروع [النشاط]. دلوقتي العميل عندك بيطلب من خلال رسائل واتساب ولا عندكم كتالوج؟ وإيه الأصعب: تكرار إرسال الأسعار أو متابعة تفاصيل كل طلب؟ لو مناسب أبعتلك متجر تجريبي، وبعدها تقدر تبدأ من هنا: [رابط_الإحالة]',
+    body_en: 'Hi [name], this is [your name] from Daidar. Are you taking orders over WhatsApp or using a catalogue? What takes longer: sharing prices or collecting the full order details? I can send a demo first. You can then start here: [REFERRAL_LINK]',
+    wrong_example_ar: 'ملاحظة للفريق فقط: مينفعش تعد بتوفير وقت أو زيادة مبيعات بنِسَب محددة. استخدم الإجابة لاختيار مثال مناسب، وسجّل قناة الطلب الحالية والخطوة التالية.',
+    wrong_example_en: 'Internal note: do not promise a specific sales lift or time saving. Record the current ordering channel and agree on one next action.',
+  },
+  {
+    id: 'script-guided-demo', channel: 'whatsapp', stage: 'demo', industry: 'general',
+    title_ar: 'عرض سِمت في 3 خطوات — من اختيار المنتج للطلب',
+    title_en: 'SIMT walkthrough — from browsing to ordering',
+    body_ar: 'جرّب المتجر التجريبي على موبايلك: افتح قسم واحد، اختَر منتج، وشوف طريقة تجميع الطلب. لو فيه خطوة تحب تشوفها بنفس منتجاتك، اختار منتج عليه طلب متكرر ونبدأ به. رابط البدء: [رابط_الإحالة]',
+    body_en: 'Try the demo on your phone: open one category, choose a product, and see how the order comes together. If you want to test with your catalogue, start with a product customers often request: [REFERRAL_LINK]',
+    wrong_example_ar: 'ملاحظة للفريق فقط: اشرح رحلة طلب واحدة مرتبطة باحتياجه. لو طلب اختبار دفع أو شحن، وضّح إن تجربة العرض لا تثبت تفعيل بوابات الدفع أو شركات الشحن.',
+    wrong_example_en: 'Internal note: demonstrate one relevant journey. A demo does not verify the merchant’s own payment or shipping integration.',
+  },
+  {
+    id: 'script-inactive-trial', channel: 'whatsapp', stage: 'follow_up', industry: 'general',
+    title_ar: 'متابعة تجربة ما اكتملتش — مساعدة عملية بدل تكرار العرض',
+    title_en: 'Follow-up on an incomplete trial',
+    body_ar: 'أهلًا [الاسم]، لو وقفت في خطوة إعداد المتجر، نقدر نكملها مع بعض. إيه اللي عطّلك: تجهيز صور وأسعار أول منتج، ولا فتح لوحة المتجر، ولا اختيار شكل العرض؟ ابعتلي اسم الخطوة بس، وأنا أبعتلك طريقة تنفيذها. رابط المنصة: [رابط_الإحالة]',
+    body_en: 'Hi [name], if you got stuck setting up the store, which step was it: preparing a first product, opening the dashboard, or choosing a theme? Tell me the step and I’ll send the instructions. Platform: [REFERRAL_LINK]',
+    wrong_example_ar: 'ملاحظة للفريق فقط: اسأل قبل أي متابعة جديدة، ومتطلبش كلمة مرور أو كود وصول. لو قال إنه مش مهتم اقفل المتابعة.',
+    wrong_example_en: 'Internal note: ask before following up again. Never ask for a password or verification code, and stop if asked.',
+  },
+]
 
 type D1Stmt = {
   bind: (...args: any[]) => D1Stmt;
@@ -25,6 +58,7 @@ let academySchemaReady = false;
 export async function ensurePartnersAcademySchema(db: D1Like): Promise<void> {
   if (academySchemaReady) return;
   await ensurePartnersLevelsSchema(db);
+  await ensureAcademyLibrary(db as Database);
   await db.batch([
     db.prepare(`
       CREATE TABLE IF NOT EXISTS academy_tracks (
@@ -303,7 +337,7 @@ export async function getAcademyOverviewForPartner(db: D1Like, partnerId: string
       db.prepare('SELECT * FROM academy_articles WHERE is_published = 1 ORDER BY sort_order ASC, id ASC').all<any>(),
       db.prepare('SELECT * FROM academy_article_progress WHERE partner_id = ?').bind(partnerId).all<any>(),
       db.prepare('SELECT article_id, created_at FROM academy_bookmarks WHERE partner_id = ?').bind(partnerId).all<any>(),
-      db.prepare('SELECT * FROM academy_quizzes WHERE is_published = 1').all<any>(),
+      db.prepare('SELECT q.* FROM academy_quizzes q JOIN academy_released_quizzes r ON r.quiz_id=q.id WHERE q.is_published = 1').all<any>(),
       db.prepare('SELECT id, quiz_id, question_type, prompt_ar, prompt_en, options_json, review_article_slug, sort_order FROM academy_quiz_questions ORDER BY sort_order ASC').all<any>(),
       db.prepare('SELECT * FROM academy_quiz_attempts WHERE partner_id = ? ORDER BY created_at DESC LIMIT 50').bind(partnerId).all<any>(),
       db.prepare('SELECT * FROM academy_certificates WHERE partner_id = ? ORDER BY issued_at DESC').bind(partnerId).all<any>(),
@@ -424,7 +458,7 @@ export async function getAcademyOverviewForPartner(db: D1Like, partnerId: string
   });
 
   // Inject authenticated partner's real referral URL into ready marketing scripts
-  const scripts = (scriptsRes.results || []).map((s: any) => ({
+  const scripts = [...internalScriptExamples, ...(scriptsRes.results || [])].map((s: any) => ({
     id: String(s.id),
     channel: String(s.channel),
     stage: String(s.stage),
@@ -547,7 +581,7 @@ export async function submitAcademyQuizAttempt(
   answers: Record<string, string>
 ) {
   await ensurePartnersAcademySchema(db);
-  const quiz = await db.prepare('SELECT * FROM academy_quizzes WHERE id = ? AND is_published = 1 LIMIT 1').bind(quizId).first<any>();
+  const quiz = await db.prepare('SELECT q.* FROM academy_quizzes q JOIN academy_released_quizzes r ON r.quiz_id=q.id WHERE q.id = ? AND q.is_published = 1 LIMIT 1').bind(quizId).first<any>();
   if (!quiz) return { ok: false, status: 404, error: 'الاختبار غير موجود' };
 
   const qRes = await db
@@ -675,7 +709,7 @@ export async function updateAcademyChecklistItem(
 
 export async function getAdminAcademyOverview(db: D1Like) {
   await ensurePartnersAcademySchema(db);
-  const [tracksRes, articlesRes, scriptsRes, statsRow] = await Promise.all([
+  const [tracksRes, articlesRes, scriptsRes, statsRow, legacyExams] = await Promise.all([
     db.prepare('SELECT * FROM academy_tracks ORDER BY sort_order ASC, track_number ASC').all<any>(),
     db.prepare('SELECT id, track_id, slug, title_ar, title_en, summary_ar, summary_en, content_ar, content_en, reading_minutes, difficulty, is_new, is_published, sort_order, updated_at FROM academy_articles ORDER BY track_id ASC, sort_order ASC').all<any>(),
     db.prepare('SELECT * FROM academy_scripts ORDER BY sort_order ASC').all<any>(),
@@ -686,9 +720,11 @@ export async function getAdminAcademyOverview(db: D1Like) {
         (SELECT COUNT(*) FROM academy_quiz_attempts WHERE passed = 1) AS passed_quizzes,
         (SELECT COUNT(*) FROM academy_certificates) AS issued_certificates
     `).first<any>(),
+    db.prepare('SELECT q.id,q.title_ar,q.title_en,CASE WHEN r.quiz_id IS NULL THEN 0 ELSE 1 END AS published FROM academy_quizzes q LEFT JOIN academy_released_quizzes r ON r.quiz_id=q.id WHERE q.is_published=1').all<any>(),
   ]);
 
   return {
+    legacy_exams: legacyExams.results,
     learning_stats: {
       active_learners: Number(statsRow?.active_learners || 0),
       total_completions: Number(statsRow?.total_completions || 0),

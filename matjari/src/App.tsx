@@ -17,7 +17,7 @@ import {
 import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { DEMO_STORE_ID, getDemoProducts, getDemoStore, isDemoStoreId } from '../../shared/demo-store';
 import { captureUtmFromSearch } from '../../shared/utm';
-import { clearStoreDraft, readStoreDraft } from '../../shared/store-draft';
+import { clearStoreDraft, readStoreDraft, receiveStoreDraftHandoff } from '../../shared/store-draft';
 import { trackMatjariEvent } from './services/analytics';
 
 const LoginView = React.lazy(() => import('./components/LoginView').then(module => ({ default: module.LoginView })));
@@ -28,7 +28,9 @@ const PublicStorefront = React.lazy(() => import('./components/PublicStorefront'
 const ExploreStoresView = React.lazy(() => import('./components/ExploreStoresView').then(module => ({ default: module.ExploreStoresView })));
 const CartDrawer = React.lazy(() => import('./components/CartDrawer').then(module => ({ default: module.CartDrawer })));
 
-export type AppView = 'landing' | 'login' | 'merchant_login' | 'super_admin' | 'store_owner' | 'storefront' | 'explore_stores';
+import { DemoQrPrint } from './components/DemoQrPrint';
+
+export type AppView = 'demo_qr' | 'landing' | 'login' | 'merchant_login' | 'super_admin' | 'store_owner' | 'storefront' | 'explore_stores';
 const integratedWithHub = import.meta.env.VITE_MATJARI_HUB_INTEGRATED === '1';
 
 const SIMT_STOREFRONT_ID = 'store-55c04c47-a228-4e26-96cd-d6b1f616998e';
@@ -91,7 +93,7 @@ export const App: React.FC = () => {
       const refParam = new URLSearchParams(window.location.search).get('ref')?.trim();
       if (refParam && /^[A-Za-z0-9_-]{4,32}$/.test(refParam)) {
         const upper = refParam.toUpperCase();
-        localStorage.setItem('matjari:ref_code', upper);
+        try { localStorage.setItem('matjari:ref_code', upper); } catch {}
         document.cookie = `matjari_ref=${encodeURIComponent(upper)}; Path=/; Max-Age=2592000; SameSite=Lax`;
       }
     } catch {
@@ -228,6 +230,11 @@ export const App: React.FC = () => {
         const urlTab = params.get('tab') === 'subscription' || Boolean(kashierOrder) ? 'subscription' : 'overview';
         setStoreOwnerTab(urlTab);
 
+        if (integratedWithHub && urlView === 'demo-qr') {
+          setView('demo_qr');
+          return;
+        }
+
         // 00. Direct Public Safe Demo Storefront (?view=demo or ?store_id=demo-matjari-showcase)
         if (urlView === 'demo' || (urlView === 'storefront' && isDemoStoreId(urlStoreId))) {
           const demoLangIsAr = !window.location.pathname.startsWith('/en/');
@@ -242,7 +249,7 @@ export const App: React.FC = () => {
         }
 
         // Restore identity only from the server's HttpOnly session cookie.
-        localStorage.removeItem('my_store_user');
+        try { localStorage.removeItem('my_store_user'); } catch {}
         const session = await api.session();
         if (session && params.get('ecosystem_resume')) { window.location.assign('/api/store/ecosystem/continue'); return }
         if (session) {
@@ -287,6 +294,12 @@ export const App: React.FC = () => {
         const urlLang = window.location.pathname.startsWith('/en/') ? 'en' : 'ar';
         const unifiedAdminUrl = `/${urlLang}/hub/admin/stores`;
         const onboarding = integratedWithHub && params.get('onboarding') === '1';
+        let handoffDraft = null;
+        if (onboarding && (params.has('draft_name') || params.has('draft_slug'))) {
+          const cleanUrl = new URL(window.location.href);
+          handoffDraft = receiveStoreDraftHandoff(cleanUrl);
+          window.history.replaceState({}, '', cleanUrl);
+        }
         const storeOwnerUrl = `/${urlLang}/hub/stores/?view=store_owner`;
 
         // Hub-hosted Matjari always starts from the shared Hub identity. A
@@ -316,7 +329,7 @@ export const App: React.FC = () => {
             setView('super_admin');
           } else if (session) {
             if (onboarding && !session.store && session.user.role === 'merchant') {
-              const draft = readStoreDraft();
+              const draft = handoffDraft || readStoreDraft();
               if (draft?.name) {
                 try {
                   await api.createStore({ name: draft.name, slug: draft.slug, client_request_id: String(draft.updatedAt) });
@@ -420,7 +433,7 @@ export const App: React.FC = () => {
     setCurrentUser(null);
     setCurrentStore(null);
     setCurrentSubscription(null);
-    localStorage.removeItem('my_store_user');
+    try { localStorage.removeItem('my_store_user'); } catch {}
     if (integratedWithHub) {
       const lang = isArabic ? 'ar' : 'en';
       window.location.assign(`/${lang}/hub/stores/?view=landing`);
@@ -432,7 +445,7 @@ export const App: React.FC = () => {
   const handleStoreOwnerLogout = async () => {
     try { await api.logout(); } catch (error) { window.alert(error instanceof Error ? error.message : 'تعذر تسجيل الخروج'); return; }
     try { await api.logoutHubSession(); } catch (error) { window.alert(error instanceof Error ? error.message : 'تعذر تسجيل الخروج من دعيدر هب'); return; }
-    localStorage.removeItem('my_store_user');
+    try { localStorage.removeItem('my_store_user'); } catch {}
     const lang = isArabic ? 'ar' : 'en';
     window.location.assign(`/${lang}/hub`);
   };
@@ -586,6 +599,8 @@ export const App: React.FC = () => {
   // ─── VIEW ROUTING ────────────────────────────────────────
 
   // 1. PUBLIC STOREFRONT (Customer view for individual store)
+  if (view === 'demo_qr') return <DemoQrPrint isArabic={isArabic} />;
+
   if (view === 'storefront' && storefrontStore) {
     // Strictly server-verified ownership check: NEVER shown to customers or other merchants
     const isVerifiedStoreOwner = Boolean(

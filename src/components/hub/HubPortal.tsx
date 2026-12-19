@@ -3,6 +3,7 @@
 import SystemManagementService from './SystemManagementService'
 import { CRO_PREVIEW_ORIGIN } from '../../../shared/cro-preview'
 import { growthHandoff } from '../../../shared/growth-context'
+import { addStoreDraftToHandoff, readStoreDraft } from '../../../shared/store-draft'
 import { buildAndroidChromeIntentUrl, detectInAppBrowser } from '../../../matjari/src/lib/pwa-browser'
 import BasicOrderFlow from './BasicOrderFlow'
 import EcosystemPanel from '../../../shared/EcosystemPanel'
@@ -278,7 +279,9 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
     const path = isMatjariTarget
       ? `/${locale}/hub/stores?view=store_owner${authMode === 'signup' ? '&onboarding=1' : ''}`
       : `/${locale}/hub/login?${new URLSearchParams({ mode: authMode, ...(returnTo ? { return_to: returnTo } : {}) })}`
-    const url = growthHandoff(new URL(path, location.origin)).href
+    const handoff = growthHandoff(new URL(path, location.origin))
+    if (isMatjariTarget && authMode === 'signup') addStoreDraftToHandoff(handoff, readStoreDraft())
+    const url = handoff.href
     setExternalLogin({ url, android: /Android/i.test(navigator.userAgent) ? buildAndroidChromeIntentUrl(url, false) : '' })
   }, [locale])
   useEffect(() => {

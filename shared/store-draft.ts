@@ -206,45 +206,61 @@ export function sanitizeStoreDraft(input: { name?: unknown; slug?: unknown }): S
   return { name, slug, updatedAt: Date.now() };
 }
 
+const draftCookieName = 'matjari_store_draft';
+
 export function saveStoreDraft(input: { name: string; slug: string }): StoreDraft | null {
   const clean = sanitizeStoreDraft(input);
-  if (typeof window === 'undefined') return clean;
-  try {
-    if (!clean) {
-      window.localStorage.removeItem(STORE_DRAFT_STORAGE_KEY);
-      return null;
-    }
-    window.localStorage.setItem(STORE_DRAFT_STORAGE_KEY, JSON.stringify(clean));
-  } catch {
-    // ignore storage quota/privacy mode failures
-  }
+  if (!clean || typeof window === 'undefined') return clean;
+  const raw = JSON.stringify(clean);
+  try { window.localStorage.setItem(STORE_DRAFT_STORAGE_KEY, raw); return clean; } catch { /* embedded browser */ }
+  try { window.sessionStorage.setItem(STORE_DRAFT_STORAGE_KEY, raw); return clean; } catch { /* use a first-party cookie */ }
+  document.cookie = draftCookieName + '=' + encodeURIComponent(raw) + '; Path=/; Max-Age=1800; SameSite=Lax' +
+    (location.protocol === 'https:' ? '; Secure' : '');
   return clean;
 }
 
 export function readStoreDraft(now = Date.now()): StoreDraft | null {
   if (typeof window === 'undefined') return null;
+  const candidates: string[] = [];
+  try { candidates.push(window.localStorage.getItem(STORE_DRAFT_STORAGE_KEY) || ''); } catch {}
+  try { candidates.push(window.sessionStorage.getItem(STORE_DRAFT_STORAGE_KEY) || ''); } catch {}
   try {
-    const raw = window.localStorage.getItem(STORE_DRAFT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoreDraft>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    const updatedAt = Number(parsed.updatedAt) || 0;
-    if (updatedAt > 0 && now - updatedAt > STORE_DRAFT_MAX_AGE_MS) {
-      window.localStorage.removeItem(STORE_DRAFT_STORAGE_KEY);
-      return null;
-    }
-    const clean = sanitizeStoreDraft({ name: parsed.name, slug: parsed.slug });
-    return clean ? { ...clean, updatedAt: updatedAt || now } : null;
-  } catch {
-    return null;
+    const token = document.cookie.split('; ').find(item => item.startsWith(draftCookieName + '='));
+    if (token) candidates.push(decodeURIComponent(token.slice(draftCookieName.length + 1)));
+  } catch {}
+  for (const raw of candidates) {
+    try {
+      if (!raw) continue;
+      const draft = JSON.parse(raw) as Partial<StoreDraft>;
+      const updatedAt = Number(draft?.updatedAt) || 0;
+      if (updatedAt <= 0 || now - updatedAt > STORE_DRAFT_MAX_AGE_MS) continue;
+      const clean = sanitizeStoreDraft({ name: draft.name, slug: draft.slug });
+      if (clean) return { ...clean, updatedAt };
+    } catch {}
   }
+  return null;
 }
 
 export function clearStoreDraft(): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.removeItem(STORE_DRAFT_STORAGE_KEY);
-  } catch {
-    // ignore
+  try { window.localStorage.removeItem(STORE_DRAFT_STORAGE_KEY); } catch {}
+  try { window.sessionStorage.removeItem(STORE_DRAFT_STORAGE_KEY); } catch {}
+  document.cookie = draftCookieName + '=; Path=/; Max-Age=0; SameSite=Lax';
+}
+
+export function addStoreDraftToHandoff(url: URL, draft: StoreDraft | null): URL {
+  if (draft?.name && validateStoreSlug(draft.slug).valid) {
+    url.searchParams.set('draft_name', draft.name);
+    url.searchParams.set('draft_slug', draft.slug);
   }
+  return url;
+}
+
+export function receiveStoreDraftHandoff(url: URL): StoreDraft | null {
+  const name = (url.searchParams.get('draft_name') || '').trim();
+  const slug = validateStoreSlug(url.searchParams.get('draft_slug') || '');
+  url.searchParams.delete('draft_name');
+  url.searchParams.delete('draft_slug');
+  if (name.length < 2 || name.length > 120 || !slug.valid) return null;
+  return saveStoreDraft({ name, slug: slug.slug });
 }

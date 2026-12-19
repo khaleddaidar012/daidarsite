@@ -1,3 +1,5 @@
+import { employeeInviteAttribution, ensureEmployeeInvites, validEmployeeInvite } from './employee-partner-invites';
+import type { Database } from './store';
 import {
   DEFAULT_PARTNER_LEVELS,
   DEFAULT_PARTNER_SETTINGS,
@@ -366,7 +368,8 @@ export async function getOrCreatePartnerProfile(
   db: D1Like,
   identity: { globalUserId: string; email: string; name: string; country?: string; isPlatformAdmin?: boolean },
   origin: string,
-  locale: 'ar' | 'en' = 'ar'
+  locale: 'ar' | 'en' = 'ar',
+  invitationCode = ''
 ): Promise<PartnerProfile> {
   await ensurePartnersLevelsSchema(db);
   const existing = await db
@@ -393,6 +396,9 @@ export async function getOrCreatePartnerProfile(
   const latestRv = await getLatestRuleVersion(db);
   const isAdmin = Boolean(identity.isPlatformAdmin);
 
+  const inviteDb = db as Database;
+  const attribution = !isAdmin && validEmployeeInvite(invitationCode) ? employeeInviteAttribution : null;
+  if (attribution) await ensureEmployeeInvites(inviteDb);
   await db.batch([
     db
       .prepare(`
@@ -435,6 +441,7 @@ export async function getOrCreatePartnerProfile(
         baseLevel.commission_rate,
         latestRv?.id || 'rv-1'
       ),
+    ...(attribution ? [attribution(inviteDb, partnerId, invitationCode)] : []),
   ]);
 
   const created = await db

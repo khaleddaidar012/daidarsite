@@ -1309,6 +1309,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         const createdUser = await db.prepare('SELECT id, username, email, role, store_id, is_active FROM users WHERE id = ?').bind(userId).first();
         const createdSub = await db.prepare('SELECT * FROM subscriptions WHERE id = ?').bind(subId).first();
         await recordConversionEvent(db, { event_name: 'store_created', dedupe_key: `store_created:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: growthContextFromCookies(request.headers.get('Cookie') || '')?.last, meta: { theme_id: resolvedTheme, auto_trial: autoStartTrial } });
+        await saveGrowthContext(db, request, `store_created:${storeId}`);
         if (autoStartTrial) {
           await recordConversionEvent(db, { event_name: 'trial_published', dedupe_key: `trial_published:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: growthContextFromCookies(request.headers.get('Cookie') || '')?.last, meta: { duration_days: TRIAL_DURATION_DAYS, end_date: trialEndIso, auto_started: true } });
         }

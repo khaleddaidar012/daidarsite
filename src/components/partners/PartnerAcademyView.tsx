@@ -215,6 +215,7 @@ export function PartnerAcademyView({
 
   const openArticle = async (articleId: string) => {
     setSelectedArticleId(articleId)
+    requestAnimationFrame(() => document.getElementById('academy-reader')?.focus())
     setSubMode('tracks')
     // Record opened / in_progress cross-device (never auto-completes on open!)
     fetch('/api/partners/academy/progress', {
@@ -508,7 +509,7 @@ export function PartnerAcademyView({
     const isCompleted = selectedArticle.progress?.status === 'completed'
 
     return (
-      <article className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8 shadow-sm space-y-6">
+      <article id="academy-reader" tabIndex={-1} className="scroll-mt-24 outline-none rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8 shadow-sm space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
           <button
             type="button"
@@ -771,7 +772,16 @@ export function PartnerAcademyView({
                 <button
                   key={track.id}
                   type="button"
-                  onClick={() => setSelectedTrackId(active ? null : track.id)}
+                  aria-expanded={active}
+                  aria-controls="academy-articles"
+                  onClick={() => {
+                    if (!active && track.articles_count === 1) {
+                      const article = academy.articles.find((item) => item.track_id === track.id)
+                      if (article) { void openArticle(article.id); return }
+                    }
+                    setSelectedTrackId(active ? null : track.id)
+                    if (!active) requestAnimationFrame(() => document.getElementById('academy-articles')?.focus())
+                  }}
                   className={`text-start rounded-2xl border p-4 transition-all cursor-pointer space-y-2.5 ${
                     active
                       ? 'border-[#0084d6] bg-sky-50/70 dark:bg-sky-950/30 ring-2 ring-[#0084d6]/20'
@@ -809,7 +819,7 @@ export function PartnerAcademyView({
           </div>
 
           {/* Articles List */}
-          <section className="space-y-3">
+          <section id="academy-articles" tabIndex={-1} className="scroll-mt-24 space-y-3 outline-none">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-black text-[#081525] dark:text-white">
                 {selectedTrackId
@@ -982,6 +992,7 @@ export function PartnerAcademyView({
             </span>
           </div>
 
+          {academy.quizzes.length === 0 && <p className="rounded-2xl border bg-white p-4 text-sm dark:bg-slate-900">{ar ? 'تظهر الاختبارات هنا عند نشرها من الإدارة.' : 'Quizzes appear here when published by an administrator.'}</p>}
           {academy.certificates.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {academy.certificates.map((cert) => {

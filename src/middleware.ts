@@ -12,6 +12,7 @@ export function middleware(request: NextRequest) {
     pathname === '/store-login' || pathname.startsWith('/store-login/') ||
     pathname === '/track' || pathname.startsWith('/track/') ||
     pathname === '/admin' || pathname.startsWith('/admin/') ||
+    pathname === '/assessment' || pathname.startsWith('/assessment/') ||
     pathname === '/employee' || pathname.startsWith('/employee/') ||
     pathname.startsWith('/_next') ||
     pathname.startsWith('/sitemap') ||

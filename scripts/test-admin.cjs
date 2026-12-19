@@ -128,6 +128,8 @@ async function test() {
   assert.equal(hubNotice?.count,1)
   assert.equal((await call('free-tool-analytics','POST',{slug:hub,through:hubNotice.through},cookie)).status,200)
   assert.equal((await readToolInbox()).some(row => row.slug===hub),false)
+  assert.equal((await call('free-tool-analytics','POST',{slug:hub,through:hubNotice.through},cookie)).status,200)
+  assert.equal((await call('free-tool-analytics','POST',{slug,through:hubNotice.through},cookie)).status,404)
 
 
   }
@@ -308,6 +310,80 @@ async function test() {
   response = await employeeCall('login', 'POST', { email: employeeForm.email, password: employeePassword })
   assert.equal(response.status, 200)
   const employeeCookie = response.headers.get('set-cookie').split(';')[0]
+  {
+    const { academyLibrary } = load('functions/lib/academy-library.ts')
+    const actor = { kind:'employee', id:'academy-fixture-employee' }
+    const other = { kind:'employee', id:'academy-fixture-isolated' }
+    const partner = { kind:'partner', id:actor.id }
+    const library = (path, body, learner) => academyLibrary(request(path, body ? 'POST' : 'GET', body), DB, path, learner)
+    assert.equal((await employeeCall('academy/library')).status,401)
+    assert.equal((await employeeCall('academy/library','GET',undefined,employeeCookie)).status,200)
+    const bookInput = { title:'Internal fixture', audience:'employee', content:'Chapter one\n---\nChapter two' }
+    assert.equal((await library('library/books', bookInput)).status,201)
+    const book = sqlite.prepare('SELECT id FROM training_books WHERE title=?').get(bookInput.title).id
+    const bookPath = 'library/book/'+book
+    assert.equal((await library(bookPath,undefined,actor)).status,404)
+    assert.equal((await library(bookPath,{published:true})).status,200)
+    assert.equal((await library(bookPath,undefined,partner)).status,404)
+    assert.equal((await library(bookPath,{chapter:2},actor)).status,400)
+    assert.equal((await library(bookPath,{chapter:1},actor)).status,200)
+    assert.equal((await library(bookPath,{chapter:2},actor)).status,200)
+    assert.equal((await (await library(bookPath,{chapter:1},actor)).json()).completed_chapters,2)
+    assert.equal((await (await library('library',undefined,other)).json()).books[0].completed,0)
+    const q = { title:'Exam fixture', book_id:book, passing_score:70, questions:[{prompt:'Pick second',options:['one','two'],correct:1}] }
+    assert.equal((await library('library/exams',q)).status,201)
+    const exam = sqlite.prepare('SELECT id FROM training_exams WHERE title=?').get(q.title).id
+    const examPath='library/exam/'+exam
+    assert.equal((await library(examPath,{answers:[1]},actor)).status,404)
+    assert.equal((await library(examPath,{published:true})).status,200)
+    assert.equal((await library(examPath,undefined,partner)).status,404)
+    assert.equal(Object.hasOwn((await (await library(examPath,undefined,actor)).json()).questions[0],'correct'),false)
+    assert.equal((await (await library(examPath,{answers:[1]},actor)).json()).score,100)
+    assert.equal((await (await library('library',undefined,other)).json()).exams[0].best_score,null)
+
+    const myInvite = await (await employeeCall('partner-invite','GET',undefined,employeeCookie)).json()
+    assert.match(myInvite.url, /DE-[A-F0-9]{24}$/)
+    assert.equal(myInvite.bonus_piasters,0)
+    const employeeId = sqlite.prepare('SELECT employee_id FROM employee_partner_invites').get().employee_id
+    const employeeMail = sqlite.prepare('SELECT email FROM employees WHERE id=?').get(employeeId).email
+    const { getOrCreatePartnerProfile } = load('functions/lib/partners-levels.ts')
+    const code = myInvite.url.split('/').at(-1)
+    const identity = (id,email) => ({ globalUserId:id,email,name:id })
+    const friend = await getOrCreatePartnerProfile(DB,identity('partner-test-friend','friend@example.com'),'https://test.example','ar',code)
+    const self = await getOrCreatePartnerProfile(DB,identity('partner-test-self',employeeMail),'https://test.example','ar',code)
+    assert.equal(sqlite.prepare('SELECT employee_id FROM employee_partner_attributions WHERE partner_id=?').get(friend.id).employee_id,employeeId)
+    assert.equal(sqlite.prepare('SELECT employee_id FROM employee_partner_attributions WHERE partner_id=?').get(self.id),undefined)
+    sqlite.prepare(`INSERT INTO partner_commissions(id,partner_id,customer_global_user_id,payment_id,gross_amount,commission_rate,commission_amount,level_id,level_number,status)
+      VALUES ('fixture-commission',?,'customer','payment',500,20,100,'lv-1',1,'confirmed')`).run(friend.id)
+    assert.equal((await (await employeeCall('partner-invite','GET',undefined,employeeCookie)).json()).bonus_piasters,500)
+    assert.equal(sqlite.prepare("SELECT commission_amount FROM partner_commissions WHERE id='fixture-commission'").get().commission_amount,100)
+    sqlite.exec("UPDATE partner_commissions SET status='refunded' WHERE id='fixture-commission'")
+    assert.equal((await (await employeeCall('partner-invite','GET',undefined,employeeCookie)).json()).bonus_piasters,0)
+  }
+  {
+    const { publicAssessment, managePublicAssessments } = load('functions/lib/public-assessments.ts')
+    const create = {title:'Fixture exam',article:'Private reading fixture',questions:[{prompt:'Choose',options:['A','B'],correct:1}],published:true}
+    const assessment = await (await managePublicAssessments(request('assessments','POST',create), DB)).json()
+    const callExam = (body, origin='https://test.example') => publicAssessment(new Request('https://test.example/api/assessment',{method:'POST',headers:{Origin:origin},body:JSON.stringify({id:assessment.id,...body})}),DB)
+    assert.equal((await callExam({action:'info'},'https://attacker.example')).status,403)
+    assert.equal(Object.hasOwn(await (await callExam({action:'info'})).json(),'article'),false)
+    const signup = {action:'register',name:'Test Applicant',email:'applicant@example.com',phone:'01012345678'}
+    const started = await (await callExam(signup)).json()
+    assert.equal(started.article,create.article)
+    assert.equal((await callExam(signup)).status,409)
+    assert.equal((await callExam({action:'submit',token:started.token,answers:[1]})).status,400)
+    const exam = await (await callExam({action:'start',token:started.token})).json()
+    assert.equal(exam.stage,'exam')
+    assert.equal(Object.hasOwn(exam,'article'),false)
+    assert.equal(Object.hasOwn(exam.questions[0],'correct'),false)
+    assert.equal(Object.hasOwn(await (await callExam({action:'status',token:started.token})).json(),'article'),false)
+    assert.equal((await callExam({action:'submit',token:started.token,answers:[1]})).status,200)
+    assert.equal((await callExam({action:'submit',token:started.token,answers:[0]})).status,200)
+    const adminResults=await (await managePublicAssessments(request('assessments'),DB)).json()
+    assert.equal(adminResults.attempts.length,1)
+    assert.equal(adminResults.attempts[0].score,100)
+    assert.equal(adminResults.attempts[0].email,signup.email)
+  }
   assert.equal((await employeeCall('check-in', 'POST', {}, employeeCookie)).status, 403)
   const employeeSchedule = { ...khaledWorkWindows, 6: [{ start:'12:30',end:'16:00' },{ start:'19:00',end:'23:00' }] }
   const employeeId = employeeList[0].id
