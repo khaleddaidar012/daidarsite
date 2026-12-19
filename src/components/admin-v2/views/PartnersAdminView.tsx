@@ -14,12 +14,31 @@ import {
   CheckCircle2,
   XCircle,
   Plus,
+  Copy,
+  Check,
+  ExternalLink,
+  Link2,
+  ShieldCheck,
+  MessageCircle,
+  Search,
+  BarChart3,
+  Clock3,
+  IdCard,
 } from 'lucide-react'
 import type { AdminLocale } from '../types'
 import type { PartnerLevel, PartnerSystemSettings } from '../../../../shared/partners-types'
 import { PARTNER_COMMISSION_MAX, PARTNER_COMMISSION_MIN } from '../../../../shared/partners-types'
+import { PartnerAdminDetailPanel } from './PartnerAdminDetailPanel'
 
-type SubTab = 'reports' | 'levels' | 'partners' | 'academy' | 'store_referrals'
+type SubTab = 'approvals' | 'reports' | 'levels' | 'partners' | 'academy' | 'store_referrals'
+
+const APPROVAL_BADGE: Record<string, { ar: string; en: string; cls: string }> = {
+  pending_verification: { ar: 'لم يوثق بعد', en: 'Awaiting KYC', cls: 'bg-slate-100 text-slate-700' },
+  pending_approval: { ar: 'بانتظار موافقتك', en: 'Pending Approval', cls: 'bg-amber-100 text-amber-900' },
+  approved: { ar: 'معتمد ونشط', en: 'Approved', cls: 'bg-emerald-100 text-emerald-900' },
+  rejected: { ar: 'مرفوض', en: 'Rejected', cls: 'bg-rose-100 text-rose-900' },
+  suspended: { ar: 'موقوف', en: 'Suspended', cls: 'bg-rose-100 text-rose-950' },
+}
 
 export function PartnersAdminView({
   locale,
@@ -34,6 +53,16 @@ export function PartnersAdminView({
   const [report, setReport] = useState<any>(null)
   const [academyAdmin, setAcademyAdmin] = useState<any>(null)
   const [storeReferrals, setStoreReferrals] = useState<{ referrals: any[]; rewards: any[] }>({ referrals: [], rewards: [] })
+  const [selectedPartnerId, setSelectedPartnerId] = useState<string | null>(null)
+  const [copiedRegLink, setCopiedRegLink] = useState(false)
+  const [partnerSearch, setPartnerSearch] = useState('')
+  const [approvalFilter, setApprovalFilter] = useState<'pending_approval' | 'all' | 'approved' | 'pending_verification' | 'rejected'>('pending_approval')
+  const [quickApprovingId, setQuickApprovingId] = useState<string | null>(null)
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://daidarsoluations.com'
+  const partnerRegistrationUrl = `${origin}/${locale}/hub/partners`
+  const partnerPortalPreviewUrl = `/${locale}/hub/partners`
+  const partnerOnboardingPreviewUrl = `/${locale}/hub/partners?preview=onboarding`
 
   // Editable Levels & Versioning Draft (LEVEL-015 & LEVEL-016)
   const [draftLevels, setDraftLevels] = useState<PartnerLevel[]>([])
@@ -219,18 +248,162 @@ export function PartnersAdminView({
     }
   }
 
+  const copyPartnerRegistrationLink = async () => {
+    try {
+      await navigator.clipboard.writeText(partnerRegistrationUrl)
+      setCopiedRegLink(true)
+      onNotify('success', ar ? 'تم نسخ رابط تسجيل شركاء دعيدر' : 'Partner signup link copied')
+      window.setTimeout(() => setCopiedRegLink(false), 2400)
+    } catch {
+      onNotify('error', ar ? 'تعذر نسخ الرابط تلقائيًا' : 'Could not copy link')
+    }
+  }
+
+  const sharePartnerRegistrationWhatsApp = () => {
+    const msg = ar
+      ? `انضم الآن لبرنامج شركاء دعيدر بعمولة تبدأ من 20% وتصل إلى 30%:\nسجّل ووثّق حسابك من هنا:\n${partnerRegistrationUrl}`
+      : `Join Daidar Partners and earn 20%–30% commissions! Register and verify your account here:\n${partnerRegistrationUrl}`
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer')
+  }
+
+  const quickApprovePartner = async (partnerId: string) => {
+    setQuickApprovingId(partnerId)
+    try {
+      const res = await fetch(`/api/partners/admin/partners/${encodeURIComponent(partnerId)}/approval`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision: 'approve' }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        onNotify('error', ar ? 'تعذر اعتماد الحساب' : 'Approval failed', data.error)
+        return
+      }
+      onNotify('success', ar ? 'تمت الموافقة على الشريك وتفعيل حسابه ورابط الإحالة!' : 'Partner approved & activated!')
+      await loadAll()
+    } finally {
+      setQuickApprovingId(null)
+    }
+  }
+
+  const pendingApprovalCount = Number(report?.summary?.pending_approval_count || 0)
+
+  if (selectedPartnerId) {
+    return (
+      <PartnerAdminDetailPanel
+        partnerId={selectedPartnerId}
+        levels={report?.levels || []}
+        locale={locale}
+        onBack={() => setSelectedPartnerId(null)}
+        onChanged={loadAll}
+        onNotify={onNotify}
+      />
+    )
+  }
+
+  const allPartners: any[] = report?.partners || []
+  const searchLower = partnerSearch.trim().toLowerCase()
+  const filterPartnersByQuery = (list: any[]) =>
+    !searchLower
+      ? list
+      : list.filter((p) =>
+          `${p.full_name || ''} ${p.email || ''} ${p.phone || ''} ${p.referral_code || ''} ${p.city || ''}`
+            .toLowerCase()
+            .includes(searchLower)
+        )
+
+  const filteredApprovalList = filterPartnersByQuery(
+    allPartners.filter((p) => {
+      if (approvalFilter === 'all') return true
+      if (approvalFilter === 'pending_verification') return !p.approval_status || p.approval_status === 'pending_verification'
+      return p.approval_status === approvalFilter
+    })
+  )
+
   return (
     <div className="space-y-5">
+      {/* QUICK LINKS & PORTAL PREVIEW BAR (Registration Link + Copy + Partner Portal Preview) */}
+      <section className="rounded-2xl border border-sky-200/80 bg-gradient-to-l from-[#f0f8ff] via-white to-[#f5f3ff] p-4 sm:p-5 shadow-sm space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#0084d6] text-white shadow-xs shrink-0">
+              <Link2 size={18} />
+            </span>
+            <div>
+              <h2 className="text-sm font-black text-[#081525]">
+                {ar ? 'رابط تسجيل شركاء دعيدر ومعاينة بوابة الشركاء' : 'Partner Registration Link & Portal Preview'}
+              </h2>
+              <p className="text-[11px] font-semibold text-slate-600">
+                {ar
+                  ? 'شارك رابط التسجيل مع المسوّقين الجدد — يسجلون ويوثقون هويتهم، ثم تراجع وتوافق عليهم من هنا.'
+                  : 'Share this link with prospective partners — they sign up, upload ID verification, and wait for your approval here.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={partnerPortalPreviewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#081525] hover:bg-[#142c4c] text-white px-4 text-xs font-black shadow-xs transition-colors"
+            >
+              <ExternalLink size={14} />
+              <span>{ar ? 'فتح بوابة شركاء دعيدر (معاينة)' : 'Open Partners Portal'}</span>
+            </a>
+            <a
+              href={partnerOnboardingPreviewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-800 px-3.5 text-xs font-black transition-colors"
+            >
+              <IdCard size={14} />
+              <span>{ar ? 'معاينة شاشة التوثيق' : 'Preview KYC Screen'}</span>
+            </a>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold text-slate-500 shrink-0">
+              {ar ? 'رابط التسجيل:' : 'Signup URL:'}
+            </span>
+            <span dir="ltr" className="truncate font-mono text-xs font-bold text-[#0084d6]">
+              {partnerRegistrationUrl}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void copyPartnerRegistrationLink()}
+              className="flex-1 sm:flex-none inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#0084d6] hover:bg-[#0071b8] text-white px-4 text-xs font-black cursor-pointer"
+            >
+              {copiedRegLink ? <Check size={14} /> : <Copy size={14} />}
+              <span>{copiedRegLink ? (ar ? 'تم النسخ!' : 'Copied!') : (ar ? 'نسخ رابط التسجيل' : 'Copy Signup Link')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={sharePartnerRegistrationWhatsApp}
+              className="flex-1 sm:flex-none inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5b] text-white px-3.5 text-xs font-black cursor-pointer"
+            >
+              <MessageCircle size={14} />
+              <span>{ar ? 'واتساب' : 'WhatsApp'}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Header & Sub-Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap gap-2">
           {[
-            { id: 'reports' as const, label: ar ? 'تقارير المستويات' : 'Levels Reports', Icon: TrendingUp },
-            { id: 'levels' as const, label: ar ? 'إدارة المستويات والإصدارات' : 'Levels & Versioning', Icon: Settings2 },
-            { id: 'partners' as const, label: ar ? 'المسوّقون والاستثناءات' : 'Partners & Reviews', Icon: Users },
-            { id: 'academy' as const, label: ar ? 'إدارة الأكاديمية' : 'Academy CMS', Icon: GraduationCap },
-            { id: 'store_referrals' as const, label: ar ? 'إحالات 5 أصدقاء (متجري)' : '5-Friends Referrals', Icon: Gift },
-          ].map(({ id, label, Icon }) => (
+            { id: 'reports' as const, label: ar ? 'تقارير المستويات' : 'Levels Reports', Icon: TrendingUp, badge: 0 },
+            { id: 'approvals' as const, label: ar ? 'طلبات الموافقة والتوثيق' : 'Approvals & KYC', Icon: ShieldCheck, badge: pendingApprovalCount },
+            { id: 'partners' as const, label: ar ? 'المسوّقون والإحصائيات' : 'Partners & Stats', Icon: Users, badge: allPartners.length },
+            { id: 'levels' as const, label: ar ? 'إدارة المستويات والإصدارات' : 'Levels & Versioning', Icon: Settings2, badge: 0 },
+            { id: 'academy' as const, label: ar ? 'إدارة الأكاديمية' : 'Academy CMS', Icon: GraduationCap, badge: 0 },
+            { id: 'store_referrals' as const, label: ar ? 'إحالات 5 أصدقاء (متجري)' : '5-Friends Referrals', Icon: Gift, badge: 0 },
+          ].map(({ id, label, Icon, badge }) => (
             <button
               key={id}
               type="button"
@@ -241,6 +414,19 @@ export function PartnersAdminView({
             >
               <Icon size={15} />
               <span>{label}</span>
+              {badge > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono font-black ${
+                    id === 'approvals'
+                      ? 'bg-amber-500 text-white'
+                      : subTab === id
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200 text-slate-800'
+                  }`}
+                >
+                  {badge}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -255,9 +441,144 @@ export function PartnersAdminView({
         </button>
       </div>
 
+      {/* TAB 0: APPROVALS & KYC VERIFICATION QUEUE */}
+      {subTab === 'approvals' && report && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-black text-[#081525]">
+                {ar ? 'طلبات توثيق وموافقة الشركاء الجدد' : 'Partner Verification & Approval Queue'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {ar
+                  ? 'راجع بيانات وهوية كل شريك وافتح ملفه الكامل قبل الضغط على موافقة وتفعيل.'
+                  : 'Inspect each applicant’s identity documents and open their full profile before approving.'}
+              </p>
+            </div>
+            <div className="relative min-w-[220px]">
+              <Search size={14} className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3 text-slate-400" />
+              <input
+                value={partnerSearch}
+                onChange={(e) => setPartnerSearch(e.target.value)}
+                placeholder={ar ? 'بحث بالاسم أو الهاتف أو الإيميل…' : 'Search by name, phone, email…'}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 ps-9 pe-3 py-2 text-xs font-semibold"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 text-xs">
+            {[
+              { id: 'pending_approval' as const, label: ar ? `بانتظار موافقتك (${report.summary?.pending_approval_count || 0})` : `Pending Approval (${report.summary?.pending_approval_count || 0})` },
+              { id: 'pending_verification' as const, label: ar ? `لم يوثق بعد (${report.summary?.pending_verification_count || 0})` : `Awaiting KYC (${report.summary?.pending_verification_count || 0})` },
+              { id: 'approved' as const, label: ar ? `معتمدون (${report.summary?.approved_partners_count || 0})` : `Approved (${report.summary?.approved_partners_count || 0})` },
+              { id: 'rejected' as const, label: ar ? `مرفوضون (${report.summary?.rejected_partners_count || 0})` : `Rejected (${report.summary?.rejected_partners_count || 0})` },
+              { id: 'all' as const, label: ar ? `الكل (${allPartners.length})` : `All (${allPartners.length})` },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setApprovalFilter(f.id)}
+                className={`rounded-full px-3 py-1.5 font-black cursor-pointer transition-colors ${
+                  approvalFilter === f.id ? 'bg-[#0084d6] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredApprovalList.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center space-y-2">
+              <Clock3 size={24} className="mx-auto text-slate-400" />
+              <p className="text-xs font-bold text-slate-500">
+                {ar ? 'لا توجد حسابات في هذه الحالة حاليًا.' : 'No partner accounts in this filter right now.'}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredApprovalList.map((p: any) => {
+                const st = APPROVAL_BADGE[p.approval_status || 'pending_verification'] || APPROVAL_BADGE.pending_verification
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-2xl border border-slate-200 hover:border-sky-300 bg-slate-50/40 p-4 flex flex-wrap items-center justify-between gap-3 text-xs transition-colors"
+                  >
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-sm font-black text-[#081525]">{p.full_name}</strong>
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${st.cls}`}>
+                          {ar ? st.ar : st.en}
+                        </span>
+                        {p.id_front_file_id && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 text-[#0084d6] px-2 py-0.5 text-[10.5px] font-black">
+                            <IdCard size={12} />
+                            <span>{ar ? 'مرفق صورة الهوية' : 'ID Uploaded'}</span>
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-600 font-semibold">
+                        <span dir="ltr">{p.email}</span>
+                        {p.phone ? ` · ${p.phone}` : ''}
+                        {p.city ? ` · ${p.city}` : ''}
+                        {p.payout_method ? ` · ${p.payout_method}` : ''}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPartnerId(p.id)}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#081525] hover:bg-[#142c4c] text-white px-3.5 font-black cursor-pointer"
+                      >
+                        <BarChart3 size={14} />
+                        <span>{ar ? 'فحص الهوية والإحصائيات' : 'Inspect KYC & Stats'}</span>
+                      </button>
+                      {p.approval_status === 'pending_approval' && (
+                        <button
+                          type="button"
+                          disabled={quickApprovingId === p.id}
+                          onClick={() => void quickApprovePartner(p.id)}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 font-black cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 size={14} />
+                          <span>{quickApprovingId === p.id ? (ar ? 'جارٍ التفعيل…' : 'Approving…') : (ar ? 'موافقة فورية' : 'Quick Approve')}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* TAB 1: LEVELS REPORTS (LEVEL-017) */}
       {subTab === 'reports' && report && (
         <div className="space-y-5">
+          {pendingApprovalCount > 0 && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 text-amber-950 font-black">
+                <Clock3 size={17} className="text-amber-600 shrink-0" />
+                <span>
+                  {ar
+                    ? `يوجد ${pendingApprovalCount} طلب توثيق شريك جديد بانتظار موافقتك لتفعيل الحساب`
+                    : `${pendingApprovalCount} partner verification request(s) awaiting your approval`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setApprovalFilter('pending_approval')
+                  setSubTab('approvals')
+                }}
+                className="rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 font-black cursor-pointer"
+              >
+                {ar ? 'مراجعة طلبات الموافقة الآن' : 'Review Approvals Now'}
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
             {[
               { label: ar ? 'إجمالي الشركاء' : 'Total Partners', value: report.summary.total_partners },
@@ -315,12 +636,17 @@ export function PartnersAdminView({
                 <p className="text-xs text-slate-500">{ar ? 'لا يوجد مسوّقون قريبون حاليًا.' : 'No near-promotion partners yet.'}</p>
               ) : (
                 (report.near_promotion || []).map((np: any) => (
-                  <div key={np.partner_id} className="flex items-center justify-between text-xs border-b border-slate-100 pb-2">
-                    <span className="font-bold">{np.full_name}</span>
+                  <button
+                    key={np.partner_id}
+                    type="button"
+                    onClick={() => setSelectedPartnerId(np.partner_id)}
+                    className="w-full flex items-center justify-between text-xs border-b border-slate-100 pb-2 hover:bg-slate-50 px-1.5 rounded-lg cursor-pointer"
+                  >
+                    <span className="font-bold text-[#081525] underline-offset-2 hover:underline">{np.full_name}</span>
                     <span className="font-black text-[#0084d6]">
                       {ar ? `متبقي ${np.remaining} → ${np.next_level_name_ar}` : `${np.remaining} left → ${np.next_level_name_en}`}
                     </span>
-                  </div>
+                  </button>
                 ))
               )}
             </div>
@@ -494,34 +820,87 @@ export function PartnersAdminView({
         </div>
       )}
 
-      {/* TAB 3: PARTNERS & DOCUMENTED OVERRIDES */}
+      {/* TAB 3: PARTNERS DIRECTORY, CLICK TO VIEW STATS & OVERRIDES */}
       {subTab === 'partners' && report && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-          <h3 className="text-sm font-black text-[#081525]">
-            {ar ? 'إدارة المسوّقين والاستثناءات ومكافحة الاحتيال' : 'Partners Directory, Fraud Flags & Overrides'}
-          </h3>
-          {(report.partners || []).length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-black text-[#081525]">
+                {ar ? 'جميع المسوّقين — اضغط على أي حساب لعرض إحصائياته ووثائقه' : 'All Partners — Click Any Account to View Stats & KYC'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {ar ? 'يمكنك الدخول داخل كل حساب لعرض العملاء، العمولات، الأكاديمية، والموافقة أو التعديل.' : 'Open any partner account to view referred customers, commissions, academy stats, and approvals.'}
+              </p>
+            </div>
+            <div className="relative min-w-[220px]">
+              <Search size={14} className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-3 text-slate-400" />
+              <input
+                value={partnerSearch}
+                onChange={(e) => setPartnerSearch(e.target.value)}
+                placeholder={ar ? 'بحث عن شريك…' : 'Search partners…'}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 ps-9 pe-3 py-2 text-xs font-semibold"
+              />
+            </div>
+          </div>
+          {filterPartnersByQuery(allPartners).length === 0 ? (
             <p className="text-xs text-slate-500">{ar ? 'لا يوجد مسوّقون مسجلون بعد.' : 'No registered partners yet.'}</p>
           ) : (
             <div className="space-y-3">
-              {(report.partners || []).map((p: any) => (
-                <div key={p.id} className="rounded-xl border border-slate-200 p-3.5 space-y-2.5 text-xs">
+              {filterPartnersByQuery(allPartners).map((p: any) => {
+                const st = APPROVAL_BADGE[p.approval_status || 'pending_verification'] || APPROVAL_BADGE.pending_verification
+                return (
+                <div key={p.id} className="rounded-xl border border-slate-200 hover:border-sky-300 p-4 space-y-3 text-xs transition-colors">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <strong className="font-black text-[#081525]">{p.full_name}</strong>{' '}
-                      <span className="text-slate-500" dir="ltr">({p.email})</span>
-                      <p className="text-[11px] text-slate-600 mt-0.5">
-                        L{p.current_level_number} · {p.current_commission_rate}% · {ar ? `عملاء مؤهلون: ${p.qualified_customers_count}` : `Qualified: ${p.qualified_customers_count}`}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPartnerId(p.id)}
+                          className="font-black text-sm text-[#081525] hover:text-[#0084d6] cursor-pointer text-start"
+                        >
+                          {p.full_name}
+                        </button>
+                        <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-black ${st.cls}`}>
+                          {ar ? st.ar : st.en}
+                        </span>
+                        {p.fraud_review_flag === 1 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-2.5 py-0.5 font-black">
+                            <ShieldAlert size={13} />
+                            {ar ? 'موقوف للمراجعة' : 'Fraud Review'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-1">
+                        <span dir="ltr">{p.email}</span>
+                        {p.phone ? ` · ${p.phone}` : ''}
+                        {' · '}L{p.current_level_number} ({p.current_commission_rate}%) ·{' '}
+                        {ar ? `عملاء مؤهلون: ${p.qualified_customers_count}` : `Qualified: ${p.qualified_customers_count}`}
                       </p>
                     </div>
-                    {p.fraud_review_flag === 1 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-2.5 py-0.5 font-black">
-                        <ShieldAlert size={13} />
-                        {ar ? 'موقوف للمراجعة' : 'Fraud Review'}
-                      </span>
-                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPartnerId(p.id)}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#0084d6] hover:bg-[#0071b8] text-white px-3.5 font-black cursor-pointer"
+                      >
+                        <BarChart3 size={14} />
+                        <span>{ar ? 'دخول للحساب والإحصائيات' : 'Open Account & Stats'}</span>
+                      </button>
+                      {p.approval_status === 'pending_approval' && (
+                        <button
+                          type="button"
+                          disabled={quickApprovingId === p.id}
+                          onClick={() => void quickApprovePartner(p.id)}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3 font-black cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 size={14} />
+                          <span>{ar ? 'موافقة' : 'Approve'}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
                     <select
                       value={overrideTarget[p.id] || ''}
                       onChange={(e) => setOverrideTarget((prev) => ({ ...prev, [p.id]: e.target.value }))}
@@ -556,7 +935,7 @@ export function PartnersAdminView({
                     </button>
                   </div>
                 </div>
-              ))}
+              )})}
             </div>
           )}
         </div>

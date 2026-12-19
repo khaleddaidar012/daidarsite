@@ -13,6 +13,10 @@ import {
   FileText,
   X,
   RefreshCw,
+  ShieldCheck,
+  Eye,
+  ArrowRight,
+  ArrowLeft,
 } from 'lucide-react'
 import type { PartnerJourneyPayload } from '../../../shared/partners-types'
 import {
@@ -21,6 +25,7 @@ import {
   PartnerLevelCard,
 } from './PartnerLevelVisuals'
 import { PartnerAcademyView, type AcademyPayload } from './PartnerAcademyView'
+import { PartnerVerificationGate } from './PartnerVerificationGate'
 import { CalmPreloader } from '@/components/ui/CalmPreloader'
 
 type PartnerTab = 'overview' | 'journey' | 'academy' | 'tools' | 'notifications'
@@ -28,12 +33,18 @@ type PartnerTab = 'overview' | 'journey' | 'academy' | 'tools' | 'notifications'
 export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
   const ar = locale === 'ar'
   const [tab, setTab] = useState<PartnerTab>('overview')
-  const [journey, setJourney] = useState<PartnerJourneyPayload | null>(null)
+  const [journey, setJourney] = useState<(PartnerJourneyPayload & { is_platform_admin?: boolean }) | null>(null)
   const [academy, setAcademy] = useState<AcademyPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [copiedLink, setCopiedLink] = useState(false)
   const [dismissedWelcome, setDismissedWelcome] = useState(false)
+  const [adminPreviewMode, setAdminPreviewMode] = useState<'portal' | 'onboarding'>(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === 'onboarding') {
+      return 'onboarding'
+    }
+    return 'portal'
+  })
 
   const loadAll = useCallback(async () => {
     try {
@@ -118,12 +129,73 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
 
   if (!journey) return null
 
+  const isPlatformAdmin = Boolean(journey.is_platform_admin)
+  const BackArrow = ar ? ArrowRight : ArrowLeft
+
+  const adminPreviewBar = isPlatformAdmin ? (
+    <div className="rounded-2xl border border-indigo-200 bg-gradient-to-l from-indigo-50 via-sky-50 to-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
+      <div className="flex items-center gap-2 text-indigo-950 font-black">
+        <Eye size={16} className="text-indigo-600 shrink-0" />
+        <span>
+          {adminPreviewMode === 'onboarding'
+            ? ar
+              ? 'وضع المعاينة الإدارية: تشاهد الآن شاشة توثيق الهوية التي تظهر للشريك الجديد قبل الموافقة'
+              : 'Admin Preview: Viewing the KYC verification screen shown to new partners'
+            : ar
+              ? 'وضع المعاينة الإدارية: تشاهد الآن بوابة شركاء دعيدر الكاملة كما تظهر للشريك المعتمد'
+              : 'Admin Preview: Viewing the full Daidar Partners Portal as an approved partner'}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setAdminPreviewMode((m) => (m === 'portal' ? 'onboarding' : 'portal'))}
+          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-indigo-300 bg-white hover:bg-indigo-50 px-3 font-black text-indigo-800 cursor-pointer"
+        >
+          <ShieldCheck size={14} />
+          <span>
+            {adminPreviewMode === 'portal'
+              ? ar
+                ? 'معاينة شاشة التوثيق'
+                : 'Preview KYC Form'
+              : ar
+                ? 'معاينة بوابة الشريك'
+                : 'Preview Full Portal'}
+          </span>
+        </button>
+        <a
+          href={`/${locale}/hub/admin/partners`}
+          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[#081525] hover:bg-[#132c4c] px-3.5 font-black text-white"
+        >
+          <BackArrow size={14} />
+          <span>{ar ? 'العودة لإدارة الشركاء' : 'Back to Partners Admin'}</span>
+        </a>
+      </div>
+    </div>
+  ) : null
+
+  // Mandatory Verification & Admin Approval Gate
+  if (journey.partner.approval_status !== 'approved' || (isPlatformAdmin && adminPreviewMode === 'onboarding')) {
+    return (
+      <div dir={ar ? 'rtl' : 'ltr'} className="space-y-5">
+        {adminPreviewBar}
+        <PartnerVerificationGate
+          partner={journey.partner}
+          locale={locale}
+          onSubmitted={loadAll}
+          isAdminPreview={isPlatformAdmin && adminPreviewMode === 'onboarding'}
+        />
+      </div>
+    )
+  }
+
   const unreadNotifs = journey.notifications.filter((n) => n.is_read === 0).length
   const newArticlesCount = academy?.stats.new_articles_count || 0
   const showWelcome = journey.partner.academy_welcome_dismissed === 0 && !dismissedWelcome
 
   return (
     <div dir={ar ? 'rtl' : 'ltr'} className="space-y-6">
+      {adminPreviewBar}
       {/* Top Partner Bar & Navigation (ACAD-004: Graduation Cap icon + new badge + quick nav) */}
       <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

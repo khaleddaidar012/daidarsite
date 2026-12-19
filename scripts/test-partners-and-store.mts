@@ -16,6 +16,7 @@ import {
 import {
   matchLevelForCount,
   validatePartnerLevelsDraft,
+  validatePartnerVerificationInput,
 } from '../functions/lib/partners-levels.ts';
 import {
   normalizeReferralCode,
@@ -66,4 +67,51 @@ assert.equal(validatePartnerLevelsDraft(belowMin).valid, false, 'Must reject com
 const overlapping = DEFAULT_PARTNER_LEVELS.map((l, i) => (i === 2 ? { ...l, min_qualified_customers: 10 } : l));
 assert.equal(validatePartnerLevelsDraft(overlapping).valid, false, 'Must reject overlapping thresholds');
 
-console.log('ALL_TESTS_PASSED: Task 81 badges, Task 80 referrals, Daidar Partners 5-level thresholds & bounds verified!');
+// --- Partner KYC Verification Validator assertions ---
+assert.equal(
+  validatePartnerVerificationInput({
+    full_name: 'أحمد محمد علي',
+    phone: '01012345678',
+    country: 'EG',
+    city: 'دمياط',
+    national_id_number: '29901011234567',
+    id_front_file_id: 'pvf-abc123456789',
+    payout_method: 'instapay',
+    payout_account: 'ahmed@instapay',
+    marketing_channels: 'facebook, whatsapp',
+  }).valid,
+  true,
+  'Valid KYC payload must pass'
+);
+assert.equal(
+  validatePartnerVerificationInput({
+    full_name: 'أحمد محمد علي',
+    phone: '01012345678',
+    country: 'EG',
+    city: 'دمياط',
+    national_id_number: '29901011234567',
+    id_front_file_id: '',
+    payout_method: 'instapay',
+    payout_account: 'ahmed@instapay',
+    marketing_channels: 'facebook',
+  }).valid,
+  false,
+  'Missing ID front photo must be rejected'
+);
+assert.equal(
+  validatePartnerVerificationInput({
+    full_name: 'أحمد محمد علي',
+    phone: '01012345678',
+    country: 'EG',
+    city: 'دمياط',
+    national_id_number: '29901011234567',
+    id_front_file_id: 'pvf-abc123456789',
+    payout_method: 'crypto_scam',
+    payout_account: 'wallet',
+    marketing_channels: 'facebook',
+  }).valid,
+  false,
+  'Unsupported payout method must be rejected'
+);
+
+console.log('ALL_TESTS_PASSED: Task 81 badges, Task 80 referrals, Daidar Partners 5-level thresholds & KYC verification verified!');

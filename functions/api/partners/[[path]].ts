@@ -3,7 +3,9 @@ import { ecoUser } from '../../../shared/ecosystem';
 import { authenticated, hash, json, sameOrigin, type Env } from '../../lib/store';
 import {
   adminOverridePartnerLevel,
+  adminReviewPartnerApproval,
   ensurePartnersLevelsSchema,
+  getAdminPartnerDetail,
   getAdminPartnerLevelsReport,
   getOrCreatePartnerProfile,
   getPartnerJourneyPayload,
@@ -12,6 +14,7 @@ import {
   qualifyPartnerCustomer,
   recordPartnerCommission,
   savePartnerLevelsVersioned,
+  submitPartnerVerification,
 } from '../../lib/partners-levels';
 import {
   adminUpsertAcademyArticle,
@@ -67,6 +70,43 @@ async function resolvePartnerIdentity(
     }
   }
   return null;
+}
+
+function decodeBase64ToBytes(raw: string): Uint8Array {
+  const cleaned = raw.includes(',') ? raw.slice(raw.indexOf(',') + 1) : raw;
+  const bin = atob(cleaned.replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+const ALLOWED_KYC_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+async function serveVerificationFile(db: any, env: Env, fileId: string, requiredPartnerId?: string): Promise<Response> {
+  await ensurePartnersLevelsSchema(db);
+  const row = (await db
+    .prepare('SELECT id, partner_id, mime_type, storage_type, object_key, data_base64 FROM partner_verification_files WHERE id = ? LIMIT 1')
+    .bind(fileId)
+    .first()) as Record<string, any> | null;
+  if (!row) return json({ error: 'الملف غير موجود' }, 404);
+  if (requiredPartnerId && String(row.partner_id) !== requiredPartnerId) {
+    return json({ error: 'غير مصرح بالوصول لهذا الملف' }, 403);
+  }
+  const mime = ALLOWED_KYC_MIMES.has(String(row.mime_type)) ? String(row.mime_type) : 'image/jpeg';
+  const headers = {
+    'Content-Type': mime,
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (row.storage_type === 'r2' && row.object_key && env.HUB_FILES) {
+    const obj = await env.HUB_FILES.get(String(row.object_key));
+    if (obj) return new Response(obj.body, { status: 200, headers });
+  }
+  if (row.data_base64) {
+    const bytes = decodeBase64ToBytes(String(row.data_base64));
+    return new Response(bytes.buffer as ArrayBuffer, { status: 200, headers });
+  }
+  return json({ error: 'تعذر قراءة الملف' }, 404);
 }
 
 async function resolveSuperAdmin(request: Request, env: Env): Promise<{ id: string } | null> {
@@ -127,6 +167,35 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
         );
         if (!res.ok) return json({ error: res.error }, res.status);
         return json({ success: true, rule_version: res.rule_version, impact: res.impact });
+      }
+
+      const detailMatch = path.match(/^admin\/partners\/([^/]+)$/);
+      if (detailMatch && method === 'GET') {
+        const detail = await getAdminPartnerDetail(db, decodeURIComponent(detailMatch[1]), url.origin, locale);
+        if (!detail) return json({ error: 'حساب الشريك غير موجود' }, 404);
+        return json({ success: true, detail });
+      }
+
+      const approvalMatch = path.match(/^admin\/partners\/([^/]+)\/approval$/);
+      if (approvalMatch && method === 'POST') {
+        const body = (await request.json().catch(() => ({}))) as any;
+        const decision = String(body.decision || '').trim();
+        if (!['approve', 'reject', 'suspend', 'reactivate'].includes(decision)) {
+          return json({ error: 'قرار غير صالح' }, 400);
+        }
+        const res = await adminReviewPartnerApproval(db, {
+          partnerId: decodeURIComponent(approvalMatch[1]),
+          decision: decision as 'approve' | 'reject' | 'suspend' | 'reactivate',
+          reason: String(body.reason || ''),
+          adminId: admin.id,
+        });
+        if (!res.ok) return json({ error: res.error }, res.status);
+        return json({ success: true });
+      }
+
+      const adminFileMatch = path.match(/^admin\/verification-file\/([^/]+)$/);
+      if (adminFileMatch && method === 'GET') {
+        return serveVerificationFile(db, env, decodeURIComponent(adminFileMatch[1]));
       }
 
       const overrideMatch = path.match(/^admin\/partners\/([^/]+)\/override$/);
@@ -220,6 +289,7 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
         email: identity.email,
         name: identity.name,
         country: request.headers.get('CF-IPCountry') || 'EG',
+        isPlatformAdmin: identity.isPlatformAdmin,
       },
       url.origin,
       locale
@@ -230,9 +300,76 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
       return json({ error: 'لا يُسمح بتعديل المستوى أو نسبة العمولة من حساب المسوّق.' }, 403);
     }
 
+    if (path === 'verification/upload' && method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as any;
+      const docSide = body.doc_side === 'id_back' ? 'id_back' : 'id_front';
+      const mimeType = String(body.mime_type || '').toLowerCase();
+      const rawData = String(body.data_base64 || '');
+      if (!ALLOWED_KYC_MIMES.has(mimeType)) {
+        return json({ error: 'يرجى رفع صورة بصيغة JPG أو PNG أو WebP فقط.' }, 400);
+      }
+      const pureBase64 = rawData.includes(',') ? rawData.slice(rawData.indexOf(',') + 1) : rawData;
+      if (!pureBase64 || pureBase64.length > 900_000) {
+        return json({ error: 'حجم الصورة كبير جدًا — يرجى اختيار صورة أصغر من 600 كيلوبايت.' }, 400);
+      }
+      let bytes: Uint8Array;
+      try {
+        bytes = decodeBase64ToBytes(pureBase64);
+      } catch {
+        return json({ error: 'ملف الصورة غير صالح.' }, 400);
+      }
+      if (bytes.byteLength < 500 || bytes.byteLength > 650_000) {
+        return json({ error: 'حجم الصورة غير مسموح به (الحد الأقصى 600 كيلوبايت).' }, 400);
+      }
+
+      const fileId = `pvf-${crypto.randomUUID().slice(0, 14)}`;
+      const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+      let storageType: 'r2' | 'inline' = 'inline';
+      let objectKey: string | null = null;
+      let storedBase64: string | null = pureBase64;
+
+      if (env.HUB_FILES) {
+        try {
+          objectKey = `partners/kyc/${partner.id}/${fileId}.${ext}`;
+          await env.HUB_FILES.put(objectKey, bytes.buffer as ArrayBuffer, {
+            httpMetadata: { contentType: mimeType },
+          });
+          storageType = 'r2';
+          storedBase64 = null;
+        } catch {
+          storageType = 'inline';
+          objectKey = null;
+          storedBase64 = pureBase64;
+        }
+      }
+
+      await db
+        .prepare(`
+          INSERT INTO partner_verification_files (
+            id, partner_id, doc_side, mime_type, size_bytes, storage_type, object_key, data_base64
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .bind(fileId, partner.id, docSide, mimeType, bytes.byteLength, storageType, objectKey, storedBase64)
+        .run();
+
+      return json({ success: true, file_id: fileId, doc_side: docSide });
+    }
+
+    if (path === 'verification/submit' && method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as any;
+      const res = await submitPartnerVerification(db, partner.id, body, url.origin, locale);
+      if (!res.ok) return json({ error: res.error }, res.status);
+      return json({ success: true, partner: res.partner });
+    }
+
+    const ownFileMatch = path.match(/^verification-file\/([^/]+)$/);
+    if (ownFileMatch && method === 'GET') {
+      return serveVerificationFile(db, env, decodeURIComponent(ownFileMatch[1]), partner.id);
+    }
+
     if (path === 'journey' && method === 'GET') {
       const journey = await getPartnerJourneyPayload(db, partner);
-      return json({ success: true, ...journey });
+      return json({ success: true, is_platform_admin: identity.isPlatformAdmin, ...journey });
     }
 
     if (path === 'notifications/read' && method === 'POST') {

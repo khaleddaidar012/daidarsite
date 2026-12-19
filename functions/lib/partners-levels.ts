@@ -3,6 +3,8 @@ import {
   DEFAULT_PARTNER_SETTINGS,
   PARTNER_COMMISSION_MAX,
   PARTNER_COMMISSION_MIN,
+  type PartnerAdminDetailPayload,
+  type PartnerApprovalStatus,
   type PartnerJourneyPayload,
   type PartnerLevel,
   type PartnerLevelIconKey,
@@ -195,7 +197,46 @@ export async function ensurePartnersLevelsSchema(db: D1Like): Promise<void> {
         created_at TEXT DEFAULT (datetime('now'))
       )
     `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS partner_verification_files (
+        id TEXT PRIMARY KEY,
+        partner_id TEXT NOT NULL,
+        doc_side TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        storage_type TEXT NOT NULL DEFAULT 'inline',
+        object_key TEXT,
+        data_base64 TEXT,
+        created_at TEXT DEFAULT (datetime('now'))
+      )
+    `),
   ]);
+
+  // Idempotent column upgrades for partner verification (KYC) & approval workflow (Migration 0036)
+  const partnerColsRes = await db.prepare('PRAGMA table_info(partners)').all<{ name: string }>();
+  const existingCols = new Set((partnerColsRes.results || []).map((c) => String(c.name)));
+  const missingColDefs: Array<[string, string]> = [
+    ['phone', 'TEXT'],
+    ['whatsapp', 'TEXT'],
+    ['city', 'TEXT'],
+    ['national_id_number', 'TEXT'],
+    ['id_front_file_id', 'TEXT'],
+    ['id_back_file_id', 'TEXT'],
+    ['payout_method', 'TEXT'],
+    ['payout_account', 'TEXT'],
+    ['marketing_channels', 'TEXT'],
+    ['marketing_bio', 'TEXT'],
+    ['approval_status', "TEXT NOT NULL DEFAULT 'pending_verification'"],
+    ['verification_submitted_at', 'TEXT'],
+    ['approved_at', 'TEXT'],
+    ['approved_by', 'TEXT'],
+    ['rejection_reason', 'TEXT'],
+  ];
+  for (const [col, def] of missingColDefs) {
+    if (!existingCols.has(col)) {
+      await db.prepare(`ALTER TABLE partners ADD COLUMN ${col} ${def}`).run().catch(() => {});
+    }
+  }
 
   // Idempotent seed of the 5 default levels + default system settings + v1 rule snapshot
   const levelCount = await db.prepare('SELECT COUNT(*) AS cnt FROM partner_levels').first<{ cnt: number }>();
@@ -323,7 +364,7 @@ export function matchLevelForCount(levels: PartnerLevel[], count: number): Partn
 
 export async function getOrCreatePartnerProfile(
   db: D1Like,
-  identity: { globalUserId: string; email: string; name: string; country?: string },
+  identity: { globalUserId: string; email: string; name: string; country?: string; isPlatformAdmin?: boolean },
   origin: string,
   locale: 'ar' | 'en' = 'ar'
 ): Promise<PartnerProfile> {
@@ -334,6 +375,14 @@ export async function getOrCreatePartnerProfile(
     .first<any>();
 
   if (existing) {
+    if (identity.isPlatformAdmin && existing.approval_status !== 'approved') {
+      await db
+        .prepare("UPDATE partners SET approval_status = 'approved', status = 'active', approved_by = 'platform_admin', approved_at = COALESCE(approved_at, datetime('now')), updated_at = datetime('now') WHERE id = ?")
+        .bind(existing.id)
+        .run();
+      const refreshed = await db.prepare('SELECT * FROM partners WHERE id = ? LIMIT 1').bind(existing.id).first<any>();
+      return serializePartnerProfile(refreshed || existing, origin, locale);
+    }
     return serializePartnerProfile(existing, origin, locale);
   }
 
@@ -342,6 +391,7 @@ export async function getOrCreatePartnerProfile(
   const partnerId = `prt-${crypto.randomUUID().slice(0, 12)}`;
   const code = `DP-${crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
   const latestRv = await getLatestRuleVersion(db);
+  const isAdmin = Boolean(identity.isPlatformAdmin);
 
   await db.batch([
     db
@@ -349,8 +399,9 @@ export async function getOrCreatePartnerProfile(
         INSERT OR IGNORE INTO partners (
           id, global_user_id, email, full_name, country, referral_code,
           current_level_id, current_level_number, current_commission_rate,
-          qualified_customers_count, active_paid_customers_count
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+          qualified_customers_count, active_paid_customers_count,
+          status, approval_status, approved_by, approved_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
       `)
       .bind(
         partnerId,
@@ -361,7 +412,11 @@ export async function getOrCreatePartnerProfile(
         code,
         baseLevel.id,
         baseLevel.level_number,
-        baseLevel.commission_rate
+        baseLevel.commission_rate,
+        isAdmin ? 'active' : 'pending_review',
+        isAdmin ? 'approved' : 'pending_verification',
+        isAdmin ? 'platform_admin' : null,
+        isAdmin ? new Date().toISOString() : null
       ),
     db
       .prepare(`
@@ -369,7 +424,7 @@ export async function getOrCreatePartnerProfile(
           id, idempotency_key, partner_id, from_level_id, from_level_number,
           to_level_id, to_level_number, from_commission_rate, to_commission_rate,
           qualified_customers_at_change, rule_version_id, change_type, actor_id, reason
-        ) VALUES (?, ?, ?, NULL, NULL, ?, ?, NULL, ?, 0, ?, 'initial', 'system', 'انضمام مجاني إلى برنامج شركاء دعيدر')
+        ) VALUES (?, ?, ?, NULL, NULL, ?, ?, NULL, ?, 0, ?, 'initial', 'system', 'تسجيل مبدئي في برنامج شركاء دعيدر')
       `)
       .bind(
         `plh-${crypto.randomUUID().slice(0, 12)}`,
@@ -391,12 +446,23 @@ export async function getOrCreatePartnerProfile(
 
 function serializePartnerProfile(row: any, origin: string, locale: 'ar' | 'en'): PartnerProfile {
   const code = String(row.referral_code);
+  const approvalStatus = (row.approval_status || 'pending_verification') as PartnerApprovalStatus;
   return {
     id: String(row.id),
     global_user_id: String(row.global_user_id),
     email: String(row.email),
     full_name: String(row.full_name),
     country: String(row.country || 'EG'),
+    phone: row.phone || null,
+    whatsapp: row.whatsapp || null,
+    city: row.city || null,
+    national_id_number: row.national_id_number || null,
+    id_front_file_id: row.id_front_file_id || null,
+    id_back_file_id: row.id_back_file_id || null,
+    payout_method: row.payout_method || null,
+    payout_account: row.payout_account || null,
+    marketing_channels: row.marketing_channels || null,
+    marketing_bio: row.marketing_bio || null,
     referral_code: code,
     referral_url: `${origin}/${locale}/hub/stores/?ref=${encodeURIComponent(code)}`,
     current_level_id: String(row.current_level_id),
@@ -405,11 +471,17 @@ function serializePartnerProfile(row: any, origin: string, locale: 'ar' | 'en'):
     qualified_customers_count: Number(row.qualified_customers_count || 0),
     active_paid_customers_count: Number(row.active_paid_customers_count || 0),
     level_reached_at: String(row.level_reached_at || row.created_at),
-    status: (row.status || 'active') as PartnerProfile['status'],
+    status: (row.status || 'pending_review') as PartnerProfile['status'],
+    approval_status: approvalStatus,
+    verification_submitted_at: row.verification_submitted_at || null,
+    approved_at: row.approved_at || null,
+    approved_by: row.approved_by || null,
+    rejection_reason: row.rejection_reason || null,
     fraud_review_flag: Number(row.fraud_review_flag || 0),
     fraud_review_reason: row.fraud_review_reason || null,
     manual_level_override: Number(row.manual_level_override || 0),
     academy_welcome_dismissed: Number(row.academy_welcome_dismissed || 0),
+    created_at: row.created_at || undefined,
   };
 }
 
@@ -450,8 +522,8 @@ export async function qualifyPartnerCustomer(
     .prepare('SELECT * FROM partners WHERE id = ? LIMIT 1')
     .bind(input.partnerId)
     .first<any>();
-  if (!partner || partner.status !== 'active') {
-    return { eligible: false, rejectionReason: 'partner_inactive_or_missing' };
+  if (!partner || partner.status !== 'active' || partner.approval_status !== 'approved') {
+    return { eligible: false, rejectionReason: 'partner_not_approved_or_inactive' };
   }
 
   // Strict anti-self-referral check (Global User ID + email)
@@ -684,8 +756,8 @@ export async function recordPartnerCommission(
     listPartnerLevels(db),
     getLatestRuleVersion(db),
   ]);
-  if (!partner || partner.status !== 'active') {
-    return { recorded: false, reason: 'partner_inactive' };
+  if (!partner || partner.status !== 'active' || partner.approval_status !== 'approved') {
+    return { recorded: false, reason: 'partner_not_approved_or_inactive' };
   }
 
   const currentLevel =
@@ -1327,9 +1399,18 @@ export async function getAdminPartnerLevelsReport(db: D1Like) {
     })
     .filter(Boolean);
 
+  const pendingApprovalCount = partners.filter((p: any) => p.approval_status === 'pending_approval').length;
+  const pendingVerificationCount = partners.filter((p: any) => !p.approval_status || p.approval_status === 'pending_verification').length;
+  const approvedPartnersCount = partners.filter((p: any) => p.approval_status === 'approved').length;
+  const rejectedPartnersCount = partners.filter((p: any) => p.approval_status === 'rejected').length;
+
   return {
     summary: {
       total_partners: partners.length,
+      approved_partners_count: approvedPartnersCount,
+      pending_approval_count: pendingApprovalCount,
+      pending_verification_count: pendingVerificationCount,
+      rejected_partners_count: rejectedPartnersCount,
       promotions_this_month: Number(monthPromos?.cnt || 0),
       total_sales_egp: grandSales,
       total_commissions_egp: grandCommissions,
@@ -1349,5 +1430,479 @@ export async function getAdminPartnerLevelsReport(db: D1Like) {
     recent_history: recentHistoryRes.results || [],
     rule_versions: versions.results || [],
     settings,
+  };
+}
+
+export interface PartnerVerificationInput {
+  full_name: string;
+  phone: string;
+  whatsapp?: string;
+  country: string;
+  city: string;
+  national_id_number: string;
+  id_front_file_id: string;
+  id_back_file_id?: string | null;
+  payout_method: string;
+  payout_account: string;
+  marketing_channels: string;
+  marketing_bio?: string;
+}
+
+const ALLOWED_PAYOUT_METHODS = new Set(['instapay', 'vodafone_cash', 'bank_transfer']);
+
+export function validatePartnerVerificationInput(input: Partial<PartnerVerificationInput>): {
+  valid: boolean;
+  error?: string;
+  cleaned?: PartnerVerificationInput;
+} {
+  const fullName = String(input.full_name || '').trim();
+  const phone = String(input.phone || '').replace(/[^\d+\s-]/g, '').trim();
+  const whatsapp = String(input.whatsapp || phone).replace(/[^\d+\s-]/g, '').trim();
+  const country = String(input.country || 'EG').trim().toUpperCase().slice(0, 8);
+  const city = String(input.city || '').trim().slice(0, 80);
+  const nationalId = String(input.national_id_number || '').replace(/\s+/g, '').trim().slice(0, 32);
+  const idFront = String(input.id_front_file_id || '').trim();
+  const idBack = input.id_back_file_id ? String(input.id_back_file_id).trim() : null;
+  const payoutMethod = String(input.payout_method || '').trim().toLowerCase();
+  const payoutAccount = String(input.payout_account || '').trim().slice(0, 140);
+  const marketingChannels = String(input.marketing_channels || '').trim().slice(0, 240);
+  const marketingBio = String(input.marketing_bio || '').trim().slice(0, 800);
+
+  if (fullName.length < 3 || fullName.length > 120) {
+    return { valid: false, error: 'يرجى كتابة الاسم الكامل كما في البطاقة (3 أحرف على الأقل).' };
+  }
+  const phoneDigits = phone.replace(/\D/g, '');
+  if (phoneDigits.length < 8 || phoneDigits.length > 16) {
+    return { valid: false, error: 'يرجى إدخال رقم هاتف صحيح.' };
+  }
+  if (city.length < 2) {
+    return { valid: false, error: 'يرجى إدخال المحافظة أو المدينة.' };
+  }
+  if (nationalId.length < 6) {
+    return { valid: false, error: 'يرجى إدخال الرقم القومي أو رقم الهوية بشكل صحيح.' };
+  }
+  if (!idFront) {
+    return { valid: false, error: 'يرجى رفع صورة الهوية / البطاقة الشخصية (الوجه الأمامي).' };
+  }
+  if (!ALLOWED_PAYOUT_METHODS.has(payoutMethod)) {
+    return { valid: false, error: 'يرجى اختيار وسيلة استلام العمولات (إنستا باي، فودافون كاش، أو تحويل بنكي).' };
+  }
+  if (payoutAccount.length < 4) {
+    return { valid: false, error: 'يرجى إدخال بيانات حساب استلام العمولات (الرقم أو العنوان البنكي).' };
+  }
+  if (marketingChannels.length < 2) {
+    return { valid: false, error: 'يرجى تحديد قناة تسويق واحدة على الأقل.' };
+  }
+
+  return {
+    valid: true,
+    cleaned: {
+      full_name: fullName,
+      phone,
+      whatsapp: whatsapp || phone,
+      country: country || 'EG',
+      city,
+      national_id_number: nationalId,
+      id_front_file_id: idFront,
+      id_back_file_id: idBack,
+      payout_method: payoutMethod,
+      payout_account: payoutAccount,
+      marketing_channels: marketingChannels,
+      marketing_bio: marketingBio,
+    },
+  };
+}
+
+export async function submitPartnerVerification(
+  db: D1Like,
+  partnerId: string,
+  input: Partial<PartnerVerificationInput>,
+  origin: string,
+  locale: 'ar' | 'en' = 'ar'
+): Promise<{ ok: boolean; status: number; error?: string; partner?: PartnerProfile }> {
+  await ensurePartnersLevelsSchema(db);
+  const checked = validatePartnerVerificationInput(input);
+  if (!checked.valid || !checked.cleaned) {
+    return { ok: false, status: 400, error: checked.error };
+  }
+  const c = checked.cleaned;
+
+  // Verify file ownership in partner_verification_files
+  const frontRow = await db
+    .prepare('SELECT id FROM partner_verification_files WHERE id = ? AND partner_id = ? LIMIT 1')
+    .bind(c.id_front_file_id, partnerId)
+    .first<{ id: string }>();
+  if (!frontRow) {
+    return { ok: false, status: 400, error: 'ملف صورة الهوية الأمامية غير صالح أو لا يخص هذا الحساب.' };
+  }
+
+  if (c.id_back_file_id) {
+    const backRow = await db
+      .prepare('SELECT id FROM partner_verification_files WHERE id = ? AND partner_id = ? LIMIT 1')
+      .bind(c.id_back_file_id, partnerId)
+      .first<{ id: string }>();
+    if (!backRow) {
+      return { ok: false, status: 400, error: 'ملف صورة الهوية الخلفية غير صالح.' };
+    }
+  }
+
+  const existing = await db.prepare('SELECT * FROM partners WHERE id = ? LIMIT 1').bind(partnerId).first<any>();
+  if (!existing) return { ok: false, status: 404, error: 'حساب الشريك غير موجود.' };
+  if (existing.approval_status === 'suspended') {
+    return { ok: false, status: 403, error: 'تم إيقاف هذا الحساب من قِبل الإدارة.' };
+  }
+
+  const nextStatus = existing.approval_status === 'approved' ? 'approved' : 'pending_approval';
+  const nextPartnerStatus = nextStatus === 'approved' ? 'active' : 'pending_review';
+
+  await db.batch([
+    db
+      .prepare(`
+        UPDATE partners
+        SET full_name = ?, phone = ?, whatsapp = ?, country = ?, city = ?,
+            national_id_number = ?, id_front_file_id = ?, id_back_file_id = ?,
+            payout_method = ?, payout_account = ?, marketing_channels = ?, marketing_bio = ?,
+            approval_status = ?, status = ?, verification_submitted_at = datetime('now'),
+            rejection_reason = NULL, updated_at = datetime('now')
+        WHERE id = ?
+      `)
+      .bind(
+        c.full_name,
+        c.phone,
+        c.whatsapp || c.phone,
+        c.country,
+        c.city,
+        c.national_id_number,
+        c.id_front_file_id,
+        c.id_back_file_id || null,
+        c.payout_method,
+        c.payout_account,
+        c.marketing_channels,
+        c.marketing_bio || null,
+        nextStatus,
+        nextPartnerStatus,
+        partnerId
+      ),
+    db
+      .prepare(`
+        INSERT INTO partner_notifications (
+          id, partner_id, event_type, title_ar, title_en, body_ar, body_en
+        ) VALUES (?, ?, 'policy_notice', ?, ?, ?, ?)
+      `)
+      .bind(
+        `pn-${crypto.randomUUID().slice(0, 12)}`,
+        partnerId,
+        'تم استلام طلب توثيق حسابك',
+        'Partner verification submitted',
+        'تم استلام بيانات ووثائق توثيق حسابك بنجاح، وسيتم مراجعتها والرد عليك من إدارة دعيدر قريبًا.',
+        'Your partner verification details and documents have been received and are now pending admin approval.'
+      ),
+    db
+      .prepare(`
+        INSERT INTO partner_audit_logs (id, actor_id, action, target_type, target_id, reason, payload_json)
+        VALUES (?, ?, 'submit_verification', 'partner', ?, 'Partner submitted KYC verification documents', ?)
+      `)
+      .bind(
+        `pal-${crypto.randomUUID().slice(0, 12)}`,
+        partnerId,
+        partnerId,
+        JSON.stringify({ payout_method: c.payout_method, city: c.city, country: c.country })
+      ),
+  ]);
+
+  const updated = await db.prepare('SELECT * FROM partners WHERE id = ? LIMIT 1').bind(partnerId).first<any>();
+  return { ok: true, status: 200, partner: serializePartnerProfile(updated, origin, locale) };
+}
+
+export async function adminReviewPartnerApproval(
+  db: D1Like,
+  input: {
+    partnerId: string;
+    decision: 'approve' | 'reject' | 'suspend' | 'reactivate';
+    reason?: string;
+    adminId: string;
+  }
+): Promise<{ ok: boolean; status: number; error?: string }> {
+  await ensurePartnersLevelsSchema(db);
+  const partner = await db.prepare('SELECT * FROM partners WHERE id = ? LIMIT 1').bind(input.partnerId).first<any>();
+  if (!partner) return { ok: false, status: 404, error: 'حساب الشريك غير موجود.' };
+
+  const reason = String(input.reason || '').trim();
+  if ((input.decision === 'reject' || input.decision === 'suspend') && reason.length < 4) {
+    return { ok: false, status: 400, error: 'يرجى كتابة سبب واضح للرفض أو الإيقاف (4 أحرف على الأقل).' };
+  }
+
+  let approvalStatus: PartnerApprovalStatus = 'approved';
+  let status: 'active' | 'pending_review' | 'suspended' = 'active';
+  let notifTitleAr = '';
+  let notifTitleEn = '';
+  let notifBodyAr = '';
+  let notifBodyEn = '';
+
+  if (input.decision === 'approve' || input.decision === 'reactivate') {
+    approvalStatus = 'approved';
+    status = 'active';
+    notifTitleAr = 'مبارك! تمت الموافقة على حسابك في شركاء دعيدر';
+    notifTitleEn = 'Congratulations! Your Daidar Partner account is approved';
+    notifBodyAr = 'تم توثيق واعتماد حسابك بنجاح. رابط الإحالة الخاص بك وأكاديمية الشركاء متاحان الآن بالكامل.';
+    notifBodyEn = 'Your verification has been approved. Your referral link and Partner Academy are now active.';
+  } else if (input.decision === 'reject') {
+    approvalStatus = 'rejected';
+    status = 'pending_review';
+    notifTitleAr = 'تحديث بخصوص طلب توثيق حسابك';
+    notifTitleEn = 'Update on your partner verification';
+    notifBodyAr = `يرجى تعديل بيانات التوثيق وإعادة الإرسال. ملاحظة الإدارة: ${reason}`;
+    notifBodyEn = `Please update and re-submit your verification details. Admin note: ${reason}`;
+  } else {
+    approvalStatus = 'suspended';
+    status = 'suspended';
+    notifTitleAr = 'تم إيقاف حساب الشريك مؤقتًا';
+    notifTitleEn = 'Your partner account has been suspended';
+    notifBodyAr = `تم إيقاف حسابك من قِبل الإدارة. السبب: ${reason}`;
+    notifBodyEn = `Your account has been suspended by administration. Reason: ${reason}`;
+  }
+
+  await db.batch([
+    db
+      .prepare(`
+        UPDATE partners
+        SET approval_status = ?,
+            status = ?,
+            approved_at = CASE WHEN ? = 'approved' THEN datetime('now') ELSE approved_at END,
+            approved_by = CASE WHEN ? = 'approved' THEN ? ELSE approved_by END,
+            rejection_reason = CASE WHEN ? IN ('rejected', 'suspended') THEN ? ELSE NULL END,
+            updated_at = datetime('now')
+        WHERE id = ?
+      `)
+      .bind(
+        approvalStatus,
+        status,
+        approvalStatus,
+        approvalStatus,
+        input.adminId,
+        approvalStatus,
+        reason || null,
+        input.partnerId
+      ),
+    db
+      .prepare(`
+        INSERT INTO partner_notifications (
+          id, partner_id, event_type, title_ar, title_en, body_ar, body_en
+        ) VALUES (?, ?, 'policy_notice', ?, ?, ?, ?)
+      `)
+      .bind(
+        `pn-${crypto.randomUUID().slice(0, 12)}`,
+        input.partnerId,
+        notifTitleAr,
+        notifTitleEn,
+        notifBodyAr,
+        notifBodyEn
+      ),
+    db
+      .prepare(`
+        INSERT INTO partner_audit_logs (id, actor_id, action, target_type, target_id, reason, payload_json)
+        VALUES (?, ?, ?, 'partner', ?, ?, ?)
+      `)
+      .bind(
+        `pal-${crypto.randomUUID().slice(0, 12)}`,
+        input.adminId,
+        `partner_${input.decision}`,
+        input.partnerId,
+        reason || `Partner ${input.decision}`,
+        JSON.stringify({ previous_approval_status: partner.approval_status, next_approval_status: approvalStatus })
+      ),
+  ]);
+
+  return { ok: true, status: 200 };
+}
+
+export async function getAdminPartnerDetail(
+  db: D1Like,
+  partnerId: string,
+  origin: string,
+  locale: 'ar' | 'en' = 'ar'
+): Promise<PartnerAdminDetailPayload | null> {
+  await ensurePartnersLevelsSchema(db);
+  const partnerRow = await db.prepare('SELECT * FROM partners WHERE id = ? LIMIT 1').bind(partnerId).first<any>();
+  if (!partnerRow) return null;
+
+  const partner = serializePartnerProfile(partnerRow, origin, locale);
+  const [levels, settings, commAgg, customersRes, commissionsRes, historyRes, auditRes, agreementsRes] = await Promise.all([
+    listPartnerLevels(db),
+    getPartnerSystemSettings(db),
+    db
+      .prepare(`
+        SELECT
+          COALESCE(SUM(CASE WHEN status IN ('confirmed','paid') THEN commission_amount ELSE 0 END), 0) AS total_confirmed_egp,
+          COALESCE(SUM(CASE WHEN status = 'paid' THEN commission_amount ELSE 0 END), 0) AS total_paid_egp,
+          COALESCE(SUM(CASE WHEN status IN ('confirmed','paid') THEN gross_amount ELSE 0 END), 0) AS total_sales_egp,
+          COUNT(CASE WHEN status IN ('confirmed','paid') THEN 1 END) AS transactions_count
+        FROM partner_commissions
+        WHERE partner_id = ?
+      `)
+      .bind(partnerId)
+      .first<any>(),
+    db
+      .prepare('SELECT * FROM partner_qualified_customers WHERE partner_id = ? ORDER BY created_at DESC LIMIT 100')
+      .bind(partnerId)
+      .all<any>(),
+    db
+      .prepare('SELECT * FROM partner_commissions WHERE partner_id = ? ORDER BY created_at DESC LIMIT 100')
+      .bind(partnerId)
+      .all<any>(),
+    db
+      .prepare('SELECT * FROM partner_level_history WHERE partner_id = ? ORDER BY created_at DESC LIMIT 40')
+      .bind(partnerId)
+      .all<any>(),
+    db
+      .prepare("SELECT id, actor_id, action, reason, created_at FROM partner_audit_logs WHERE target_id = ? OR payload_json LIKE ? ORDER BY created_at DESC LIMIT 40")
+      .bind(partnerId, `%${partnerId}%`)
+      .all<any>(),
+    db
+      .prepare(`
+        SELECT id, service_scope, commission_rate, priority_mode, reason, ends_at
+        FROM partner_special_agreements
+        WHERE partner_id = ? AND is_active = 1 AND (ends_at IS NULL OR datetime(ends_at) > datetime('now'))
+      `)
+      .bind(partnerId)
+      .all<any>(),
+  ]);
+
+  // Academy stats for this specific partner (gracefully handles uninitialized academy tables)
+  let academySummary = {
+    completed_articles: 0,
+    total_articles: 0,
+    completion_percent: 0,
+    passed_quizzes: 0,
+    certificates_count: 0,
+    total_learning_minutes: 0,
+  };
+  try {
+    const [totArt, progAgg, quizAgg, certAgg] = await Promise.all([
+      db.prepare('SELECT COUNT(*) AS cnt FROM academy_articles WHERE is_published = 1').first<{ cnt: number }>(),
+      db
+        .prepare(`
+          SELECT
+            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_cnt,
+            COALESCE(SUM(active_seconds), 0) AS total_secs
+          FROM academy_article_progress
+          WHERE partner_id = ?
+        `)
+        .bind(partnerId)
+        .first<any>(),
+      db
+        .prepare('SELECT COUNT(DISTINCT quiz_id) AS cnt FROM academy_quiz_attempts WHERE partner_id = ? AND passed = 1')
+        .bind(partnerId)
+        .first<{ cnt: number }>(),
+      db
+        .prepare('SELECT COUNT(*) AS cnt FROM academy_certificates WHERE partner_id = ?')
+        .bind(partnerId)
+        .first<{ cnt: number }>(),
+    ]);
+    const totalArticles = Number(totArt?.cnt || 0);
+    const completedArticles = Number(progAgg?.completed_cnt || 0);
+    academySummary = {
+      completed_articles: completedArticles,
+      total_articles: totalArticles,
+      completion_percent: totalArticles > 0 ? Math.round((completedArticles / totalArticles) * 100) : 0,
+      passed_quizzes: Number(quizAgg?.cnt || 0),
+      certificates_count: Number(certAgg?.cnt || 0),
+      total_learning_minutes: Math.round(Number(progAgg?.total_secs || 0) / 60),
+    };
+  } catch {
+    // Academy tables may not be initialized yet
+  }
+
+  const currentLevel =
+    levels.find((l) => l.id === partner.current_level_id) ||
+    levels.find((l) => l.level_number === partner.current_level_number) ||
+    levels[0] ||
+    DEFAULT_PARTNER_LEVELS[0];
+  const nextLevel = levels.find((l) => l.level_number > currentLevel.level_number) || null;
+  const basisCount =
+    settings.retention_policy === 'active_paid'
+      ? partner.active_paid_customers_count
+      : partner.qualified_customers_count;
+  const isMax = !nextLevel;
+  const currentFloor = currentLevel.min_qualified_customers;
+  const nextThreshold = nextLevel ? nextLevel.min_qualified_customers : null;
+  const remaining = nextThreshold !== null ? Math.max(0, nextThreshold - basisCount) : 0;
+  const span = nextThreshold !== null ? Math.max(1, nextThreshold - currentFloor) : 1;
+  const percent = isMax ? 100 : Math.max(0, Math.min(100, Math.round(((basisCount - currentFloor) / span) * 100)));
+
+  const totalConfirmed = Number(commAgg?.total_confirmed_egp || 0);
+  const totalPaid = Number(commAgg?.total_paid_egp || 0);
+
+  return {
+    partner,
+    current_level: currentLevel,
+    next_level: nextLevel,
+    progress: {
+      qualified_count: basisCount,
+      current_floor: currentFloor,
+      next_threshold: nextThreshold,
+      remaining_for_next: remaining,
+      percent,
+      is_max_level: isMax,
+    },
+    commissions_summary: {
+      total_confirmed_egp: totalConfirmed,
+      total_paid_egp: totalPaid,
+      pending_payout_egp: Math.max(0, Math.round((totalConfirmed - totalPaid) * 100) / 100),
+      total_sales_egp: Number(commAgg?.total_sales_egp || 0),
+      transactions_count: Number(commAgg?.transactions_count || 0),
+    },
+    academy_summary: academySummary,
+    customers: (customersRes.results || []).map((c: any) => ({
+      id: String(c.id),
+      global_user_id: String(c.global_user_id),
+      customer_email: c.customer_email || null,
+      service_key: String(c.service_key || 'matjari'),
+      paid_amount: Number(c.paid_amount || 0),
+      currency: String(c.currency || 'EGP'),
+      status: String(c.status || 'qualified'),
+      subscription_active: Number(c.subscription_active || 0),
+      qualified_at: c.qualified_at || null,
+      created_at: String(c.created_at),
+    })),
+    commissions: (commissionsRes.results || []).map((c: any) => ({
+      id: String(c.id),
+      payment_id: String(c.payment_id),
+      payment_type: String(c.payment_type || 'initial'),
+      service_key: String(c.service_key || 'matjari'),
+      gross_amount: Number(c.gross_amount || 0),
+      commission_rate: Number(c.commission_rate || 0),
+      commission_amount: Number(c.commission_amount || 0),
+      currency: String(c.currency || 'EGP'),
+      level_number: Number(c.level_number || 1),
+      status: String(c.status || 'confirmed'),
+      created_at: String(c.created_at),
+    })),
+    history: (historyRes.results || []).map((r: any) => ({
+      id: String(r.id),
+      from_level_number: r.from_level_number === null ? null : Number(r.from_level_number),
+      to_level_number: Number(r.to_level_number),
+      from_commission_rate: r.from_commission_rate === null ? null : Number(r.from_commission_rate),
+      to_commission_rate: Number(r.to_commission_rate),
+      qualified_customers_at_change: Number(r.qualified_customers_at_change || 0),
+      change_type: String(r.change_type),
+      reason: r.reason || null,
+      created_at: String(r.created_at),
+    })),
+    audit_logs: (auditRes.results || []).map((a: any) => ({
+      id: String(a.id),
+      actor_id: String(a.actor_id),
+      action: String(a.action),
+      reason: a.reason || null,
+      created_at: String(a.created_at),
+    })),
+    special_agreements: (agreementsRes.results || []).map((a: any) => ({
+      id: String(a.id),
+      service_scope: String(a.service_scope),
+      commission_rate: Number(a.commission_rate),
+      priority_mode: String(a.priority_mode),
+      reason: String(a.reason),
+      ends_at: a.ends_at || null,
+    })),
   };
 }

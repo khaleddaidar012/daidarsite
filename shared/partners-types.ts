@@ -1,5 +1,12 @@
 export type PartnerLevelIconKey = 'shield' | 'compass' | 'hexagon' | 'layers' | 'gem';
 
+export type PartnerApprovalStatus =
+  | 'pending_verification'
+  | 'pending_approval'
+  | 'approved'
+  | 'rejected'
+  | 'suspended';
+
 export interface PartnerLevel {
   id: string;
   level_number: number;
@@ -38,6 +45,16 @@ export interface PartnerProfile {
   email: string;
   full_name: string;
   country: string;
+  phone: string | null;
+  whatsapp: string | null;
+  city: string | null;
+  national_id_number: string | null;
+  id_front_file_id: string | null;
+  id_back_file_id: string | null;
+  payout_method: string | null;
+  payout_account: string | null;
+  marketing_channels: string | null;
+  marketing_bio: string | null;
   referral_code: string;
   referral_url: string;
   current_level_id: string;
@@ -47,10 +64,79 @@ export interface PartnerProfile {
   active_paid_customers_count: number;
   level_reached_at: string;
   status: 'active' | 'suspended' | 'pending_review';
+  approval_status: PartnerApprovalStatus;
+  verification_submitted_at: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
+  rejection_reason: string | null;
   fraud_review_flag: number;
   fraud_review_reason: string | null;
   manual_level_override: number;
   academy_welcome_dismissed: number;
+  created_at?: string;
+}
+
+export interface PartnerAdminDetailPayload {
+  partner: PartnerProfile;
+  current_level: PartnerLevel;
+  next_level: PartnerLevel | null;
+  progress: {
+    qualified_count: number;
+    current_floor: number;
+    next_threshold: number | null;
+    remaining_for_next: number;
+    percent: number;
+    is_max_level: boolean;
+  };
+  commissions_summary: {
+    total_confirmed_egp: number;
+    total_paid_egp: number;
+    pending_payout_egp: number;
+    total_sales_egp: number;
+    transactions_count: number;
+  };
+  academy_summary: {
+    completed_articles: number;
+    total_articles: number;
+    completion_percent: number;
+    passed_quizzes: number;
+    certificates_count: number;
+    total_learning_minutes: number;
+  };
+  customers: Array<{
+    id: string;
+    global_user_id: string;
+    customer_email: string | null;
+    service_key: string;
+    paid_amount: number;
+    currency: string;
+    status: string;
+    subscription_active: number;
+    qualified_at: string | null;
+    created_at: string;
+  }>;
+  commissions: Array<{
+    id: string;
+    payment_id: string;
+    payment_type: string;
+    service_key: string;
+    gross_amount: number;
+    commission_rate: number;
+    commission_amount: number;
+    currency: string;
+    level_number: number;
+    status: string;
+    created_at: string;
+  }>;
+  history: PartnerJourneyPayload['history'];
+  audit_logs: Array<{
+    id: string;
+    actor_id: string;
+    action: string;
+    reason: string | null;
+    created_at: string;
+  }>;
+  special_agreements: PartnerJourneyPayload['special_agreements'];
 }
 
 export interface PartnerJourneyPayload {
