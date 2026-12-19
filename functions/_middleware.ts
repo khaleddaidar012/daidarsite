@@ -1,13 +1,34 @@
 // Serve only the mapped public storefront on customer domains. Management stays
 // on the configured first-party origin; never accept hostnames from query input.
 
-async function rewriteStorefrontMeta(response: Response, db: any, storeId: string, pageUrl: URL): Promise<Response> {
+const STORE_THEME_COLORS: Record<string, string> = {
+ classic: '#0084d6',
+ minimal: '#18181b',
+ boutique: '#8c2f13',
+ tech: '#070b14',
+ catalog: '#059669',
+};
+
+function computeMetaVersion(logoData?: string, updatedAt?: string, name?: string): string {
+ const sig = `${(logoData || '').length}:${(logoData || '').slice(-24)}:${updatedAt || ''}:${(name || '').slice(0, 16)}`;
+ let hash = 2166136261;
+ for (let i = 0; i < sig.length; i++) {
+  hash ^= sig.charCodeAt(i);
+  hash = Math.imul(hash, 16777619);
+ }
+ return (hash >>> 0).toString(36);
+}
+
+async function rewriteStorefrontMeta(response: Response, db: any, storeId: string, pageUrl: URL, isCustomDomain = false): Promise<Response> {
  if (!db || !storeId) return response;
  const contentType = response.headers.get('content-type') || '';
  if (!contentType.includes('text/html')) return response;
- let store: { name?: string; activity_type?: string; bio?: string; logo_data?: string } | null = null;
+ let store: { name?: string; activity_type?: string; bio?: string; logo_data?: string; updated_at?: string } | null = null;
+ let themeId = 'classic';
  try {
-  store = await db.prepare('SELECT name, activity_type, bio, logo_data FROM stores WHERE id = ? LIMIT 1').bind(storeId).first();
+  store = await db.prepare('SELECT name, activity_type, bio, logo_data, updated_at FROM stores WHERE id = ? LIMIT 1').bind(storeId).first();
+  const themeRow = await db.prepare('SELECT theme_id FROM store_themes WHERE store_id = ? LIMIT 1').bind(storeId).first().catch(() => null);
+  if (themeRow?.theme_id) themeId = String(themeRow.theme_id);
  } catch {
   return response;
  }
@@ -17,7 +38,12 @@ async function rewriteStorefrontMeta(response: Response, db: any, storeId: strin
  const activity = String(store.activity_type || '').trim();
  const description = bio || (activity ? `تصفّح منتجات ${title} (${activity}) واطلب مباشرة أونلاين.` : `تصفّح منتجات ${title} واطلب مباشرة أونلاين.`);
  const hasLogo = Boolean(store.logo_data && String(store.logo_data).trim());
- const imageUrl = hasLogo ? `${pageUrl.origin}/api/store/icon?store_id=${encodeURIComponent(storeId)}` : '';
+ const ver = computeMetaVersion(store.logo_data, store.updated_at, title);
+ const iconPath = `/api/store/icon?store_id=${encodeURIComponent(storeId)}&v=${encodeURIComponent(ver)}`;
+ const imageUrl = hasLogo ? `${pageUrl.origin}${iconPath}` : '';
+ const lang = pageUrl.pathname.startsWith('/en/') ? 'en' : 'ar';
+ const manifestHref = `/api/store/manifest?store_id=${encodeURIComponent(storeId)}&lang=${lang}${isCustomDomain ? '&custom_domain=1' : ''}&v=${encodeURIComponent(ver)}`;
+ const themeColor = STORE_THEME_COLORS[themeId] || STORE_THEME_COLORS.classic;
  const canonicalUrl = `${pageUrl.origin}${pageUrl.pathname}`;
 
  const HTMLRewriterCtor = (globalThis as any).HTMLRewriter;
@@ -33,8 +59,10 @@ async function rewriteStorefrontMeta(response: Response, db: any, storeId: strin
     const prop = (el.getAttribute('property') || '').toLowerCase();
     if (name === 'description' || prop === 'og:description' || name === 'twitter:description') {
      el.setAttribute('content', description);
-    } else if (prop === 'og:title' || name === 'twitter:title' || prop === 'og:site_name') {
+    } else if (prop === 'og:title' || name === 'twitter:title' || prop === 'og:site_name' || name === 'apple-mobile-web-app-title') {
      el.setAttribute('content', title);
+    } else if (name === 'theme-color') {
+     el.setAttribute('content', themeColor);
     } else if (prop === 'og:url') {
      el.setAttribute('content', canonicalUrl);
     } else if (prop === 'og:image' || name === 'twitter:image') {
@@ -46,13 +74,22 @@ async function rewriteStorefrontMeta(response: Response, db: any, storeId: strin
     }
    },
   })
-  .on('link[rel="canonical"]', {
-   element(el: any) { el.setAttribute('href', canonicalUrl); },
+  .on('link', {
+   element(el: any) {
+    const rel = (el.getAttribute('rel') || '').toLowerCase();
+    if (rel === 'canonical') {
+     el.setAttribute('href', canonicalUrl);
+    } else if (rel === 'manifest') {
+     el.setAttribute('href', manifestHref);
+    } else if (rel === 'apple-touch-icon' || rel === 'icon' || rel === 'shortcut icon') {
+     el.setAttribute('href', iconPath);
+    }
+   },
   });
 
  const rewritten = rewriter.transform(response);
  const headers = new Headers(rewritten.headers);
- headers.set('Cache-Control', 'public, max-age=300');
+ headers.set('Cache-Control', 'public, max-age=60, must-revalidate');
  return new Response(rewritten.body, { status: rewritten.status, statusText: rewritten.statusText, headers });
 }
 
@@ -120,7 +157,7 @@ export async function onRequest(context:any) {
   const originalUrl=new URL(request.url);
   url.pathname='/ar/hub/stores';url.search='';url.searchParams.set('view','storefront');url.searchParams.set('store_id',mapping.store_id);
   const res=await context.next(new Request(url,request));
-  return rewriteStorefrontMeta(res,db,mapping.store_id,originalUrl);
+  return rewriteStorefrontMeta(res,db,mapping.store_id,originalUrl,true);
  }
  return new Response('Not found',{status:404});
 }

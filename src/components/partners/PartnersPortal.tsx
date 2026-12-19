@@ -1,0 +1,398 @@
+'use client'
+
+import React, { useCallback, useEffect, useState } from 'react'
+import {
+  LayoutDashboard,
+  TrendingUp,
+  GraduationCap,
+  Bell,
+  Copy,
+  Check,
+  MessageCircle,
+  BookOpen,
+  FileText,
+  X,
+  RefreshCw,
+} from 'lucide-react'
+import type { PartnerJourneyPayload } from '../../../shared/partners-types'
+import {
+  EarningsCalculatorWidget,
+  PartnerJourneySection,
+  PartnerLevelCard,
+} from './PartnerLevelVisuals'
+import { PartnerAcademyView, type AcademyPayload } from './PartnerAcademyView'
+import { CalmPreloader } from '@/components/ui/CalmPreloader'
+
+type PartnerTab = 'overview' | 'journey' | 'academy' | 'tools' | 'notifications'
+
+export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
+  const ar = locale === 'ar'
+  const [tab, setTab] = useState<PartnerTab>('overview')
+  const [journey, setJourney] = useState<PartnerJourneyPayload | null>(null)
+  const [academy, setAcademy] = useState<AcademyPayload | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [copiedLink, setCopiedLink] = useState(false)
+  const [dismissedWelcome, setDismissedWelcome] = useState(false)
+
+  const loadAll = useCallback(async () => {
+    try {
+      setError('')
+      const [jRes, aRes] = await Promise.all([
+        fetch(`/api/partners/journey?locale=${locale}`, { cache: 'no-store' }),
+        fetch(`/api/partners/academy?locale=${locale}`, { cache: 'no-store' }),
+      ])
+      const jData = await jRes.json().catch(() => ({}))
+      const aData = await aRes.json().catch(() => ({}))
+      if (!jRes.ok) throw new Error(jData.error || (ar ? 'تعذر تحميل بيانات شركاء دعيدر' : 'Failed to load partner data'))
+      setJourney(jData)
+      if (aRes.ok) setAcademy(aData)
+    } catch (err: any) {
+      setError(err?.message || (ar ? 'تعذر تحميل بوابة الشركاء' : 'Could not load Partners Portal'))
+    } finally {
+      setLoading(false)
+    }
+  }, [locale, ar])
+
+  useEffect(() => {
+    void loadAll()
+  }, [loadAll])
+
+  const copyReferralUrl = async () => {
+    if (!journey?.partner.referral_url) return
+    try {
+      await navigator.clipboard.writeText(journey.partner.referral_url)
+      setCopiedLink(true)
+      window.setTimeout(() => setCopiedLink(false), 2400)
+    } catch {
+      // ignore
+    }
+  }
+
+  const shareReferralWhatsApp = () => {
+    if (!journey?.partner.referral_url) return
+    const msg = ar
+      ? `أنشئ متجرك الإلكتروني على منصة متجري من دعيدر بـ 14 يومًا تجربة مجانية و0% عمولة على المبيعات:\n${journey.partner.referral_url}`
+      : `Launch your store on Daidar Matjari with a 14-day free trial and 0% commission:\n${journey.partner.referral_url}`
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer')
+  }
+
+  const markNotificationsRead = async () => {
+    await fetch('/api/partners/notifications/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    await loadAll()
+  }
+
+  const dismissWelcome = async () => {
+    setDismissedWelcome(true)
+    await fetch('/api/partners/welcome/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
+  }
+
+  if (loading && !journey) {
+    return (
+      <CalmPreloader
+        locale={locale}
+        brand="daidar"
+        title={ar ? 'جارٍ تجهيز بوابة شركاء دعيدر' : 'Preparing Daidar Partners Portal'}
+        subtitle={ar ? 'تحميل مستواك، عمولاتك، وأكاديمية الشركاء…' : 'Loading your level, commissions & Partner Academy…'}
+      />
+    )
+  }
+
+  if (error && !journey) {
+    return (
+      <div role="alert" className="rounded-3xl border border-rose-200 bg-rose-50 p-6 text-center space-y-3">
+        <p className="text-sm font-black text-rose-800">{error}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true)
+            void loadAll()
+          }}
+          className="rounded-xl bg-[#0084d6] px-5 py-2.5 text-xs font-black text-white cursor-pointer"
+        >
+          {ar ? 'إعادة المحاولة' : 'Retry'}
+        </button>
+      </div>
+    )
+  }
+
+  if (!journey) return null
+
+  const unreadNotifs = journey.notifications.filter((n) => n.is_read === 0).length
+  const newArticlesCount = academy?.stats.new_articles_count || 0
+  const showWelcome = journey.partner.academy_welcome_dismissed === 0 && !dismissedWelcome
+
+  return (
+    <div dir={ar ? 'rtl' : 'ltr'} className="space-y-6">
+      {/* Top Partner Bar & Navigation (ACAD-004: Graduation Cap icon + new badge + quick nav) */}
+      <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#0084d6]">
+              {ar ? 'منظومة شركاء دعيدر' : 'Daidar Partners'}
+            </span>
+            <h1 className="text-xl sm:text-2xl font-black text-[#081525] dark:text-white">
+              {ar ? `أهلًا، ${journey.partner.full_name}` : `Welcome, ${journey.partner.full_name}`}
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Academy Topbar Icon with New Articles Badge (ACAD-004) */}
+            <button
+              type="button"
+              onClick={() => setTab('academy')}
+              className="relative inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-sky-200 dark:border-slate-700 bg-sky-50/80 dark:bg-slate-800 px-3.5 text-xs font-black text-[#0084d6] dark:text-sky-300 hover:bg-sky-100 cursor-pointer"
+            >
+              <GraduationCap size={17} />
+              <span>{ar ? 'أكاديمية الشركاء' : 'Partner Academy'}</span>
+              {newArticlesCount > 0 && (
+                <span className="rounded-full bg-emerald-600 text-white px-1.5 py-0.5 text-[10px] font-black tabular-nums">
+                  {newArticlesCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTab('notifications')
+                if (unreadNotifs > 0) void markNotificationsRead()
+              }}
+              aria-label={ar ? 'إشعارات الشريك' : 'Partner notifications'}
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+            >
+              <Bell size={17} />
+              {unreadNotifs > 0 && (
+                <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] rounded-full bg-rose-600 text-white text-[10px] font-black grid place-items-center px-1">
+                  {unreadNotifs}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              aria-label={ar ? 'تحديث' : 'Refresh'}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+            >
+              <RefreshCw size={16} />
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <nav aria-label={ar ? 'أقسام شركاء دعيدر' : 'Partners navigation'} className="flex flex-wrap gap-2">
+          {[
+            { id: 'overview' as const, label: ar ? 'لوحة الشريك' : 'Overview', Icon: LayoutDashboard },
+            { id: 'journey' as const, label: ar ? 'مستواي وتطوري' : 'My Partner Journey', Icon: TrendingUp },
+            { id: 'academy' as const, label: ar ? 'أكاديمية الشركاء' : 'Academy', Icon: GraduationCap, badge: newArticlesCount },
+            { id: 'tools' as const, label: ar ? 'النصوص وحاسبة الأرباح' : 'Scripts & Calculator', Icon: FileText },
+            { id: 'notifications' as const, label: ar ? 'الإشعارات' : 'Notifications', Icon: Bell, badge: unreadNotifs },
+          ].map(({ id, label, Icon, badge }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setTab(id)
+                if (id === 'notifications' && unreadNotifs > 0) void markNotificationsRead()
+              }}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-black transition-colors cursor-pointer ${
+                tab === id
+                  ? 'bg-[#081525] text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200/70'
+              }`}
+            >
+              <Icon size={15} />
+              <span>{label}</span>
+              {badge ? (
+                <span className="rounded-full bg-[#0084d6] text-white px-1.5 py-0.5 text-[10px] font-black">{badge}</span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {/* Non-blocking First-Visit Academy Welcome Banner (ACAD-004) */}
+      {showWelcome && (
+        <section className="rounded-2xl border border-sky-200 bg-sky-50/80 dark:bg-sky-950/30 dark:border-sky-900 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5 min-w-0 flex-1">
+            <strong className="text-xs sm:text-sm font-black text-[#081525] dark:text-white block">
+              {ar ? 'أهلًا بك في شركاء دعيدر! يمكنك البدء بالتسويق فورًا أو تصفح الأكاديمية في أي وقت' : 'Welcome to Daidar Partners! Start promoting right away or explore the Academy anytime'}
+            </strong>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              {ar
+                ? 'لا يوجد أي قفل أو شرط لإنهاء الأكاديمية قبل مشاركة رابط إحالتك — الأكاديمية متاحة لتساعدك على احتراف المبيعات والرد على الاعتراضات.'
+                : 'No mandatory training lock — your referral link is active now, and the Academy is here to help you close more deals.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('academy')
+                void dismissWelcome()
+              }}
+              className="rounded-xl bg-[#0084d6] px-3.5 py-2 text-xs font-black text-white cursor-pointer"
+            >
+              {ar ? 'تصفح الأكاديمية' : 'Open Academy'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void dismissWelcome()}
+              aria-label={ar ? 'تخطي' : 'Dismiss'}
+              className="rounded-xl p-2 text-slate-500 hover:bg-white/70 cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 1: OVERVIEW */}
+      {tab === 'overview' && (
+        <div className="space-y-6">
+          <PartnerLevelCard journey={journey} ar={ar} onOpenJourney={() => setTab('journey')} />
+
+          {/* Referral Link & Share Card */}
+          <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-black text-[#081525] dark:text-white">
+                  {ar ? 'رابط الإحالة الخاص بك' : 'Your Personal Partner Referral Link'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {ar ? 'شارك هذا الرابط مع أصحاب المحلات والمشاريع ليُربط حسابهم بك تلقائيًا.' : 'Share this link with prospective merchants for automatic attribution.'}
+                </p>
+              </div>
+              <span className="rounded-xl bg-sky-50 dark:bg-sky-950 text-[#0084d6] px-3 py-1 text-xs font-mono font-black">
+                {journey.partner.referral_code}
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex-1 min-w-0 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-3">
+                <span dir="ltr" className="block truncate text-xs font-mono font-bold text-slate-800 dark:text-slate-100">
+                  {journey.partner.referral_url}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void copyReferralUrl()}
+                  className="flex-1 sm:flex-none inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#081525] hover:bg-[#132c4c] text-white px-4 text-xs font-black cursor-pointer"
+                >
+                  {copiedLink ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
+                  <span>{copiedLink ? (ar ? 'تم النسخ' : 'Copied') : (ar ? 'نسخ الرابط' : 'Copy Link')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={shareReferralWhatsApp}
+                  className="flex-1 sm:flex-none inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5b] text-white px-4 text-xs font-black cursor-pointer"
+                >
+                  <MessageCircle size={15} />
+                  <span>{ar ? 'واتساب' : 'WhatsApp'}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Learning Progress Card on Dashboard (ACAD-004) */}
+          {academy && (
+            <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 text-xs font-black text-[#0084d6]">
+                  <BookOpen size={15} />
+                  <span>{ar ? 'تقدمك في أكاديمية شركاء دعيدر' : 'Your Partner Academy Progress'}</span>
+                </span>
+                <h3 className="text-base font-black text-[#081525] dark:text-white">
+                  {ar
+                    ? `أكملت ${academy.stats.completed_articles} من ${academy.stats.total_articles} مقالًا (${academy.stats.completion_percent}%)`
+                    : `Completed ${academy.stats.completed_articles} of ${academy.stats.total_articles} articles (${academy.stats.completion_percent}%)`}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {ar
+                    ? `الوقت المتبقي التقريبي: ${academy.stats.remaining_minutes} دقيقة • ${academy.stats.certificates_count} شهادات داخلية`
+                    : `Approx. remaining: ${academy.stats.remaining_minutes} min • ${academy.stats.certificates_count} internal certificates`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('academy')}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0084d6] hover:bg-[#0071b8] text-white px-5 text-xs font-black shrink-0 cursor-pointer"
+              >
+                <GraduationCap size={16} />
+                <span>{academy.last_article ? (ar ? 'استكمل التعلم' : 'Resume Learning') : (ar ? 'ابدأ الأكاديمية' : 'Open Academy')}</span>
+              </button>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: MY PARTNER JOURNEY (LEVEL-013) */}
+      {tab === 'journey' && <PartnerJourneySection journey={journey} ar={ar} />}
+
+      {/* TAB 3: ACADEMY (ACAD-005..020) */}
+      {tab === 'academy' && academy && (
+        <PartnerAcademyView
+          academy={academy}
+          locale={locale}
+          partnerRate={journey.current_level.commission_rate}
+          onReload={loadAll}
+        />
+      )}
+
+      {/* TAB 4: SCRIPTS & CALCULATOR */}
+      {tab === 'tools' && academy && (
+        <div className="space-y-6">
+          <EarningsCalculatorWidget
+            ar={ar}
+            defaultRate={journey.current_level.commission_rate}
+            defaultPlanPrice={academy.live_data.matjari_plans[0]?.monthly_price_egp || 200}
+          />
+          <PartnerAcademyView
+            academy={academy}
+            locale={locale}
+            partnerRate={journey.current_level.commission_rate}
+            onReload={loadAll}
+            initialMode="scripts"
+          />
+        </div>
+      )}
+
+      {/* TAB 5: NOTIFICATIONS (LEVEL-014) */}
+      {tab === 'notifications' && (
+        <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-3">
+          <h3 className="text-base font-black text-[#081525] dark:text-white">
+            {ar ? 'إشعارات الترقيات والتنبيهات' : 'Promotions & Notifications'}
+          </h3>
+          {journey.notifications.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              {ar ? 'لا توجد إشعارات بعد — ستصلك إشعارات تلقائية عند الاقتراب من المستوى التالي وعند كل ترقية.' : 'No notifications yet — you will be notified as you approach and reach new levels.'}
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {journey.notifications.map((n) => (
+                <article
+                  key={n.id}
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-sm font-black text-[#081525] dark:text-white">
+                      {ar ? n.title_ar : n.title_en}
+                    </strong>
+                    <span className="text-[11px] font-mono text-slate-500">
+                      {new Date(n.created_at.replace(' ', 'T') + (n.created_at.includes('T') ? '' : 'Z')).toLocaleDateString(ar ? 'ar-EG' : 'en-US')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {ar ? n.body_ar : n.body_en}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

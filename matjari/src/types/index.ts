@@ -1,5 +1,6 @@
 import type { StoreThemeId } from '../../../shared/store-themes';
-export type { StoreThemeId };
+import type { ProductBadgeId } from '../../../shared/product-badges';
+export type { StoreThemeId, ProductBadgeId };
 
 export type UserRole = 'super_admin' | 'merchant';
 
@@ -115,6 +116,9 @@ export interface Product {
   category: string;
   image_data: string; // Strictly stored in Cloudflare D1
   is_available: number; // 1 or 0
+  badge?: ProductBadgeId | null;
+  badge_date?: string | null;
+  effective_badge?: ProductBadgeId | null;
   created_at?: string;
   updated_at?: string;
 }

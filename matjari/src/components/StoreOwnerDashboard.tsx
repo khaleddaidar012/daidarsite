@@ -19,6 +19,7 @@ import { StoreThemePicker } from './StoreThemePicker';
 import { StoreLogoUploader } from './StoreLogoUploader';
 import { PwaInstallButton } from './PwaInstallSheet';
 import { StoreQrPrintModal } from './StoreQrPrintModal';
+import { StoreReferralCard } from './StoreReferralCard';
 import { DEFAULT_STORE_THEME, resolveStoreThemeId } from '../../../shared/store-themes';
 import { useLanguage } from '../context/LanguageContext';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
@@ -2071,7 +2072,8 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   </div>
                 </div>
 
-                <div ref={upgradeSectionRef} id="subscription-upgrade-section" className="scroll-mt-6">
+                <div ref={upgradeSectionRef} id="subscription-upgrade-section" className="scroll-mt-6 space-y-6">
+                  <StoreReferralCard onSubscriptionUpdated={load} />
                   <SubscriptionCheckout
                     store={store}
                     subscription={subscription}

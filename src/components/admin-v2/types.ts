@@ -15,6 +15,7 @@ export const ADMIN_TABS = [
   'payments',
   'requests',
   'pricing',
+  'partners',
   'settings',
   'audit-logs',
 ] as const

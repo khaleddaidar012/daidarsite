@@ -52,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'payments', labelAr: 'مراجعة المدفوعات', labelEn: 'Payments', icon: <CreditCard size={18} />, badgeKey: 'storePayments' },
   { id: 'requests', labelAr: 'مركز الطلبات', labelEn: 'Requests', icon: <Inbox size={18} />, badgeKey: 'hubOrders' },
   { id: 'pricing', labelAr: 'التسعير المركزي', labelEn: 'Pricing', icon: <Tag size={18} /> },
+  { id: 'partners', labelAr: 'شركاء دعيدر والمستويات', labelEn: 'Daidar Partners', icon: <Sparkles size={18} />, accent: true },
   { id: 'systems', labelAr: 'الأنظمة والإضافات', labelEn: 'Systems & Add-ons', icon: <Cpu size={18} /> },
   { id: 'releases', labelAr: 'الإصدارات', labelEn: 'Releases', icon: <HardDrive size={18} /> },
   { id: 'licenses', labelAr: 'التراخيص والأجهزة', labelEn: 'Licenses & Devices', icon: <KeyRound size={18} />, badgeKey: 'deviceTransfers' },

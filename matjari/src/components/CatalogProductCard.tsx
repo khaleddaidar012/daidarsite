@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import { Eye } from 'lucide-react';
+import { PRODUCT_BADGES, productBadgeLabel, type ProductBadgeId } from '../../../shared/product-badges';
 
 interface CatalogProductCardProps {
   name: string;
   category?: string;
+  badge?: ProductBadgeId | null;
+  isDark?: boolean;
   description?: string;
   image: string;
   fallbackImage: string;
@@ -16,8 +19,9 @@ interface CatalogProductCardProps {
 }
 
 export function CatalogProductCard({
-  name, category, description, image, fallbackImage, price, currency, list, isArabic, onOpen, controls,
+  name, category, badge, isDark = false, description, image, fallbackImage, price, currency, list, isArabic, onOpen, controls,
 }: CatalogProductCardProps) {
+  const badgeStyle = badge ? (isDark ? PRODUCT_BADGES[badge].darkPillClass : PRODUCT_BADGES[badge].pillClass) : '';
   return (
     <article data-catalog-card className={[
       'store-catalog-card min-w-0 border border-[var(--store-border)] bg-[var(--store-panel)] p-1.5 sm:p-2.5 shadow-sm transition-shadow hover:shadow-md',
@@ -43,12 +47,29 @@ export function CatalogProductCard({
           className="absolute inset-0 h-full w-full object-contain"
         />
         {category && !list && <span className="absolute start-2 top-2 max-w-[65%] truncate rounded-full bg-[var(--store-action)] px-2.5 py-1 text-xs font-bold text-[var(--store-on-action)]">{category}</span>}
+        {badge && !list && (
+          <span
+            data-product-badge={badge}
+            className={`absolute bottom-2 start-2 max-w-[82%] truncate rounded-full px-2.5 py-0.5 text-[11px] font-black shadow-sm ${badgeStyle}`}
+          >
+            {productBadgeLabel(badge, isArabic)}
+          </span>
+        )}
         <span className="absolute end-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white text-[#153e32] shadow-sm">
           <Eye size={17} aria-hidden="true" />
         </span>
       </button>
       <div className={list ? 'min-w-0' : 'px-1 pt-3'}>
-        {list && category && <p className="mb-1 text-xs font-semibold text-[var(--store-price)]">{category}</p>}
+        {list && (category || badge) && (
+          <div className="mb-1 flex flex-wrap items-center gap-1.5">
+            {category && <span className="text-xs font-semibold text-[var(--store-price)]">{category}</span>}
+            {badge && (
+              <span data-product-badge={badge} className={`rounded-full px-2 py-0.5 text-[10.5px] font-black ${badgeStyle}`}>
+                {productBadgeLabel(badge, isArabic)}
+              </span>
+            )}
+          </div>
+        )}
         <h3 className="break-words text-sm font-black leading-snug sm:text-base text-[var(--store-ink)]">
           <button type="button" onClick={onOpen} className="text-start hover:text-[var(--store-price)] focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-700">
             {name}

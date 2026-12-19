@@ -11,6 +11,7 @@ const PRIVATE_HUB_SECTIONS = new Set<string>([
   'my-services',
   'subscriptions',
   'account',
+  'partners',
   'login',
 ])
 
@@ -20,6 +21,7 @@ const SECTION_TITLES: Record<string, { ar: string; en: string }> = {
   'my-services': { ar: 'خدماتي — دعيدر هب', en: 'My Services — Daidar Hub' },
   subscriptions: { ar: 'الاشتراكات — دعيدر هب', en: 'Subscriptions — Daidar Hub' },
   account: { ar: 'حسابي — دعيدر هب', en: 'Account — Daidar Hub' },
+  partners: { ar: 'شركاء دعيدر والأكاديمية — دعيدر هب', en: 'Daidar Partners & Academy — Daidar Hub' },
   login: { ar: 'تسجيل الدخول — دعيدر هب', en: 'Sign In — Daidar Hub' },
   services: { ar: 'خدمات دعيدر هب', en: 'Daidar Hub Services' },
   systems: { ar: 'أنظمة دعيدر هب', en: 'Daidar Hub Systems' },

@@ -16,10 +16,17 @@ import {
   ExternalLink,
   Copy,
 } from 'lucide-react';
-import { Product, Store, Subscription } from '../types';
+import { Product, ProductBadgeId, Store, Subscription } from '../types';
 import { api } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import { getStorePlan, STORE_PLANS } from '../../lib/subscription-plans';
+import {
+  PRODUCT_BADGE_IDS,
+  PRODUCT_BADGES,
+  isDailyBadgeExpired,
+  productBadgeLabel,
+  resolveEffectiveProductBadge,
+} from '../../../shared/product-badges';
 
 interface ProductsViewProps {
   products: Product[];
@@ -59,7 +66,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const nameInputRef = useRef<HTMLInputElement>(null);
   const modalTriggerRef = useRef<HTMLElement | null>(null);
   const modalWasOpenRef = useRef(false);
-  const initialFormRef = useRef({ name: '', price: '', category: '', description: '', imageData: '', isAvailable: true });
+  const initialFormRef = useRef({ name: '', price: '', category: '', description: '', imageData: '', isAvailable: true, badge: '' as ProductBadgeId | '' });
   const { t, isArabic } = useLanguage();
 
   // Form states (preserved intact on network or upload errors)
@@ -69,6 +76,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [description, setDescription] = useState('');
   const [imageData, setImageData] = useState('');
   const [isAvailable, setIsAvailable] = useState(true);
+  const [badge, setBadge] = useState<ProductBadgeId | ''>('');
+  const [refreshingBadgeId, setRefreshingBadgeId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadStage, setUploadStage] = useState<string>('');
@@ -105,7 +114,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const hasUnsavedChanges = () => {
     const initial = initialFormRef.current;
     return name !== initial.name || price !== initial.price || category !== initial.category ||
-      description !== initial.description || imageData !== initial.imageData || isAvailable !== initial.isAvailable || uploadProgress > 0;
+      description !== initial.description || imageData !== initial.imageData || isAvailable !== initial.isAvailable || badge !== initial.badge || uploadProgress > 0;
   };
 
   const requestCloseModal = () => {
@@ -170,7 +179,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const openAddModal = () => {
     rememberModalTrigger();
-    initialFormRef.current = { name: '', price: '', category: '', description: '', imageData: '', isAvailable: true };
+    initialFormRef.current = { name: '', price: '', category: '', description: '', imageData: '', isAvailable: true, badge: '' };
     setEditingProduct(null);
     setName('');
     setPrice('');
@@ -178,6 +187,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setDescription('');
     setImageData('');
     setIsAvailable(true);
+    setBadge('');
     setShowOptionalFields(false);
     setUploadProgress(0);
     setUploadStage('');
@@ -195,6 +205,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const openEditModal = (p: Product) => {
     rememberModalTrigger();
+    const initialBadge = (p.badge || '') as ProductBadgeId | '';
     initialFormRef.current = {
       name: p.name,
       price: String(p.price),
@@ -202,6 +213,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       description: p.description || '',
       imageData: p.image_data,
       isAvailable: Boolean(p.is_available),
+      badge: initialBadge,
     };
     setEditingProduct(p);
     setName(p.name);
@@ -210,6 +222,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setDescription(p.description || '');
     setImageData(p.image_data);
     setIsAvailable(Boolean(p.is_available));
+    setBadge(initialBadge);
     setShowOptionalFields(Boolean((p.description && p.description.trim()) || (p.category && p.category !== defaultCat)));
     setUploadProgress(0);
     setUploadStage('');
@@ -340,6 +353,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           description: description.trim(),
           image_data: imageData,
           is_available: isAvailable ? 1 : 0,
+          badge: badge || null,
         });
       } else {
         await api.createProduct({
@@ -350,6 +364,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           description: description.trim(),
           image_data: imageData,
           is_available: isAvailable ? 1 : 0,
+          badge: badge || null,
           dedupe: true,
         });
       }
@@ -703,10 +718,54 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               {/* Info & Touch Actions */}
               <div className="p-3.5 sm:p-5 flex-1 min-w-0 flex flex-col justify-between gap-2.5">
                 <div className="min-w-0">
-                  <div className="flex items-center justify-between gap-2 mb-1">
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
                     <span className="text-[10.5px] font-extrabold text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 px-2 py-0.5 rounded-md truncate">
                       {p.category || defaultCat}
                     </span>
+                    {(() => {
+                      const activeBadge = resolveEffectiveProductBadge(p.effective_badge ?? p.badge, p.badge_date);
+                      const dailyExpired = isDailyBadgeExpired(p.badge, p.badge_date);
+                      if (activeBadge) {
+                        return (
+                          <span className={`text-[10.5px] font-black px-2 py-0.5 rounded-full ${PRODUCT_BADGES[activeBadge].pillClass}`}>
+                            {productBadgeLabel(activeBadge, isArabic)}
+                          </span>
+                        );
+                      }
+                      if (dailyExpired) {
+                        return (
+                          <button
+                            type="button"
+                            disabled={refreshingBadgeId === p.id || store?.is_active === 0}
+                            onClick={async () => {
+                              try {
+                                setRefreshingBadgeId(p.id);
+                                await api.updateProduct(p.id, {
+                                  name: p.name,
+                                  price: p.price,
+                                  category: p.category || defaultCat,
+                                  description: p.description || '',
+                                  is_available: p.is_available,
+                                  badge: 'available_today',
+                                });
+                                await onRefresh();
+                                showToast(isArabic ? 'تم تجديد شارة «متوفر اليوم» لليوم الحالي' : 'Refreshed "Available Today" for today');
+                              } catch (err: any) {
+                                showToast(err?.message || (isArabic ? 'تعذر تجديد الشارة' : 'Could not refresh badge'));
+                              } finally {
+                                setRefreshingBadgeId(null);
+                              }
+                            }}
+                            className="text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 cursor-pointer disabled:opacity-50"
+                          >
+                            {refreshingBadgeId === p.id
+                              ? (isArabic ? 'جارٍ التجديد…' : 'Refreshing…')
+                              : (isArabic ? 'انتهت «متوفر اليوم» • تجديد' : '"Available Today" expired • Refresh')}
+                          </button>
+                        );
+                      }
+                      return null;
+                    })()}
                   </div>
                   <h3 className="font-black text-slate-900 dark:text-white text-sm sm:text-base leading-snug line-clamp-2">
                     {p.name}
@@ -916,6 +975,58 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-black font-mono"
                   required
                 />
+              </div>
+
+              {/* Product Badge Selector (Task 81) */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                    {isArabic ? 'شارة المنتج للزبائن' : 'Customer Product Badge'}
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    {isArabic ? 'اختياري' : 'Optional'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={isArabic ? 'شارة المنتج' : 'Product badge'}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={badge === ''}
+                    onClick={() => setBadge('')}
+                    className={`min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${
+                      badge === ''
+                        ? 'bg-[#071B33] text-white border-[#071B33]'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                    }`}
+                  >
+                    {isArabic ? 'بدون شارة' : 'No badge'}
+                  </button>
+                  {PRODUCT_BADGE_IDS.map((badgeId) => {
+                    const meta = PRODUCT_BADGES[badgeId];
+                    const selected = badge === badgeId;
+                    return (
+                      <button
+                        key={badgeId}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setBadge(badgeId)}
+                        className={`min-h-[38px] rounded-full px-3.5 text-xs font-extrabold border transition-colors cursor-pointer ${
+                          selected
+                            ? `${meta.pillClass} shadow-sm`
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                        }`}
+                      >
+                        {isArabic ? meta.labelAr : meta.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
+                {badge && (
+                  <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 font-semibold">
+                    {isArabic ? PRODUCT_BADGES[badge].helperAr : PRODUCT_BADGES[badge].helperEn}
+                  </p>
+                )}
               </div>
 
               {/* Optional Expandable Details (Category + Description) */}

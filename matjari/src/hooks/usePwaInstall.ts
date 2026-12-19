@@ -136,6 +136,34 @@ export function markFirstVisitPromptSeen(contextKey: string): void {
   }
 }
 
+function computeClientLogoVersion(store?: Store | null): string {
+  if (!store) return '0';
+  const logo = store.logo_data || '';
+  const sig = `${logo.length}:${logo.slice(-24)}:${store.updated_at || ''}:${(store.name || '').slice(0, 16)}`;
+  let hash = 2166136261;
+  for (let i = 0; i < sig.length; i++) {
+    hash ^= sig.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function isCustomStoreDomainHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  if (
+    host === 'daidarsoluations.com' ||
+    host === 'www.daidarsoluations.com' ||
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === 'daidarsite2.pages.dev' ||
+    host.endsWith('.daidarsite2.pages.dev')
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function syncPwaMetadata(options: {
   mode: 'admin' | 'storefront';
   store?: Store | null;
@@ -144,12 +172,15 @@ export function syncPwaMetadata(options: {
   if (typeof document === 'undefined') return;
   const { mode, store, isArabic } = options;
   const lang = isArabic ? 'ar' : 'en';
+  const isStorefront = mode === 'storefront' && Boolean(store?.id);
+  const ver = isStorefront ? computeClientLogoVersion(store) : '';
+  const customDomainParam = isStorefront && isCustomStoreDomainHost() ? '&custom_domain=1' : '';
 
   // Preserve static /matjari.webmanifest on Arabic admin view so Chrome does not
   // re-fetch the manifest and discard an already-fired beforeinstallprompt event.
   const manifestUrl =
-    mode === 'storefront' && store?.id
-      ? `/api/store/manifest?store_id=${encodeURIComponent(store.id)}&lang=${lang}`
+    isStorefront && store?.id
+      ? `/api/store/manifest?store_id=${encodeURIComponent(store.id)}&lang=${lang}${customDomainParam}&v=${encodeURIComponent(ver)}`
       : isArabic
         ? '/matjari.webmanifest'
         : `/api/store/manifest?mode=admin&lang=${lang}`;
@@ -165,7 +196,7 @@ export function syncPwaMetadata(options: {
   }
 
   const themeColor =
-    mode === 'storefront' && store
+    isStorefront && store
       ? THEME_META_COLORS[resolveStoreThemeId(store.theme_id)]
       : '#0084d6';
   let themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -176,30 +207,45 @@ export function syncPwaMetadata(options: {
   }
   themeMeta.content = themeColor;
 
+  const resolvedTitle =
+    isStorefront && store?.name
+      ? store.name
+      : isArabic
+        ? 'متجري'
+        : 'Matjari';
+
   let titleMeta = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
   if (!titleMeta) {
     titleMeta = document.createElement('meta');
     titleMeta.name = 'apple-mobile-web-app-title';
     document.head.appendChild(titleMeta);
   }
-  titleMeta.content =
-    mode === 'storefront' && store?.name
-      ? store.name
-      : isArabic
-        ? 'متجري'
-        : 'Matjari';
+  titleMeta.content = resolvedTitle;
+  if (isStorefront && store?.name) {
+    document.title = store.name;
+  }
 
-  const touchHref =
-    mode === 'storefront' && store?.id && store.logo_data
-      ? `/api/store/icon?store_id=${encodeURIComponent(store.id)}`
+  // Task 82: Storefront always uses its own branded/generic store icon endpoint (never Daidar platform icon)
+  const storeIconHref =
+    isStorefront && store?.id
+      ? `/api/store/icon?store_id=${encodeURIComponent(store.id)}&v=${encodeURIComponent(ver)}`
       : '/matjari/icons/apple-touch-icon.png';
+
   let touchLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
   if (!touchLink) {
     touchLink = document.createElement('link');
     touchLink.rel = 'apple-touch-icon';
     document.head.appendChild(touchLink);
   }
-  touchLink.href = touchHref;
+  touchLink.href = storeIconHref;
+
+  let favLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!favLink) {
+    favLink = document.createElement('link');
+    favLink.rel = 'icon';
+    document.head.appendChild(favLink);
+  }
+  favLink.href = isStorefront ? storeIconHref : '/matjari/favicon.png';
 }
 
 function celebrateInstall() {

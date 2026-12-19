@@ -1,4 +1,5 @@
-import { Check, ChevronDown, LayoutGrid, Package } from 'lucide-react';
+import { Check, ChevronDown, LayoutGrid, Package, Tag } from 'lucide-react';
+import { PRODUCT_BADGE_IDS, PRODUCT_BADGES, productBadgeLabel, type ProductBadgeId } from '../../../shared/product-badges';
 
 type SortOption = 'default' | 'price_asc' | 'price_desc';
 type ViewMode = 'grid' | 'list';
@@ -14,6 +15,8 @@ interface DesktopCatalogToolsProps {
   all: string;
   categories: Category[];
   selected: string;
+  selectedBadge: 'all' | ProductBadgeId;
+  badgeCounts: Record<ProductBadgeId, number>;
   total: number;
   shown: number;
   sortBy: SortOption;
@@ -21,20 +24,22 @@ interface DesktopCatalogToolsProps {
   hasFilters: boolean;
   allowList: boolean;
   onCategory: (category: string) => void;
+  onBadge: (badge: 'all' | ProductBadgeId) => void;
   onSort: (sort: SortOption) => void;
   onView: (view: ViewMode) => void;
   onReset: () => void;
 }
 
 export function DesktopCatalogTools({
-  isArabic, all, categories, selected, total, shown, sortBy, view, hasFilters, allowList,
-  onCategory, onSort, onView, onReset,
+  isArabic, all, categories, selected, selectedBadge, badgeCounts, total, shown, sortBy, view, hasFilters, allowList,
+  onCategory, onBadge, onSort, onView, onReset,
 }: DesktopCatalogToolsProps) {
   const text = (ar: string, en: string) => isArabic ? ar : en;
   const count = (value: number) => value.toLocaleString(isArabic ? 'ar-EG' : 'en-US');
   const tiles: Category[] = [{ name: all, count: total }, ...categories];
   const control = 'inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--store-border)] bg-[var(--store-panel)] px-2.5 text-xs font-bold lg:px-4 lg:text-sm text-[var(--store-ink)] hover:border-[var(--store-action)]';
   const filterLabel = text('تصفية المنتجات', 'Filter products');
+  const hasAnyBadges = PRODUCT_BADGE_IDS.some((id) => (badgeCounts[id] || 0) > 0) || selectedBadge !== 'all';
 
   return (
     <div data-desktop-catalog-tools className="space-y-3 text-[var(--store-ink)] lg:space-y-4 [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-[var(--store-action)]">
@@ -141,6 +146,49 @@ export function DesktopCatalogTools({
           {hasFilters && <button type="button" onClick={onReset} className="rounded-full px-2 text-sm font-bold text-[var(--store-price)] underline underline-offset-4">{text('مسح الفلاتر', 'Clear filters')}</button>}
         </div>
       </section>
+
+      {hasAnyBadges && (
+        <div role="group" aria-label={text('تصفية حسب الشارة', 'Filter by badge')} className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--store-muted)] shrink-0">
+            <Tag size={14} aria-hidden="true" />
+            <span>{text('الشارات:', 'Badges:')}</span>
+          </span>
+          <button
+            type="button"
+            aria-pressed={selectedBadge === 'all'}
+            onClick={() => onBadge('all')}
+            className={`min-h-9 shrink-0 rounded-full border px-3 text-xs font-black transition-colors cursor-pointer ${
+              selectedBadge === 'all'
+                ? 'border-[var(--store-action)] bg-[var(--store-action)] text-[var(--store-on-action)]'
+                : 'border-[var(--store-border)] bg-[var(--store-panel)] text-[var(--store-ink)] hover:border-[var(--store-action)]'
+            }`}
+          >
+            {text('الكل', 'All')}
+          </button>
+          {PRODUCT_BADGE_IDS.map((badgeId) => {
+            const c = badgeCounts[badgeId] || 0;
+            const active = selectedBadge === badgeId;
+            return (
+              <button
+                key={badgeId}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onBadge(active ? 'all' : badgeId)}
+                className={`min-h-9 shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 text-xs font-black transition-colors cursor-pointer ${
+                  active
+                    ? `${PRODUCT_BADGES[badgeId].pillClass} shadow-sm`
+                    : 'border-[var(--store-border)] bg-[var(--store-panel)] text-[var(--store-ink)] hover:border-[var(--store-action)]'
+                }`}
+              >
+                <span>{productBadgeLabel(badgeId, isArabic)}</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${active ? 'bg-black/20 text-current' : 'bg-[var(--store-soft)] text-[var(--store-muted)]'}`}>
+                  {count(c)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

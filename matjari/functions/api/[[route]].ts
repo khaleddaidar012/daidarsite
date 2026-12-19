@@ -36,6 +36,15 @@ import { domainRoutes, type DomainEnv } from '../../lib/domains';
 import {shortLinkRoutes} from '../../lib/short-links';
 import {getStorePlan, isStorePlanId, storePlanName, STORE_PLANS} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
+import { cairoTodayDate, parseProductBadgeInput, resolveEffectiveProductBadge } from '../../../shared/product-badges';
+import {
+  adminListStoreReferrals,
+  adminReviewStoreReferral,
+  attributeStoreReferral,
+  getStoreReferralSummary,
+  normalizeReferralCode,
+  qualifyStoreReferralIfEligible,
+} from '../../lib/referrals';
 import { getDemoProducts, getDemoStore, isDemoStoreId } from '../../../shared/demo-store';
 import { validateStoreSlug } from '../../../shared/store-draft';
 import { normalizeWhatsAppPhone } from '../../../shared/whatsapp';
@@ -62,6 +71,46 @@ export interface Env extends EcoEnv, DomainEnv, KashierEnv, MetaGrowthEnv {
   DB: EcoDB;
   READ_ONLY_PREVIEW?: string;
   KASHIER_FETCH?: typeof fetch;
+  REFERRAL_IP_SECRET?: string;
+}
+
+function readCookieValue(request: Request, name: string): string {
+  const raw = request.headers.get('Cookie') || '';
+  for (const part of raw.split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(rest.join('='));
+  }
+  return '';
+}
+
+let productBadgeColumnsEnsured = false;
+async function ensureProductBadgeColumns(db: EcoDB) {
+  if (productBadgeColumnsEnsured) return;
+  try {
+    const info = await db.prepare('PRAGMA table_info(products)').all() as { results?: Array<{ name: string }> };
+    const cols = new Set((info.results || []).map((c: { name: string }) => c.name));
+    if (!cols.has('badge')) {
+      await db.prepare('ALTER TABLE products ADD COLUMN badge TEXT').run().catch(() => {});
+    }
+    if (!cols.has('badge_date')) {
+      await db.prepare('ALTER TABLE products ADD COLUMN badge_date TEXT').run().catch(() => {});
+    }
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_products_store_badge ON products(store_id, badge)').run().catch(() => {});
+    productBadgeColumnsEnsured = true;
+  } catch {
+    // Non-fatal fallback; table_info retries on next call
+  }
+}
+
+function serializeProductRow(row: any, isOwnerOrAdmin: boolean, todayCairo = cairoTodayDate()) {
+  if (!row) return row;
+  const effectiveBadge = resolveEffectiveProductBadge(row.badge, row.badge_date, todayCairo);
+  return {
+    ...row,
+    badge: isOwnerOrAdmin ? (row.badge || null) : effectiveBadge,
+    badge_date: row.badge_date || null,
+    effective_badge: effectiveBadge,
+  };
 }
 
 export const onRequest = ({request,env}:{request:Request;env:Env}) => handleStoreRequest(request,env);
@@ -208,6 +257,38 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     const shortResponse=await shortLinkRoutes(request,db,actor,path);
     if(shortResponse)return shortResponse;
     if(path==='domain-store'&&method==='GET')return new Response(JSON.stringify({store_id:null}),{headers});
+function escapeXml(str: string): string {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+function storeLogoVersion(storeRow: { logo_data?: string | null; updated_at?: string | null; name?: string | null }): string {
+  const logo = typeof storeRow.logo_data === 'string' ? storeRow.logo_data : '';
+  const stamp = String(storeRow.updated_at || '');
+  const sig = `${logo.length}:${logo.slice(-24)}:${stamp}:${String(storeRow.name || '').slice(0, 16)}`;
+  let hash = 2166136261;
+  for (let i = 0; i < sig.length; i++) {
+    hash ^= sig.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgColor: string): string {
+  const safeAccent = /^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : '#0f766e';
+  const safeBg = /^#[0-9a-fA-F]{6}$/.test(bgColor) ? bgColor : '#f8fafc';
+  const cleanName = (storeName || '').trim();
+  const initial = escapeXml(cleanName ? Array.from(cleanName)[0] : 'S');
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">',
+    `<rect width="512" height="512" rx="112" fill="${safeAccent}"/>`,
+    `<rect x="44" y="44" width="424" height="424" rx="84" fill="${safeBg}" fill-opacity="0.12"/>`,
+    '<path d="M132 196h248l-22 184a28 28 0 0 1-28 24H182a28 28 0 0 1-28-24l-22-184Z" fill="#ffffff"/>',
+    `<path d="M192 196v-24a64 64 0 0 1 128 0v24" fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round"/>`,
+    `<text x="256" y="330" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="126" font-weight="800" fill="${safeAccent}">${initial}</text>`,
+    '</svg>',
+  ].join('');
+}
+
     if(path==='manifest'&&method==='GET'){
       const mode=(url.searchParams.get('mode')||'').trim();
       const lang=url.searchParams.get('lang')==='en'?'en':'ar';
@@ -222,7 +303,7 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         catalog:{theme:'#059669',bg:'#f1f5f9'},
       };
       if(mode!=='admin'&&reqStoreId){
-        const storeRow:any=await db.prepare('SELECT id, name, activity_type, logo_data, is_active FROM stores WHERE id=? LIMIT 1').bind(reqStoreId).first();
+        const storeRow:any=await db.prepare('SELECT id, name, activity_type, logo_data, is_active, updated_at FROM stores WHERE id=? LIMIT 1').bind(reqStoreId).first();
         const deletedRow=storeRow?await getSoftDeleteRecord(db,reqStoreId):null;
         const subRow:any=storeRow?await db.prepare('SELECT * FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(reqStoreId).first():null;
         const ownerRow:any=storeRow?await db.prepare("SELECT is_active FROM users WHERE store_id=? AND role='merchant' LIMIT 1").bind(reqStoreId).first():null;
@@ -232,15 +313,23 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
           const themeRow:any=await db.prepare('SELECT theme_id FROM store_themes WHERE store_id=? LIMIT 1').bind(storeRow.id).first().catch(()=>null);
           const palette=themeColors[resolveStoreThemeId(themeRow?.theme_id)]||themeColors.classic;
           const startUrl=isCustomDomain
+            ?'/?source=pwa'
+            :shortRow?.slug
+              ?`/s/${encodeURIComponent(shortRow.slug)}?source=pwa`
+              :`/${lang}/hub/stores/?view=storefront&store_id=${encodeURIComponent(storeRow.id)}&source=pwa`;
+          const manifestId=isCustomDomain
             ?'/'
             :shortRow?.slug
               ?`/s/${encodeURIComponent(shortRow.slug)}`
-              :`/${lang}/hub/stores/?view=storefront&store_id=${encodeURIComponent(storeRow.id)}`;
+              :`/?matjari_store=${encodeURIComponent(storeRow.id)}`;
           const decodedLogo=typeof storeRow.logo_data==='string'&&storeRow.logo_data.startsWith('data:image/')?decodePaymentProof(storeRow.logo_data):null;
           const hasLogo=!!decodedLogo;
-          const iconSrc=hasLogo?`/api/store/icon?store_id=${encodeURIComponent(storeRow.id)}`:'/matjari/icons/icon-192.png';
+          const ver=storeLogoVersion(storeRow);
+          const iconSrc=`/api/store/icon?store_id=${encodeURIComponent(storeRow.id)}&v=${encodeURIComponent(ver)}`;
+          const iconMime=hasLogo?decodedLogo.mime:'image/svg+xml';
+          // Task 82: Store-branded icons ONLY — never mix Daidar/Matjari platform icons into merchant store manifests.
           const manifest={
-            id:isCustomDomain?'/':`/?matjari_store=${encodeURIComponent(storeRow.id)}`,
+            id:manifestId,
             name:String(storeRow.name||(isAr?'متجر إلكتروني':'Online Store')).slice(0,60),
             short_name:String(storeRow.name||(isAr?'المتجر':'Store')).slice(0,22),
             description:storeRow.activity_type?String(storeRow.activity_type):(isAr?'تسوّق مباشرة واطلب بسهولة':'Shop online effortlessly'),
@@ -252,22 +341,15 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
             display_override:['standalone','minimal-ui'],
             background_color:palette.bg,
             theme_color:palette.theme,
-            icons:hasLogo
-              ?[
-                  {src:iconSrc,sizes:'any',type:decodedLogo.mime,purpose:'any'},
-                  {src:'/matjari/icons/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},
-                  {src:'/matjari/icons/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},
-                  {src:'/matjari/icons/icon-maskable-192.png',sizes:'192x192',type:'image/png',purpose:'maskable'},
-                  {src:'/matjari/icons/icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'},
-                ]
-              :[
-                  {src:'/matjari/icons/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},
-                  {src:'/matjari/icons/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},
-                  {src:'/matjari/icons/icon-maskable-192.png',sizes:'192x192',type:'image/png',purpose:'maskable'},
-                  {src:'/matjari/icons/icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'},
-                ],
+            icons:[
+              {src:iconSrc,sizes:'192x192',type:iconMime,purpose:'any'},
+              {src:iconSrc,sizes:'512x512',type:iconMime,purpose:'any'},
+              {src:iconSrc,sizes:'192x192',type:iconMime,purpose:'maskable'},
+              {src:iconSrc,sizes:'512x512',type:iconMime,purpose:'maskable'},
+              {src:iconSrc,sizes:'any',type:iconMime,purpose:'any'},
+            ],
           };
-          return new Response(JSON.stringify(manifest),{status:200,headers:{'Content-Type':'application/manifest+json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+          return new Response(JSON.stringify(manifest),{status:200,headers:{'Content-Type':'application/manifest+json; charset=utf-8','Cache-Control':'no-store','Vary':'Host','X-Content-Type-Options':'nosniff'}});
         }
       }
       const adminManifest={
@@ -294,13 +376,25 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     }
     if(path==='icon'&&method==='GET'){
       const reqStoreId=(url.searchParams.get('store_id')||'').trim();
+      const themeColors:Record<string,{theme:string;bg:string}>={
+        classic:{theme:'#0084d6',bg:'#f4f9fe'},
+        minimal:{theme:'#18181b',bg:'#fafaf8'},
+        boutique:{theme:'#8c2f13',bg:'#fbf5ee'},
+        tech:{theme:'#0e7490',bg:'#070b14'},
+        catalog:{theme:'#059669',bg:'#f1f5f9'},
+      };
       if(reqStoreId){
-        const storeRow:any=await db.prepare('SELECT id, logo_data, is_active FROM stores WHERE id=? LIMIT 1').bind(reqStoreId).first();
+        const storeRow:any=await db.prepare('SELECT id, name, logo_data, is_active FROM stores WHERE id=? LIMIT 1').bind(reqStoreId).first();
         const decoded=storeRow?.logo_data?decodePaymentProof(storeRow.logo_data):null;
         if(decoded){
           const bytes=Uint8Array.from(atob(decoded.base64),c=>c.charCodeAt(0));
-          return new Response(bytes,{status:200,headers:{'Content-Type':decoded.mime,'Cache-Control':'public, max-age=1800','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
+          return new Response(bytes,{status:200,headers:{'Content-Type':decoded.mime,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
         }
+        // Task 82: Neutral store-branded icon fallback (never leak Daidar/Matjari platform branding as the merchant's logo)
+        const themeRow:any=storeRow?await db.prepare('SELECT theme_id FROM store_themes WHERE store_id=? LIMIT 1').bind(storeRow.id).first().catch(()=>null):null;
+        const palette=themeColors[resolveStoreThemeId(themeRow?.theme_id)]||themeColors.classic;
+        const svg=renderGenericStoreIconSvg(String(storeRow?.name||''),palette.theme,palette.bg);
+        return new Response(svg,{status:200,headers:{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'public, max-age=1800','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
       }
       return Response.redirect(new URL('/matjari/icons/icon-192.png',url.origin).toString(),302);
     }
@@ -425,6 +519,15 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       }
       if(normalizeWhatsAppPhone(b.whatsapp_number)){
         await recordConversionEvent(db,{event_name:'order_contact_ready',dedupe_key:`order_contact_ready:${id}`,source:'server',actor_type:'merchant',store_id:id,actor_id:actor.id,utm:b.utm});
+      }
+      const refCode=normalizeReferralCode(b.referral_code||readCookieValue(request,'matjari_ref'));
+      if(refCode){
+        await attributeStoreReferral(db,request,env.REFERRAL_IP_SECRET||env.KASHIER_API_KEY||'daidar-ref-hmac',{
+          referredStoreId:id,
+          referredUserId:actor.id,
+          referredEmail:actor.email||null,
+          referralCode:refCode,
+        }).catch(()=>{});
       }
       return new Response(JSON.stringify({success:true,store_id:id,slug:desiredSlug||undefined,theme_id:themeId,trial_started:autoStartTrial,trial_ends_at:autoStartTrial?trialEndIso:undefined}),{headers});
     }
@@ -803,11 +906,31 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
       return new Response(JSON.stringify({ success: true }), { headers: out });
     }
     const adminPath = path.startsWith('admin/') || path === 'd1-status';
-    const privatePath = adminPath || ['stats','reset-stats','simulate-visit','simulate-order'].includes(path) ||
+    const privatePath = adminPath || ['stats','reset-stats','simulate-visit','simulate-order','referrals/summary'].includes(path) ||
       (path === 'orders' && (method === 'GET' || method === 'PUT')) || (path === 'store' && method !== 'GET') ||
       (path.startsWith('products') && method !== 'GET');
     if (privatePath && !actor) return fail('يرجى تسجيل الدخول', 401);
     if (adminPath && actor?.role !== 'super_admin') return fail('هذه الصلاحية للإدارة فقط');
+    if (path === 'referrals/summary' && method === 'GET') {
+      if (!actor?.store_id) return fail('لا يوجد متجر مرتبط بهذا الحساب بعد', 404);
+      const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'ar';
+      const summary = await getStoreReferralSummary(db, actor.store_id, actor.id, url.origin, lang);
+      return new Response(JSON.stringify({ success: true, summary }), { headers });
+    }
+    if (path === 'admin/referrals' && method === 'GET') {
+      const data = await adminListStoreReferrals(db);
+      return new Response(JSON.stringify({ success: true, ...data }), { headers });
+    }
+    const adminReferralReview = path.match(/^admin\/referrals\/([^/]+)\/review$/);
+    if (adminReferralReview && method === 'POST') {
+      const body = await request.json() as any;
+      if (body?.decision !== 'qualified' && body?.decision !== 'rejected') {
+        return fail('قرار المراجعة غير صالح', 400);
+      }
+      const res = await adminReviewStoreReferral(db, adminReferralReview[1], body.decision, String(body.note || ''), actor!.id);
+      if (!res.ok) return fail(res.error || 'تعذرت مراجعة الإحالة', res.status);
+      return new Response(JSON.stringify({ success: true, ...res }), { headers });
+    }
     if(path==='admin/subscription-requests'&&method==='GET'){
       const requests=await db.prepare(`SELECT r.id,r.store_id,r.user_id,r.features_json,r.monthly_total,r.annual_total,r.due_now,r.status,r.created_at,r.reviewed_at,s.name AS store_name,u.username
         FROM subscription_payment_requests r JOIN stores s ON s.id=r.store_id JOIN users u ON u.id=r.user_id ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 100`).all();
@@ -1191,6 +1314,15 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         }
         if (normalizeWhatsAppPhone(whatsapp_number)) {
           await recordConversionEvent(db, { event_name: 'order_contact_ready', dedupe_key: `order_contact_ready:${storeId}`, source: 'server', actor_type: 'merchant', store_id: storeId, actor_id: userId, utm: body.utm });
+        }
+        const regRefCode = normalizeReferralCode(body.referral_code || readCookieValue(request, 'matjari_ref'));
+        if (regRefCode) {
+          await attributeStoreReferral(db, request, env.REFERRAL_IP_SECRET || env.KASHIER_API_KEY || 'daidar-ref-hmac', {
+            referredStoreId: storeId,
+            referredUserId: userId,
+            referredEmail: cleanEmail,
+            referralCode: regRefCode,
+          }).catch(() => {});
         }
 
         return new Response(JSON.stringify({
@@ -1770,6 +1902,8 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
 
     // 6. Products
     if (path === 'products' || path.startsWith('products/')) {
+      await ensureProductBadgeColumns(db);
+      const todayCairo = cairoTodayDate();
       if (method === 'GET') {
         await ensureTrialAndSoftDeleteTables(db);
         const storeId = url.searchParams.get('store_id');
@@ -1777,22 +1911,33 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
           const access = await getStoreAccess(db,storeId);
           if (!access || (access.deletedRecord && actor?.role !== 'super_admin') || (!storeIsAvailable(access.status) && actor?.role !== 'super_admin' && actor?.store_id !== storeId)) return fail('المتجر غير متاح حاليًا',404);
         }
+        const isOwnerOrAdmin = actor?.role === 'super_admin' || Boolean(storeId && actor?.store_id === storeId);
         const products = storeId
-          ? await db.prepare(`SELECT * FROM products WHERE store_id = ? ${actor?.role === 'super_admin' || actor?.store_id === storeId ? '' : 'AND is_available=1'} ORDER BY created_at DESC`).bind(storeId).all()
+          ? await db.prepare(`SELECT * FROM products WHERE store_id = ? ${isOwnerOrAdmin ? '' : 'AND is_available=1'} ORDER BY created_at DESC`).bind(storeId).all()
           : await db.prepare(`SELECT p.* FROM products p JOIN stores s ON s.id=p.store_id JOIN subscriptions b ON b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND p.is_available=1 AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now') AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) ORDER BY p.created_at DESC`).all();
-        return new Response(JSON.stringify({ success: true, products: products.results || [] }), { headers });
+        const serialized = (products.results || []).map((row: any) => serializeProductRow(row, isOwnerOrAdmin, todayCairo));
+        return new Response(JSON.stringify({ success: true, products: serialized }), { headers });
       }
 
       if (method === 'POST') {
         const body = await request.json() as any;
         const id = 'prod-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
-        const { store_id = 'store-elegance', name, description = '', price, category = 'عام', image_data, is_available = 1, dedupe = false } = body;
+        const requestedStoreId = typeof body.store_id === 'string' && body.store_id.trim() ? body.store_id.trim() : actor?.store_id || '';
+        const store_id = actor?.role === 'super_admin' ? requestedStoreId : (actor?.store_id || '');
+        if (!store_id) return fail('لا يمكن تحديد المتجر لإضافة المنتج', 403);
+        if (actor?.role !== 'super_admin' && requestedStoreId && requestedStoreId !== actor?.store_id) {
+          return fail('غير مصرح بإضافة منتجات لمتجر آخر', 403);
+        }
+        const { name, description = '', price, category = 'عام', image_data, is_available = 1, dedupe = false } = body;
         if (!name || String(name).length > 200 || !Number.isFinite(Number(price)) || Number(price) < 0 || typeof image_data !== 'string' || image_data.length > 1000000 || !/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/.test(image_data)) return fail('راجع اسم المنتج والسعر والصورة (حتى ١ ميجابايت)',400);
+        const parsedBadge = parseProductBadgeInput(body.badge);
+        if (!parsedBadge.valid) return fail('شارة المنتج المختارة غير صالحة', 400);
+        const badgeDate = parsedBadge.badge === 'available_today' ? todayCairo : null;
 
         if (dedupe) {
           const recentDup = await db.prepare("SELECT * FROM products WHERE store_id = ? AND name = ? AND price = ? AND created_at >= datetime('now', '-15 seconds') ORDER BY created_at DESC LIMIT 1").bind(store_id, String(name).trim(), Number(price)).first();
           if (recentDup) {
-            return new Response(JSON.stringify({ success: true, deduplicated: true, product: recentDup }), { headers });
+            return new Response(JSON.stringify({ success: true, deduplicated: true, product: serializeProductRow(recentDup, true, todayCairo) }), { headers });
           }
         }
 
@@ -1800,15 +1945,18 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const plan = await getStorePlanForLimits(db, store_id);
         const activeProductLimit = plan?.activeProductLimit ?? null;
         const insert = await db.prepare(`
-          INSERT INTO products (id, store_id, name, description, price, category, image_data, is_available)
-          SELECT ?, ?, ?, ?, ?, ?, ?, ?
+          INSERT INTO products (id, store_id, name, description, price, category, image_data, is_available, badge, badge_date)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
           WHERE ?=0 OR ? IS NULL OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?
-        `).bind(id, store_id, String(name).trim(), description, Number(price), category, image_data, active, active, activeProductLimit, store_id, activeProductLimit).run();
+        `).bind(id, store_id, String(name).trim(), description, Number(price), category, image_data, active, parsedBadge.badge, badgeDate, active, activeProductLimit, store_id, activeProductLimit).run();
         if (!Number(insert.meta?.changes ?? insert.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${activeProductLimit} منتج نشط).`, 409);
 
         const created = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
         await recordConversionEvent(db, { event_name: 'first_product_added', dedupe_key: `first_product_added:${store_id}`, source: 'server', actor_type: actor?.role || 'merchant', store_id, actor_id: actor?.id || null });
-        return new Response(JSON.stringify({ success: true, product: created }), { headers });
+        if (active === 1) {
+          await qualifyStoreReferralIfEligible(db, store_id, 'store_created_and_first_product').catch(() => {});
+        }
+        return new Response(JSON.stringify({ success: true, product: serializeProductRow(created, true, todayCairo) }), { headers });
       }
 
       if (method === 'PUT') {
@@ -1816,24 +1964,40 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
         const body = await request.json() as any;
         const { name, description = '', price, category = 'عام', image_data, is_available = 1 } = body;
         if (!name || String(name).length > 200 || !Number.isFinite(Number(price)) || Number(price) < 0 || (image_data && (typeof image_data !== 'string' || image_data.length > 1000000 || !/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/.test(image_data)))) return fail('راجع بيانات المنتج',400);
-        const current = await db.prepare('SELECT store_id,is_available FROM products WHERE id=?').bind(id).first() as {store_id:string;is_available:number}|null;
+        const current = await db.prepare('SELECT store_id,is_available,badge,badge_date FROM products WHERE id=?').bind(id).first() as {store_id:string;is_available:number;badge:string|null;badge_date:string|null}|null;
         if (!current) return fail('المنتج غير موجود',404);
+        if (actor?.role !== 'super_admin' && actor?.store_id !== current.store_id) {
+          return fail('غير مصرح بتعديل منتج يخص متجرًا آخر', 403);
+        }
+        let nextBadge = current.badge ?? null;
+        let nextBadgeDate = current.badge_date ?? null;
+        if (body.badge !== undefined) {
+          const parsedBadge = parseProductBadgeInput(body.badge);
+          if (!parsedBadge.valid) return fail('شارة المنتج المختارة غير صالحة', 400);
+          nextBadge = parsedBadge.badge;
+          nextBadgeDate = parsedBadge.badge === 'available_today' ? todayCairo : null;
+        }
         const active = is_available ? 1 : 0;
         const plan = await getStorePlanForLimits(db, current.store_id);
         const activeProductLimit = plan?.activeProductLimit ?? null;
         const update = await db.prepare(`
           UPDATE products
-          SET name=?,description=?,price=?,category=?,image_data=COALESCE(?,image_data),is_available=?,updated_at=datetime('now')
+          SET name=?,description=?,price=?,category=?,image_data=COALESCE(?,image_data),is_available=?,badge=?,badge_date=?,updated_at=datetime('now')
           WHERE id=? AND (?=0 OR is_available=1 OR ? IS NULL OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?)
-        `).bind(name, description, Number(price), category, image_data || null, active, id, active, activeProductLimit, current.store_id, activeProductLimit).run();
+        `).bind(name, description, Number(price), category, image_data || null, active, nextBadge, nextBadgeDate, id, active, activeProductLimit, current.store_id, activeProductLimit).run();
         if (!Number(update.meta?.changes ?? update.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${activeProductLimit} منتج نشط).`, 409);
 
         const updated = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
-        return new Response(JSON.stringify({ success: true, product: updated }), { headers });
+        return new Response(JSON.stringify({ success: true, product: serializeProductRow(updated, true, todayCairo) }), { headers });
       }
 
       if (method === 'DELETE') {
         const id = path.replace('products/', '');
+        const current = await db.prepare('SELECT store_id FROM products WHERE id=?').bind(id).first() as { store_id: string } | null;
+        if (!current) return fail('المنتج غير موجود', 404);
+        if (actor?.role !== 'super_admin' && actor?.store_id !== current.store_id) {
+          return fail('غير مصرح بحذف منتج يخص متجرًا آخر', 403);
+        }
         await db.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
         return new Response(JSON.stringify({ success: true, deletedId: id }), { headers });
       }

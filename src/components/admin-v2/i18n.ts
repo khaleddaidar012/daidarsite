@@ -171,6 +171,12 @@ export const TAB_TITLES: Record<AdminTab, { ar: string; en: string; descAr: stri
     descAr: 'عرض وتحديث أسعار الأنظمة والإضافات والخدمات ومراجعة أثر التعديلات قبل الحفظ.',
     descEn: 'Centralized pricing matrix for stores, systems, add-ons, and services.',
   },
+  partners: {
+    ar: 'شركاء دعيدر والمستويات والأكاديمية',
+    en: 'Daidar Partners, Levels & Academy',
+    descAr: 'إدارة مستويات المسوّقين الخمسة (20%–30%)، إصدارات القواعد، تقارير العمولات، الأكاديمية، ومراجعة إحالات 5 أصدقاء.',
+    descEn: 'Manage the 5 partner levels (20%–30%), rule versions, commission reports, Academy CMS, and 5-friends referrals.',
+  },
   settings: {
     ar: 'إعدادات النظام',
     en: 'System Settings',

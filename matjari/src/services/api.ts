@@ -3,6 +3,16 @@ import type { StorePlanId } from '../../lib/subscription-plans';
 
 
 
+function readStoredReferralCode(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const val = localStorage.getItem('matjari:ref_code') || '';
+    return val.trim() ? val.trim().toUpperCase() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createStoreApi(API_BASE = '/api/store') {
   return {
     async domainRequest(path: string, method = 'GET', body?: unknown): Promise<any> {
@@ -57,6 +67,7 @@ export function createStoreApi(API_BASE = '/api/store') {
       username?: string;
       password: string;
       theme_id?: StoreThemeId;
+      referral_code?: string;
     }): Promise<{
       user: User;
       store: Store | null;
@@ -65,7 +76,10 @@ export function createStoreApi(API_BASE = '/api/store') {
       const res = await fetch(`${API_BASE}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(merchantData),
+        body: JSON.stringify({
+          ...merchantData,
+          referral_code: merchantData.referral_code || readStoredReferralCode(),
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -185,17 +199,28 @@ export function createStoreApi(API_BASE = '/api/store') {
       logo_data?: string;
       theme_id?: StoreThemeId;
       client_request_id?: string;
+      referral_code?: string;
     }): Promise<{ store_id?: string; slug?: string; already_exists?: boolean }> {
       const res = await fetch(`${API_BASE}/auth/create-store`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(storeData),
+        body: JSON.stringify({
+          ...storeData,
+          referral_code: storeData.referral_code || readStoredReferralCode(),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'تعذر إنشاء المتجر. تحقق من الاتصال وحاول مرة أخرى.');
       }
       return data;
+    },
+
+    async getStoreReferralSummary(lang: 'ar' | 'en' = 'ar') {
+      const res = await fetch(`${API_BASE}/referrals/summary?lang=${lang}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل بيانات الدعوات');
+      return data.summary;
     },
 
     async updateStoreTheme(themeId: StoreThemeId): Promise<StoreThemeId> {

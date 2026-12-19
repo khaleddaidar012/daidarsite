@@ -30,6 +30,7 @@ import { RequestsView } from './views/RequestsView'
 import { SettingsView } from './views/SettingsView'
 import { AuditLogsView } from './views/AuditLogsView'
 import { StoreAnalyticsView } from './views/StoreAnalyticsView'
+import { PartnersAdminView } from './views/PartnersAdminView'
 
 export function AdminV2App({
   locale,
@@ -325,6 +326,13 @@ export function AdminV2App({
             locale={locale}
             onDataChanged={() => void loadCoreSummary()}
             notify={notify}
+          />
+        )}
+
+        {activeTab === 'partners' && (
+          <PartnersAdminView
+            locale={locale}
+            onNotify={notify}
           />
         )}
 

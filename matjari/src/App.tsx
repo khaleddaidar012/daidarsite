@@ -85,17 +85,26 @@ export const App: React.FC = () => {
     autoPromptEnabled: !isLoading && view === 'storefront' && Boolean(pwaContextKey),
   });
 
+  // Capture referral code from ?ref= (Task 80 + Daidar Partners) and preserve across OAuth/login
   useEffect(() => {
-    if (view !== 'storefront') return;
-    const title = document.title; document.title = storefrontStore?.name || 'متجر إلكتروني';
-    const icons = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]'));
-    const saved = icons.map(icon => ({ icon, href: icon.href }));
-    const generic = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0284c7"/><path d="M14 27h36l-5-13H19zM18 30v21h28V30M28 51V37h9v14" fill="white"/></svg>');
-    const href = storefrontStore?.logo_data || generic;
-    saved.forEach(({ icon }) => { icon.href = href });
-    const created = icons.length ? null : document.createElement('link'); if (created) { created.rel = 'icon'; created.href = href; document.head.appendChild(created) }
-    return () => { document.title = title; saved.forEach(({ icon, href }) => { icon.href = href }); created?.remove() };
-  }, [view, storefrontStore?.name, storefrontStore?.logo_data]);
+    try {
+      const refParam = new URLSearchParams(window.location.search).get('ref')?.trim();
+      if (refParam && /^[A-Za-z0-9_-]{4,32}$/.test(refParam)) {
+        const upper = refParam.toUpperCase();
+        localStorage.setItem('matjari:ref_code', upper);
+        document.cookie = `matjari_ref=${encodeURIComponent(upper)}; Path=/; Max-Age=2592000; SameSite=Lax`;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (view !== 'storefront' || !storefrontStore?.id) return;
+    const title = document.title;
+    document.title = storefrontStore.name || 'متجر إلكتروني';
+    return () => { document.title = title; };
+  }, [view, storefrontStore?.id, storefrontStore?.name]);
 
   // Helper to safely navigate and keep URL synchronized with browser history
   const navigateTo = (newView: AppView, params?: { storeId?: string; tab?: 'overview' | 'subscription' }) => {
@@ -659,7 +668,7 @@ export const App: React.FC = () => {
           onDismiss={pwa.dismissFirstVisitModal}
           isArabic={isArabic}
           appName={storefrontStore.name}
-          appIcon={storefrontStore.logo_data || '/matjari/icons/icon-192.png'}
+          appIcon={storefrontStore.logo_data || `/api/store/icon?store_id=${encodeURIComponent(storefrontStore.id)}`}
           canPromptNatively={pwa.canPromptNatively}
           isAndroid={pwa.isAndroid}
           isInAppBrowser={pwa.inAppBrowser.isInApp}
@@ -679,7 +688,7 @@ export const App: React.FC = () => {
           externalChromeUrl={pwa.externalChromeUrl}
           onDirectInstall={() => void pwa.triggerInstall()}
           appName={storefrontStore.name}
-          appIcon={storefrontStore.logo_data || '/matjari/icons/icon-192.png'}
+          appIcon={storefrontStore.logo_data || `/api/store/icon?store_id=${encodeURIComponent(storefrontStore.id)}`}
         />
         <PwaInstallSuccessToast
           visible={pwa.justInstalled}

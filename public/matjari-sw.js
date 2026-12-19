@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'matjari-shell-v1';
+const CACHE_VERSION = 'matjari-shell-v2';
 const OFFLINE_URL = '/offline-matjari.html';
 const STATIC_PRECACHE = [
   OFFLINE_URL,
@@ -55,9 +55,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Security isolation: NEVER cache API responses, auth/session payloads,
-  // orders, checkout mutations, or admin/private HTML pages.
-  if (url.pathname.startsWith('/api/')) {
+  // Security & cross-store isolation: NEVER cache API responses, dynamic store manifests/icons,
+  // auth/session payloads, orders, checkout mutations, or admin/private HTML pages.
+  if (url.pathname.startsWith('/api/') || url.pathname.endsWith('.webmanifest')) {
     return;
   }
 

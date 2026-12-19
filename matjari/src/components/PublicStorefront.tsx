@@ -34,6 +34,13 @@ import { useStoreDialog } from '../hooks/useStoreDialog';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildStoreWhatsAppUrl } from '../../../shared/whatsapp';
 import { resolveStoreThemeId } from '../../../shared/store-themes';
+import {
+  PRODUCT_BADGE_IDS,
+  PRODUCT_BADGES,
+  productBadgeLabel,
+  resolveEffectiveProductBadge,
+  type ProductBadgeId,
+} from '../../../shared/product-badges';
 import { api } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -87,6 +94,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const { t, toggleLang, isArabic } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState<string>(t('all'));
+  const [selectedBadge, setSelectedBadge] = useState<'all' | ProductBadgeId>('all');
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [catalogViewMode, setCatalogViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -199,16 +207,47 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     [categories, products, t, fallbackCategory]
   );
 
-  const filteredProducts = useMemo(() => {
+  const getEffectiveBadge = (p: Product): ProductBadgeId | null =>
+    resolveEffectiveProductBadge(p.effective_badge ?? p.badge, p.badge_date);
+
+  const badgeCounts = useMemo(() => {
+    const counts: Record<ProductBadgeId, number> = {
+      offer: 0,
+      available_today: 0,
+      preorder: 0,
+    };
     const q = searchTerm.trim().toLowerCase();
-    const list = products.filter((p) => {
+    for (const p of products) {
+      const b = getEffectiveBadge(p);
+      if (!b) continue;
       const matchesCategory = selectedCategory === t('all') || (p.category || fallbackCategory) === selectedCategory;
       const matchesSearch =
         !q ||
         p.name.toLowerCase().includes(q) ||
         (p.description || '').toLowerCase().includes(q) ||
-        (p.category || '').toLowerCase().includes(q);
-      return matchesCategory && matchesSearch;
+        (p.category || '').toLowerCase().includes(q) ||
+        PRODUCT_BADGES[b].labelAr.includes(q) ||
+        PRODUCT_BADGES[b].labelEn.toLowerCase().includes(q);
+      if (matchesCategory && matchesSearch) {
+        counts[b] += 1;
+      }
+    }
+    return counts;
+  }, [products, selectedCategory, searchTerm, t, fallbackCategory]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    const list = products.filter((p) => {
+      const effBadge = getEffectiveBadge(p);
+      const matchesCategory = selectedCategory === t('all') || (p.category || fallbackCategory) === selectedCategory;
+      const matchesBadge = selectedBadge === 'all' || effBadge === selectedBadge;
+      const matchesSearch =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q) ||
+        (effBadge ? PRODUCT_BADGES[effBadge].labelAr.includes(q) || PRODUCT_BADGES[effBadge].labelEn.toLowerCase().includes(q) : false);
+      return matchesCategory && matchesBadge && matchesSearch;
     });
 
     if (sortBy === 'price_asc') {
@@ -218,7 +257,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       return [...list].sort((a, b) => Number(b.price) - Number(a.price));
     }
     return list;
-  }, [products, selectedCategory, searchTerm, sortBy, t, fallbackCategory]);
+  }, [products, selectedCategory, selectedBadge, searchTerm, sortBy, t, fallbackCategory]);
 
   const desktopCategories = useMemo(() => {
     if (!useStorefrontDesign) return [];
@@ -235,10 +274,11 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       image: thumbnails.get(name),
     }));
   }, [useStorefrontDesign, products, fallbackCategory, rawCategories, t, categoryCounts]);
-  const hasCatalogFilters = Boolean(searchTerm || selectedCategory !== t('all') || sortBy !== 'default');
+  const hasCatalogFilters = Boolean(searchTerm || selectedCategory !== t('all') || selectedBadge !== 'all' || sortBy !== 'default');
   const resetCatalogFilters = () => {
     setSearchTerm('');
     setSelectedCategory(t('all'));
+    setSelectedBadge('all');
     setSortBy('default');
   };
 
@@ -1322,6 +1362,8 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             all={t('all')}
             categories={desktopCategories}
             selected={selectedCategory}
+            selectedBadge={selectedBadge}
+            badgeCounts={badgeCounts}
             total={products.length}
             shown={filteredProducts.length}
             sortBy={sortBy}
@@ -1329,6 +1371,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             allowList={isCatalog}
             hasFilters={hasCatalogFilters}
             onCategory={setSelectedCategory}
+            onBadge={setSelectedBadge}
             onSort={setSortBy}
             onView={setCatalogViewMode}
             onReset={resetCatalogFilters}
@@ -1529,9 +1572,18 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                   ? 'سيتم عرض المنتجات هنا بمجرد إضافتها من لوحة التحكم.'
                   : 'Products will appear here as soon as they are added from the dashboard.'
                 : isArabic
-                  ? 'جرّب البحث بكلمة أخرى أو اختر تصنيفًا مختلفًا.'
-                  : 'Try another search term or switch categories.'}
+                  ? 'جرّب البحث بكلمة أخرى أو اختر تصنيفًا أو شارة مختلفة.'
+                  : 'Try another search term or switch categories/badges.'}
             </p>
+            {hasCatalogFilters && (
+              <button
+                type="button"
+                onClick={resetCatalogFilters}
+                className="mt-4 inline-flex min-h-10 items-center justify-center rounded-full bg-[var(--store-action)] px-5 text-xs font-black text-[var(--store-on-action)] hover:bg-[var(--store-action-hover)] cursor-pointer"
+              >
+                {isArabic ? 'مسح جميع الفلاتر' : 'Clear all filters'}
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -1542,6 +1594,8 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                   key={product.id}
                   name={product.name}
                   category={product.category}
+                  badge={getEffectiveBadge(product)}
+                  isDark={isTech}
                   description={product.description}
                   image={product.image_data || FALLBACK_PRODUCT_SVG}
                   fallbackImage={FALLBACK_PRODUCT_SVG}
@@ -1680,6 +1734,22 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                         {p.category}
                       </span>
                     )}
+
+                    {/* Product Discovery Badge (Task 81) */}
+                    {(() => {
+                      const effBadge = getEffectiveBadge(p);
+                      if (!effBadge) return null;
+                      return (
+                        <span
+                          data-product-badge={effBadge}
+                          className={`absolute bottom-2.5 ${isArabic ? 'right-2.5' : 'left-2.5'} text-[10px] font-black px-2.5 py-1 rounded-full shadow-sm ${
+                            isTech ? PRODUCT_BADGES[effBadge].darkPillClass : PRODUCT_BADGES[effBadge].pillClass
+                          }`}
+                        >
+                          {productBadgeLabel(effBadge, isArabic)}
+                        </span>
+                      );
+                    })()}
 
                     {/* Quick View Pill on Hover */}
                     <button
@@ -1888,6 +1958,20 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                     >
                       {selectedProduct.is_available === 0 ? t('unavailable') : t('available')}
                     </span>
+                    {(() => {
+                      const effBadge = getEffectiveBadge(selectedProduct);
+                      if (!effBadge) return null;
+                      return (
+                        <span
+                          data-product-badge={effBadge}
+                          className={`text-[11px] font-black px-2.5 py-1 rounded-full ${
+                            isTech ? PRODUCT_BADGES[effBadge].darkPillClass : PRODUCT_BADGES[effBadge].pillClass
+                          }`}
+                        >
+                          {productBadgeLabel(effBadge, isArabic)}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <span
                     className={`text-xl font-black font-mono ${isTech

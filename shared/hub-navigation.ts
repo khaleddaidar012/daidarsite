@@ -1,5 +1,5 @@
-export const hubSections = ['services','dashboard','my-services','subscriptions','account','stores','systems','other-services','login','admin'] as const;
-export const hubAdminSubroutes = ['customers','stores','domains','systems','releases','licenses','services','subscriptions','payments','requests','pricing','settings','audit-logs','analytics'] as const;
+export const hubSections = ['services','dashboard','my-services','subscriptions','account','stores','systems','other-services','partners','login','admin'] as const;
+export const hubAdminSubroutes = ['customers','stores','domains','systems','releases','licenses','services','subscriptions','payments','requests','pricing','partners','settings','audit-logs','analytics'] as const;
 export type HubSection = typeof hubSections[number] | 'home';
 export type HubAdminSubroute = typeof hubAdminSubroutes[number];
 const SAFE_STORE_QUERY_KEYS = new Set([
