@@ -141,12 +141,6 @@ export function AdminLayout({
       .slice(0, 12)
   }, [searchQuery, quickSearchItems, ar])
 
-  const getBadgeCount = (key?: Exclude<keyof PendingNotifications, 'signatures'>) => {
-    if (!key) return 0
-    if (key === 'storePayments') return notifications.storePayments + notifications.employeeRenewals
-    return notifications[key] || 0
-  }
-
   const readKey = `daidar-hub-read-notifications:${account.user.id}`
   const [readState, setReadState] = useState<{ key: string; counts: Record<string, string> }>()
   const readCounts = readState?.key === readKey ? readState.counts : {}
@@ -160,25 +154,63 @@ export function AdminLayout({
     setReadState({ key: readKey, counts })
   }, [readKey])
 
-  const markNotificationRead = (id: string, signature: string) => {
-    const counts = { ...readCounts, [id]: signature }
-    setReadState({ key: readKey, counts })
+  const notificationRows = useMemo(
+    () => [
+      { tab: 'stores' as AdminTab, label: ar ? 'متاجر تنتهي خلال ١٤ يومًا' : 'Stores expiring within 14 days', id: 'expiringStores', count: notifications.expiringStores },
+      { tab: 'payments' as AdminTab, label: ar ? 'إيصالات اشتراكات المتاجر' : 'Store payment receipts', id: 'storePayments', count: notifications.storePayments },
+      { tab: 'payments' as AdminTab, label: ar ? 'طلبات تجديد الموظفين' : 'Employee renewal requests', id: 'employeeRenewals', count: notifications.employeeRenewals },
+      { tab: 'domains' as AdminTab, label: ar ? 'طلبات الدومينات النشطة' : 'Active domain requests', id: 'domainRequests', count: notifications.domainRequests },
+      { tab: 'requests' as AdminTab, label: ar ? 'طلبات الأنظمة والخدمات المعلقة' : 'Pending system/service orders', id: 'hubOrders', count: notifications.hubOrders },
+      { tab: 'licenses' as AdminTab, label: ar ? 'طلبات نقل الأجهزة' : 'Device transfer requests', id: 'deviceTransfers', count: notifications.deviceTransfers },
+    ],
+    [ar, notifications]
+  )
+
+  const getSignature = (id: string, count: number) => notifications.signatures?.[id] ?? String(count)
+  const isRowUnread = (id: string, count: number) => count > 0 && readCounts[id] !== getSignature(id, count)
+
+  const markKeysRead = (entries: Array<{ id: string; count: number }>) => {
+    const valid = entries.filter((e) => e.count > 0)
+    if (valid.length === 0) return
+    const nextCounts = { ...readCounts }
+    let changed = false
+    for (const entry of valid) {
+      const sig = getSignature(entry.id, entry.count)
+      if (nextCounts[entry.id] !== sig) {
+        nextCounts[entry.id] = sig
+        changed = true
+      }
+    }
+    if (!changed) return
+    setReadState({ key: readKey, counts: nextCounts })
     try {
-      localStorage.setItem(readKey, JSON.stringify(counts))
+      localStorage.setItem(readKey, JSON.stringify(nextCounts))
     } catch {}
   }
 
-  const notificationRows = [
-    { tab: 'stores' as AdminTab, label: ar ? 'متاجر تنتهي خلال ١٤ يومًا' : 'Stores expiring within 14 days', id: 'expiringStores', count: notifications.expiringStores },
-    { tab: 'payments' as AdminTab, label: ar ? 'إيصالات اشتراكات المتاجر' : 'Store payment receipts', id: 'storePayments', count: notifications.storePayments },
-    { tab: 'payments' as AdminTab, label: ar ? 'طلبات تجديد الموظفين' : 'Employee renewal requests', id: 'employeeRenewals', count: notifications.employeeRenewals },
-    { tab: 'domains' as AdminTab, label: ar ? 'طلبات الدومينات النشطة' : 'Active domain requests', id: 'domainRequests', count: notifications.domainRequests },
-    { tab: 'requests' as AdminTab, label: ar ? 'طلبات الأنظمة والخدمات المعلقة' : 'Pending system/service orders', id: 'hubOrders', count: notifications.hubOrders },
-    { tab: 'licenses' as AdminTab, label: ar ? 'طلبات نقل الأجهزة' : 'Device transfer requests', id: 'deviceTransfers', count: notifications.deviceTransfers },
-  ]
-  const unreadRows = notificationRows.filter(
-    ({ id, count }) => count > 0 && (notifications.signatures?.[id] ?? String(count)) !== readCounts[id]
-  )
+  // Automatically clear a section's badge once the admin opens/views that section
+  useEffect(() => {
+    if (readState?.key !== readKey) return
+    const matching = notificationRows.filter((row) => row.tab === activeTab && row.count > 0)
+    if (matching.length > 0) {
+      markKeysRead(matching)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, readState?.key, notifications.signatures, notifications.total])
+
+  const getBadgeCount = (key?: Exclude<keyof PendingNotifications, 'signatures'>) => {
+    if (!key) return 0
+    if (key === 'storePayments') {
+      const p = isRowUnread('storePayments', notifications.storePayments) ? notifications.storePayments : 0
+      const r = isRowUnread('employeeRenewals', notifications.employeeRenewals) ? notifications.employeeRenewals : 0
+      return p + r
+    }
+    const val = notifications[key] || 0
+    return isRowUnread(key, val) ? val : 0
+  }
+
+  const activeRows = notificationRows.filter(({ count }) => count > 0)
+  const unreadRows = notificationRows.filter(({ id, count }) => isRowUnread(id, count))
   const unreadTotal = unreadRows.reduce((sum, row) => sum + row.count, 0)
   const activeMeta = TAB_TITLES[activeTab]
 
@@ -311,7 +343,13 @@ export function AdminLayout({
               <button
                 type="button"
                 className="admin-notification-bell"
-                onClick={() => setNotifOpen((v) => !v)}
+                onClick={() => {
+                  const willOpen = !notifOpen
+                  setNotifOpen(willOpen)
+                  if (willOpen && activeRows.length > 0) {
+                    markKeysRead(activeRows)
+                  }
+                }}
                 title={ar ? 'الإشعارات والمهام المعلقة' : 'Pending notifications'}
                 aria-label={ar ? 'الإشعارات والمهام المعلقة' : 'Pending notifications'}
               >
@@ -326,24 +364,24 @@ export function AdminLayout({
                 <div className="absolute end-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
                   <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
                     <span className="text-sm font-black text-slate-900">
-                      {ar ? 'الإشعارات غير المقروءة' : 'Unread notifications'}
+                      {ar ? 'الإشعارات والمهام المعلقة' : 'Pending notifications'}
                     </span>
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-extrabold text-amber-800">
-                      {unreadTotal}
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-extrabold text-slate-700">
+                      {activeRows.reduce((s, r) => s + r.count, 0)}
                     </span>
                   </div>
                   <div className="divide-y divide-slate-100 p-1.5">
-                    {unreadTotal === 0 && (
+                    {activeRows.length === 0 && (
                       <p className="px-3 py-3 text-center text-xs text-slate-500">
-                        {ar ? 'لا توجد إشعارات غير مقروءة.' : 'No unread notifications.'}
+                        {ar ? 'لا توجد إشعارات معلقة حاليًا.' : 'No pending notifications.'}
                       </p>
                     )}
-                    {unreadRows.map((row) => (
+                    {activeRows.map((row) => (
                       <button
                         key={row.id}
                         type="button"
                         onClick={() => {
-                          markNotificationRead(row.id, notifications.signatures?.[row.id] ?? String(row.count))
+                          markKeysRead([row])
                           onNavigate(row.tab)
                           setNotifOpen(false)
                         }}
