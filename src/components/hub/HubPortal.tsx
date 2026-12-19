@@ -274,8 +274,9 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
     }
     const authMode = loginQuery.get('mode') === 'signup' ? 'signup' : 'login'
     const returnTo = safeHubReturn(loginQuery.get('return_to'))
-    const path = loginQuery.get('surface') === 'matjari'
-      ? `/${locale}/hub/stores/?view=store_owner${authMode === 'signup' ? '&onboarding=1' : ''}`
+    const isMatjariTarget = loginQuery.get('surface') === 'matjari' || Boolean(returnTo && /^\/(ar|en)\/hub\/stores/.test(returnTo))
+    const path = isMatjariTarget
+      ? `/${locale}/hub/stores?view=store_owner${authMode === 'signup' ? '&onboarding=1' : ''}`
       : `/${locale}/hub/login?${new URLSearchParams({ mode: authMode, ...(returnTo ? { return_to: returnTo } : {}) })}`
     const url = growthHandoff(new URL(path, location.origin)).href
     setExternalLogin({ url, android: /Android/i.test(navigator.userAgent) ? buildAndroidChromeIntentUrl(url, false) : '' })
@@ -305,22 +306,22 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
       className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_24px_64px_rgba(11,36,66,0.09)]"
     >
       {/* Brand Navy-to-Sky Header */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#0B2442] via-[#0F355E] to-[#0284C7] px-6 py-6 text-white sm:px-8 sm:py-7">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#0B2442] via-[#0F355E] to-[#0284C7] px-5 py-4 text-white sm:px-8 sm:py-6">
         <div aria-hidden="true" className="pointer-events-none absolute -end-12 -top-12 h-40 w-40 rounded-full bg-sky-300/20 blur-2xl" />
         <div className="relative z-10">
-          <div className="mb-4 inline-flex min-h-9 items-center gap-2.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-extrabold text-sky-100 backdrop-blur-sm">
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-sky-400/25 text-sky-200">
-              {tag ? <Activity size={14} /> : <Blocks size={14} />}
+          <div className="mb-3 hidden sm:inline-flex min-h-8 items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-extrabold text-sky-100 backdrop-blur-sm">
+            <span className="grid h-5 w-5 place-items-center rounded-full bg-sky-400/25 text-sky-200">
+              {tag ? <Activity size={13} /> : <Blocks size={13} />}
             </span>
             <span key={tag} className="animate-hub-swap">{tag ? t.organize : t.systems}</span>
           </div>
-          <h2 className="text-2xl font-black tracking-tight text-white sm:text-[26px]">{title}</h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-sky-100/90">{subtitle}</p>
+          <h2 className="text-xl font-black tracking-tight text-white sm:text-[26px]">{title}</h2>
+          <p className="mt-1 text-xs leading-relaxed text-sky-100/90 sm:text-sm">{subtitle}</p>
         </div>
       </div>
 
       {/* Crisp Light Form Body */}
-      <div className="space-y-5 bg-white p-6 text-slate-900 sm:p-8">
+      <div className="space-y-4 bg-white p-5 text-slate-900 sm:space-y-5 sm:p-8">
         {(mode === 'login' || mode === 'signup') && (
           <>
             {/* Segmented Mode Switcher */}
@@ -354,41 +355,30 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
             </div>
 
             {previewEmailOnly ? (
-              <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm">{ar ? 'استخدم بريدًا تجريبيًا وكلمة مرور للمعاينة.' : 'Use a test email and password in this preview.'}</p>
-            ) : externalLogin ? (
-              <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm">
-                <p>{ar ? 'كمّل بالبريد وكلمة المرور هنا، أو افتح المتصفح الخارجي للدخول بـGoogle.' : 'Continue with email and password here, or open your browser for Google sign-in.'}</p>
-                <p className="text-xs">{ar ? 'على آيفون انسخ رابط المتابعة أدناه وافتحه في Safari. على أندرويد استخدم زر Chrome أو انسخ الرابط.' : 'On iPhone, copy the link below into Safari. On Android, use the Chrome button or copy the link.'}</p>
-                <div className="flex flex-wrap gap-3 font-bold text-sky-800">
-                  {externalLogin.android && <a href={externalLogin.android} className="underline">{ar ? 'فتح في Chrome' : 'Open in Chrome'}</a>}
-                  <button type="button" className="underline" onClick={async () => {
-                    try { await navigator.clipboard.writeText(externalLogin.url); setLinkCopied(true) }
-                    catch { document.querySelector<HTMLInputElement>('#hub-external-signin-link')?.select() }
-                  }}>{linkCopied ? (ar ? 'تم النسخ' : 'Copied') : (ar ? 'انسخ رابط المتابعة' : 'Copy sign-in link')}</button>
+              <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs font-semibold text-sky-900">{ar ? 'استخدم بريدًا تجريبيًا وكلمة مرور للمعاينة.' : 'Use a test email and password in this preview.'}</p>
+            ) : !externalLogin ? (
+              <>
+                <a
+                  href={googleHref}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-extrabold text-slate-800 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/15"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z" />
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z" />
+                    <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09Z" />
+                    <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.86 8.88 4.75 12 4.75Z" />
+                  </svg>
+                  <span>{t.signupGoogle}</span>
+                </a>
+                <div className="flex items-center gap-3">
+                  <span className="h-px flex-1 bg-slate-200" />
+                  <span className="text-xs font-bold text-slate-400">
+                    {ar ? 'أو بالبريد الإلكتروني وكلمة المرور' : 'or continue with email'}
+                  </span>
+                  <span className="h-px flex-1 bg-slate-200" />
                 </div>
-                <input id="hub-external-signin-link" readOnly value={externalLogin.url} dir="ltr" aria-label={ar ? 'رابط المتابعة في المتصفح' : 'External browser sign-in link'} className="w-full rounded border bg-white p-2 text-xs" />
-              </div>
-            ) : <a
-              href={googleHref}
-              className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-extrabold text-slate-800 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/15"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z" />
-                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z" />
-                <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09Z" />
-                <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.86 8.88 4.75 12 4.75Z" />
-              </svg>
-              <span>{t.signupGoogle}</span>
-            </a>}
-
-            {/* Divider */}
-            <div className="flex items-center gap-3">
-              <span className="h-px flex-1 bg-slate-200" />
-              <span className="text-xs font-bold text-slate-400">
-                {ar ? 'أو بالبريد الإلكتروني وكلمة المرور' : 'or continue with email'}
-              </span>
-              <span className="h-px flex-1 bg-slate-200" />
-            </div>
+              </>
+            ) : null}
           </>
         )}
 
@@ -484,6 +474,43 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
             <LogIn size={18} />
           </button>
         </form>
+
+        {/* Compact, friendly Google handoff inside Facebook/Instagram In-App Browser (placed cleanly below the instant email form) */}
+        {(mode === 'login' || mode === 'signup') && externalLogin && !previewEmailOnly && (
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-3.5 text-center space-y-2.5">
+            <p className="text-xs font-bold text-slate-600 leading-5">
+              {ar
+                ? 'تفضّل الدخول بـ Google؟ متصفح فيسبوك لا يدعم Google مباشرة — افتح الصفحة في Chrome أو Safari:'
+                : 'Prefer Google sign-in? Open this page in Chrome or Safari:'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {externalLogin.android && (
+                <a
+                  href={externalLogin.android}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-sky-200 bg-white px-4 py-2 text-xs font-extrabold text-sky-800 shadow-xs hover:bg-sky-50"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z" />
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z" />
+                    <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09Z" />
+                    <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09C6.23 6.86 8.88 4.75 12 4.75Z" />
+                  </svg>
+                  <span>{ar ? 'فتح في Chrome للدخول بـ Google' : 'Open in Chrome for Google'}</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  try { await navigator.clipboard.writeText(externalLogin.url); setLinkCopied(true) }
+                  catch { window.prompt(ar ? 'انسخ الرابط وافتحه في المتصفح:' : 'Copy link to browser:', externalLogin.url) }
+                }}
+                className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                {linkCopied ? (ar ? '✓ تم نسخ الرابط' : '✓ Link copied') : (ar ? 'نسخ الرابط' : 'Copy link')}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Secondary Links */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-xs font-bold">

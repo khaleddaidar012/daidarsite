@@ -558,11 +558,11 @@ export const MerchantLoginView: React.FC<MerchantLoginViewProps> = ({
 
               {/* Free Benefits Callout */}
               <div className="p-2.5 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/50 flex items-center justify-around text-[10px] font-bold text-sky-800 dark:text-sky-300">
-                <span>✨ إنشاء فوري</span>
+                <span>✨ {isArabic ? 'إنشاء فوري' : 'Instant setup'}</span>
                 <span>•</span>
-                <span>📱 طلبات على الواتساب</span>
+                <span>📱 {isArabic ? 'طلبات على الواتساب' : 'WhatsApp orders'}</span>
                 <span>•</span>
-                <span>☁️ سحابة Cloudflare D1</span>
+                <span>🔒 {isArabic ? 'استضافة سحابية آمنة' : 'Secure cloud hosting'}</span>
               </div>
             </form>
           )}
@@ -587,7 +587,7 @@ export const MerchantLoginView: React.FC<MerchantLoginViewProps> = ({
 
       {/* 3. FOOTER */}
       <footer className="relative z-10 text-center text-xs text-slate-400 dark:text-slate-500 py-4">
-        <span>دعيدر للحلول البرمجية — خدمة متجري • Cloudflare D1 Multi-Tenant</span>
+        <span>{isArabic ? 'دعيدر للحلول البرمجية — منصة متجري' : 'Daidar Solutions — Matjari Platform'}</span>
       </footer>
 
     </div>

@@ -812,11 +812,6 @@ export const App: React.FC = () => {
           onLoginSuccess={handleLoginSuccess}
           onBackToHome={() => navigateTo('landing')}
         />
-        <FloatingWhatsAppButton
-          scope="hub"
-          ar={isArabic}
-          href={buildDaidarSupportWhatsAppUrl(isArabic ? 'مرحبًا، أحتاج مساعدة في تسجيل الدخول إلى متجري' : 'Hello, I need help signing in to my store')}
-        />
       </>
     );
   }

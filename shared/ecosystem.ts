@@ -237,8 +237,9 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       try { await adapter.ensureLocal(profile) } catch(error:any) {
         if(error.status!==409)throw error;
         const adminDestination=destination&&/^\/(ar|en)\/hub\/admin(?:\/|$)/.test(destination);
+        const storeDestination=destination&&/^\/(ar|en)\/hub\/stores(?:\/|\?|$)/.test(destination);
         const platformAdmin=adminDestination&&await db.prepare("SELECT 1 FROM ec_roles WHERE user_id=? AND role='platform_admin' LIMIT 1").bind(id).first();
-        if(!pendingFlow&&!platformAdmin){
+        if(!pendingFlow&&!platformAdmin&&!storeDestination){
           return redirect(`${allowed.hub}/${loc}/hub?ecosystem_link=1`,[await familyCookie(e,id),ecoCookie('__Host-eco_google','',0),ecoCookie('__Host-eco_return','',0),ecoCookie('__Host-eco_locale','',0)]);
         }
       }
