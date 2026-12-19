@@ -1,7 +1,8 @@
-import { getFreeToolBySlug } from '../../src/data/tools'
+import { FREE_TOOLS_HUB_SLUG, getFreeToolBySlug } from '../../src/data/tools'
 import { growthConsent } from '../../shared/growth-context'
 import { hash, json, sameOrigin, type Env } from './store'
 
+const isTrackedPage = (slug: string) => slug === FREE_TOOLS_HUB_SLUG || !!getFreeToolBySlug(slug)
 const kinds = ['visit', 'use', 'matjari', 'request']
 const sources = ['direct','facebook','instagram','google','whatsapp','youtube','tiktok','referral']
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -26,7 +27,7 @@ export async function collectToolEvent(request: Request, env: Env) {
   }
   let event
   try { event = JSON.parse(raw + decoder.decode()) } catch { return json({ error: 'Invalid event' }, 400) }
-  if (!event || typeof event.slug !== 'string' || !getFreeToolBySlug(event.slug) ||
+  if (!event || typeof event.slug !== 'string' || !isTrackedPage(event.slug) ||
     !kinds.includes(event.kind) || typeof event.session !== 'string' || !/^[a-f0-9-]{36}$/.test(event.session) ||
     !sources.includes(event.source)) return json({ error: 'Invalid event' }, 400)
   if (!env.DB) return json({ error: 'Storage unavailable' }, 503)
@@ -53,7 +54,7 @@ export async function toolAnalytics(request: Request, env: Env) {
     try { body = await request.json() } catch { return json({ error: 'طلب غير صالح' }, 400) }
     const slug = body?.slug
     const through = body?.through
-    if (typeof slug !== 'string' || !getFreeToolBySlug(slug) || !Number.isSafeInteger(through) || through <= 0) {
+    if (typeof slug !== 'string' || !isTrackedPage(slug) || !Number.isSafeInteger(through) || through <= 0) {
       return json({ error: 'تنبيه غير صالح' }, 400)
     }
     await db.prepare(`

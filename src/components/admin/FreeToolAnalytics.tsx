@@ -2,8 +2,10 @@
 
 import { BarChart3 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { getFreeToolBySlug, FREE_TOOLS } from '@/data/tools'
+import { getFreeToolBySlug, FREE_TOOLS, FREE_TOOLS_HUB_SLUG } from '@/data/tools'
 
+const hubRow = { slug: FREE_TOOLS_HUB_SLUG, titleAr: 'صفحة كل الأدوات المجانية' }
+const reportPages = [hubRow, ...FREE_TOOLS]
 const endpoint = '/api/admin/free-tool-analytics'
 type Entry = { slug: string; count: number; through: number; last_seen: number; source: string }
 type Count = { slug: string; day: string; kind: 'visit' | 'use' | 'matjari' | 'request'; count: number }
@@ -70,7 +72,7 @@ export function FreeToolNotifications({ onOpen }: { onOpen: (slug: string) => vo
           <button type="button" disabled={pending} className="w-full rounded-lg p-2 text-start hover:bg-sky-50" onClick={async () => {
             if (await read([item])) { setOpen(false); onOpen(item.slug) }
           }}>
-            <strong>{getFreeToolBySlug(item.slug)?.titleAr || item.slug}</strong>
+            <strong>{item.slug === hubRow.slug ? hubRow.titleAr : getFreeToolBySlug(item.slug)?.titleAr || item.slug}</strong>
             <small className="block">{item.count} زيارات · <bdi>{item.source}</bdi> · {new Date(item.last_seen).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}</small>
           </button>
         </li>)}
@@ -83,6 +85,7 @@ const captions = { visit:'الزيارات', use:'الاستخدام', matjari:'
 const kinds = Object.keys(captions) as Array<keyof typeof captions>
 
 export function FreeToolReport({ selected, onSelect }: { selected: string; onSelect: (slug: string) => void }) {
+  const [refresh, setRefresh] = useState(0)
   const [days, setDays] = useState(7)
   const [state, setState] = useState<{ day: string; counts: Count[] }>()
   const [failed, setFailed] = useState(false)
@@ -99,9 +102,9 @@ export function FreeToolReport({ selected, onSelect }: { selected: string; onSel
       })
       .catch(() => { if (!controller.signal.aborted) setFailed(true) })
     return () => controller.abort()
-  }, [days])
+  }, [days, refresh])
 
-  const tools = selected ? FREE_TOOLS.filter(({ slug }) => slug === selected) : FREE_TOOLS
+  const tools = selected ? reportPages.filter(({ slug }) => slug === selected) : reportPages
   const rows = tools.map((tool) => ({
     tool,
     counts: kinds.map((kind) => state?.counts.reduce((sum, row) =>
@@ -131,12 +134,13 @@ export function FreeToolReport({ selected, onSelect }: { selected: string; onSel
       </select></label>
       <label>الأداة <select value={selected} onChange={(event) => onSelect(event.target.value)}>
         <option value="">كل الأدوات</option>
-        {FREE_TOOLS.map(({ slug, titleAr }) => <option key={slug} value={slug}>{titleAr}</option>)}
+        {reportPages.map(({ slug, titleAr }) => <option key={slug} value={slug}>{titleAr}</option>)}
       </select></label>
+      <button type="button" onClick={() => setRefresh((value) => value + 1)}>تحديث الإحصائيات</button>
       <button type="button" disabled={!state} onClick={() => exportCsv(false)}>تصدير الملخص CSV</button>
       <button type="button" disabled={!state} onClick={() => exportCsv(true)}>تصدير يومي CSV</button>
     </div>
-    <p className="text-sm">بتوقيت القاهرة. يُحسب كل نوع تفاعل مرة واحدة لكل أداة في جلسة التبويب في اليوم. أرقام الأزرار تقيس الضغطات.</p>
+    <p className="text-sm">بتوقيت القاهرة. تظهر زيارات صفحة الأدوات أو صفحات الأدوات بعد موافقة الزائر على الإحصائيات. يُحسب كل نوع تفاعل مرة واحدة لكل صفحة في جلسة التبويب في اليوم. أرقام الأزرار تقيس الضغطات.</p>
     {failed ? <p role="alert">تعذر تحميل الإحصائيات.</p> : !state ? <p role="status">جارٍ التحميل…</p> : <div className="overflow-x-auto">
       <table className="w-full min-w-[540px] text-start text-sm">
         <thead><tr><th scope="col" className="p-2 text-start">الأداة</th>{kinds.map((kind) => <th key={kind} scope="col" className="p-2 text-end">{captions[kind]}</th>)}</tr></thead>

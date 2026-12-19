@@ -116,6 +116,19 @@ async function test() {
   assert.deepEqual(await readToolInbox(),[])
   await emitTool('visit',{id:crypto.randomUUID()})
   assert.equal((await readToolInbox())[0].count,1)
+  const hub = 'tools-hub'
+  assert.equal((await emitTool('visit', {tool:hub,allowed:false})).status,204)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM free_tool_events WHERE slug = ?').get(hub).n,0)
+  assert.equal((await emitTool('visit', {tool:hub})).status,204)
+  assert.equal((await emitTool('visit', {tool:hub})).status,204)
+  const hubReport = (await (await call('free-tool-analytics?days=1','GET',undefined,cookie)).json()).counts
+  assert.equal(hubReport.find(row => row.slug===hub && row.kind==='visit')?.count,1)
+  assert.equal(hubReport.find(row => row.slug===slug && row.kind==='visit')?.count,2)
+  const hubNotice = (await readToolInbox()).find(row => row.slug===hub)
+  assert.equal(hubNotice?.count,1)
+  assert.equal((await call('free-tool-analytics','POST',{slug:hub,through:hubNotice.through},cookie)).status,200)
+  assert.equal((await readToolInbox()).some(row => row.slug===hub),false)
+
 
   }
   const backupResponse = await call('database-backup', 'POST', {}, cookie)

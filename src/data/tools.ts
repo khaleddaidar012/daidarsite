@@ -1,5 +1,7 @@
 import type { Locale } from '@/types'
 
+export const FREE_TOOLS_HUB_SLUG = 'tools-hub'
+
 export type ToolCategoryId = 'cost' | 'commerce' | 'practical' | 'excel'
 
 export interface ToolFaq {

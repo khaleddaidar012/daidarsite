@@ -24,7 +24,7 @@ function source() {
 }
 
 export function ToolMeasurement({ slug, instant, ar, children }: {
-  slug: string; instant: boolean; ar: boolean; children: ReactNode
+  slug: string; instant?: boolean; ar: boolean; children: ReactNode
 }) {
   const [consent, setConsent] = useState<ReturnType<typeof growthConsent>>()
   const [ready, setReady] = useState(false)
@@ -37,10 +37,11 @@ export function ToolMeasurement({ slug, instant, ar, children }: {
     const current = growthConsent(document.cookie)
     if (current !== 'analytics' && current !== 'marketing') return
     try {
-      let session = sessions.get(slug) || sessionStorage.getItem('daidar-tool:' + slug)
-      if (!session) session = crypto.randomUUID()
+      let session = sessions.get(slug)
+      try { session ||= sessionStorage.getItem('daidar-tool:' + slug) || undefined } catch {}
+      session ||= crypto.randomUUID()
       sessions.set(slug, session)
-      sessionStorage.setItem('daidar-tool:' + slug, session)
+      try { sessionStorage.setItem('daidar-tool:' + slug, session) } catch {}
       const key = JSON.stringify([slug, session, cairoDay.format(new Date()), kind])
       if (sent.has(key)) return
       sent.add(key)
@@ -67,17 +68,17 @@ export function ToolMeasurement({ slug, instant, ar, children }: {
       if (signal === 'use' || signal === 'matjari' || signal === 'request') send(signal)
     }}
   >
-    {children}
-    {ready && !consent && <aside className="mx-auto mb-6 max-w-4xl px-4 text-sm">
+    {ready && !consent && <aside aria-label={ar ? 'خصوصية الإحصائيات' : 'Analytics privacy'} className="mb-4 rounded-xl border border-sky-200 bg-sky-50/80 p-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:p-4">
       <p>{ar ? 'تسمح بقياس استخدام الأدوات؟ نسجل نوع التفاعل بدون محتوى المدخلات.' : 'Allow tool usage analytics? We record the interaction type without your inputs.'}</p>
       <div className="mt-2 flex flex-wrap gap-3">
-        <button type="button" className="underline" onClick={() => { setGrowthConsent('analytics'); setConsent('analytics') }}>
+        <button type="button" className="min-h-[44px] rounded-lg px-3 font-bold underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-sky-500" onClick={() => { setGrowthConsent('analytics'); setConsent('analytics') }}>
           {ar ? 'السماح بالإحصائيات' : 'Allow analytics'}
         </button>
-        <button type="button" className="underline" onClick={() => { setGrowthConsent('essential'); setConsent('essential') }}>
+        <button type="button" className="min-h-[44px] rounded-lg px-3 font-bold underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-sky-500" onClick={() => { setGrowthConsent('essential'); setConsent('essential') }}>
           {ar ? 'الضروري فقط' : 'Essential only'}
         </button>
       </div>
     </aside>}
+    {children}
   </div>
 }

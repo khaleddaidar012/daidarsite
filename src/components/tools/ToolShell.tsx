@@ -1,12 +1,15 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Sparkles, Store } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Sparkles } from 'lucide-react'
 import type { Locale } from '@/types'
 import { ToolShareBar } from './ToolShareBar'
+import { ToolServiceLinks } from './ToolServiceLinks'
+import { ToolMeasurement } from './ToolMeasurement'
 
 interface ToolShellProps {
   locale: Locale
-  slug?: string
+  slug: string
+  instant: boolean
   category: string
   title: string
   description: string
@@ -17,6 +20,7 @@ interface ToolShellProps {
 export function ToolShell({
   locale,
   slug,
+  instant,
   category,
   title,
   description,
@@ -27,7 +31,7 @@ export function ToolShell({
   const BackArrow = isAr ? ArrowRight : ArrowLeft
 
   return (
-    <div className="pt-24 pb-20">
+    <div className="pt-20 pb-24 sm:pt-24">
       <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-center justify-between gap-3 flex-wrap">
           <Link
@@ -43,56 +47,22 @@ export function ToolShell({
           </span>
         </div>
 
-        <header className="mb-8">
-          <h1 className="text-3xl sm:text-4xl font-black text-[#071B33] dark:text-white leading-tight mb-3">
+        <header className="mb-4 rounded-2xl bg-slate-950 p-4 text-white sm:mb-6 sm:rounded-3xl sm:p-7">
+          <h1 className="mb-2 text-2xl font-black leading-tight text-white sm:text-4xl">
             {title}
           </h1>
-          <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+          <p className="text-sm leading-relaxed text-slate-200 sm:text-base">
             {description}
           </p>
         </header>
 
-        <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c1d36] p-5 sm:p-8 shadow-sm mb-6">
-          {children}
-        </section>
-
-        {slug && <ToolShareBar locale={locale} slug={slug} title={title} />}
-
-        {/* Contextual CTA to Matjari / Daidar */}
-        <section className="rounded-3xl border border-[#0099DC]/25 bg-gradient-to-br from-[#071B33] via-[#0b294d] to-[#103C68] p-6 sm:p-8 text-white mb-10">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-            <div>
-              <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#38D5FF] mb-2">
-                <Store size={14} />
-                <span>{isAr ? 'منصة متجري من دعيدر' : 'Matjari by Daidar'}</span>
-              </p>
-              <h2 className="text-xl sm:text-2xl font-black mb-1.5">
-                {isAr
-                  ? 'افتح متجرك الإلكتروني وابدأ البيع أونلاين'
-                  : 'Open your online store and start selling'}
-              </h2>
-              <p className="text-sm text-[#cce2f8] max-w-xl">
-                {isAr
-                  ? 'اعرض منتجاتك واستقبل الطلبات في أي وقت. جرّب متجري مجانًا لمدة 14 يوم، وبعدها الباقات تبدأ من 200 جنيه شهريًا بدون عمولة على الطلبات.'
-                  : 'Showcase your products and take orders anytime. Try Matjari free for 14 days, then choose a plan starting at EGP 200 per month with no commission on orders.'}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-3 shrink-0">
-              <Link
-                data-tool-event="matjari" href={`/${locale}/hub/stores`}
-                className="inline-flex items-center justify-center rounded-2xl bg-[#0099DC] hover:bg-[#22b8f5] px-5 py-3 text-sm font-extrabold text-white transition-colors"
-              >
-                {isAr ? 'جرّب متجري مجانًا' : 'Try Matjari Free'}
-              </Link>
-              <Link
-                data-tool-event="request" href={`/${locale}/request`}
-                className="inline-flex items-center justify-center rounded-2xl border border-white/25 bg-white/10 hover:bg-white/20 px-5 py-3 text-sm font-bold text-white transition-colors"
-              >
-                {isAr ? 'اطلب نظام مخصص' : 'Request Custom System'}
-              </Link>
-            </div>
-          </div>
-        </section>
+        <ToolMeasurement slug={slug} instant={instant} ar={isAr}>
+          <section className="mb-4 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0c1d36] sm:p-8 max-sm:[&_input:not([type=checkbox]):not([type=radio])]:text-base max-sm:[&_select]:text-base max-sm:[&_textarea]:text-base">
+            {children}
+          </section>
+          <ToolShareBar locale={locale} slug={slug} title={title} />
+          <div className="mb-8 mt-5"><ToolServiceLinks locale={locale} /></div>
+        </ToolMeasurement>
 
         {/* FAQ */}
         {faqs.length > 0 && (
