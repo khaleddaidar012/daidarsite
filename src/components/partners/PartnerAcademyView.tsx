@@ -1,6 +1,7 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { AcademyArticleContent } from './AcademyArticleContent'
 import {
   BookOpen,
   GraduationCap,
@@ -177,6 +178,9 @@ export function PartnerAcademyView({
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null)
   const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg'>('md')
   const [savingProgress, setSavingProgress] = useState(false)
+  const [progressError, setProgressError] = useState('')
+  const [readingPercent, setReadingPercent] = useState(0)
+  const readingBody = useRef<HTMLDivElement>(null)
 
   // Quiz state
   const [activeQuizId, setActiveQuizId] = useState<string | null>(null)
@@ -192,6 +196,50 @@ export function PartnerAcademyView({
     () => academy.articles.find((a) => a.id === selectedArticleId) || null,
     [academy.articles, selectedArticleId]
   )
+
+
+  const articleId = selectedArticle?.id
+  const savedPercent = selectedArticle?.progress?.scroll_percent || 0
+  useEffect(() => {
+    if (!articleId) return
+    let last = Date.now()
+    let seconds = 0
+    let largest = 0
+    const update = () => {
+      const body = readingBody.current
+      if (!body) return
+      const bounds = body.getBoundingClientRect()
+      const percent = Math.max(0, Math.min(100, Math.round((window.innerHeight - bounds.top) / Math.max(bounds.height, 1) * 100)))
+      largest = Math.max(largest, percent)
+      setReadingPercent(largest)
+    }
+    const tick = () => {
+      const now = Date.now()
+      if (document.visibilityState === 'visible') seconds += Math.min(15, Math.max(0, Math.round((now-last)/1000)))
+      last = now
+      update()
+    }
+    const persist = () => {
+      const payload = { article_id: articleId, scroll_percent: largest, active_seconds_delta: seconds }
+      seconds = 0
+      void fetch('/api/partners/academy/progress', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),keepalive:true}).catch(()=>{})
+    }
+    const flush = () => { tick(); persist() }
+    const timer = window.setInterval(flush,15000)
+    window.addEventListener('scroll',update,{passive:true})
+    window.addEventListener('resize',update)
+    window.addEventListener('pagehide',flush)
+    document.addEventListener('visibilitychange',flush)
+    update()
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('scroll',update)
+      window.removeEventListener('resize',update)
+      window.removeEventListener('pagehide',flush)
+      document.removeEventListener('visibilitychange',flush)
+      if (seconds > 0 || largest > 0) persist()
+    }
+  }, [articleId])
 
   const filteredArticles = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -214,6 +262,7 @@ export function PartnerAcademyView({
   }, [academy.articles, selectedTrackId, filterMode, search])
 
   const openArticle = async (articleId: string) => {
+    setProgressError('')
     setSelectedArticleId(articleId)
     requestAnimationFrame(() => document.getElementById('academy-reader')?.focus())
     setSubMode('tracks')
@@ -221,7 +270,7 @@ export function PartnerAcademyView({
     fetch('/api/partners/academy/progress', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ article_id: articleId, scroll_percent: 15, active_seconds_delta: 5 }),
+      body: JSON.stringify({ article_id: articleId, scroll_percent: 0, active_seconds_delta: 0 }),
     })
       .then(() => void onReload())
       .catch(() => {})
@@ -229,13 +278,17 @@ export function PartnerAcademyView({
 
   const markArticleCompleted = async (articleId: string) => {
     setSavingProgress(true)
+    setProgressError('')
     try {
-      await fetch('/api/partners/academy/progress', {
+      const response = await fetch('/api/partners/academy/progress', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ article_id: articleId, mark_completed: true, scroll_percent: 100, active_seconds_delta: 30 }),
+        body: JSON.stringify({ article_id: articleId, mark_completed: true, scroll_percent: 100, active_seconds_delta: 0 }),
       })
+      if (!response.ok) throw new Error()
       await onReload()
+    } catch {
+      setProgressError(ar ? 'تعذر حفظ إكمال القراءة. حاول مرة أخرى.' : 'Could not save reading completion. Please retry.')
     } finally {
       setSavingProgress(false)
     }
@@ -285,45 +338,6 @@ export function PartnerAcademyView({
     } catch {
       // ignore
     }
-  }
-
-  const renderMarkdownLite = (content: string) => {
-    const sizeCls = fontSize === 'lg' ? 'text-base leading-8' : fontSize === 'sm' ? 'text-xs leading-6' : 'text-sm leading-7'
-    return content.split('\n\n').map((block, idx) => {
-      const trimmed = block.trim()
-      if (!trimmed) return null
-      if (trimmed.startsWith('## ')) {
-        return (
-          <h3 key={idx} className="text-lg font-black text-[#081525] dark:text-white pt-3">
-            {trimmed.slice(3)}
-          </h3>
-        )
-      }
-      if (trimmed.startsWith('### ')) {
-        return (
-          <h4 key={idx} className="text-base font-black text-[#0084d6] dark:text-sky-300 pt-2">
-            {trimmed.slice(4)}
-          </h4>
-        )
-      }
-      const lines = trimmed.split('\n')
-      if (lines.every((l) => /^(\d+\.\s|-\s)/.test(l.trim()))) {
-        return (
-          <ul key={idx} className={`space-y-2 ps-4 list-disc text-slate-700 dark:text-slate-200 ${sizeCls}`}>
-            {lines.map((l, i) => (
-              <li key={i} className="font-medium">
-                {l.trim().replace(/^(\d+\.\s|-\s)/, '')}
-              </li>
-            ))}
-          </ul>
-        )
-      }
-      return (
-        <p key={idx} className={`text-slate-700 dark:text-slate-200 font-medium whitespace-pre-line ${sizeCls}`}>
-          {trimmed}
-        </p>
-      )
-    })
   }
 
   const renderDynamicWidgets = (widgets: string[]) => {
@@ -571,12 +585,18 @@ export function PartnerAcademyView({
           </div>
         </header>
 
-        <div className="space-y-4">{renderMarkdownLite(ar ? selectedArticle.content_ar : selectedArticle.content_en)}</div>
+        <div className="space-y-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
+          <div className="flex items-center justify-between text-sm font-bold"><span>{ar ? 'تقدم قراءة المقال' : 'Reading progress'}</span><span>{Math.max(readingPercent,savedPercent)}%</span></div>
+          <progress className="block h-2 w-full accent-sky-600" max={100} value={Math.max(readingPercent,savedPercent)} />
+        </div>
+        {selectedArticle.summary_ar && <p className="rounded-xl border-s-4 border-sky-500 bg-sky-50 p-4 text-base font-medium leading-relaxed text-slate-800 dark:bg-sky-950 dark:text-slate-100">{ar ? selectedArticle.summary_ar : selectedArticle.summary_en}</p>}
+        <div ref={readingBody}><AcademyArticleContent content={ar ? selectedArticle.content_ar : selectedArticle.content_en} size={fontSize} /></div>
 
         {selectedArticle.dynamic_widgets.length > 0 && (
           <div className="space-y-4 pt-2">{renderDynamicWidgets(selectedArticle.dynamic_widgets)}</div>
         )}
 
+        {progressError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{progressError}</p>}
         {/* Confirmation + Navigation Footer */}
         <footer className="pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <button

@@ -24,6 +24,7 @@ import {
   ensurePartnersAcademySchema,
   getAcademyOverviewForPartner,
   getAdminAcademyOverview,
+  getAcademyLearnerProgress,
   saveAcademyArticleProgress,
   submitAcademyQuizAttempt,
   toggleAcademyBookmark,
@@ -263,6 +264,7 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
         return json({ success: true, ...res });
       }
 
+      if (path === 'admin/academy/progress' && method === 'GET') return json(await getAcademyLearnerProgress(db), 200, { 'Cache-Control': 'private, no-store' });
       if (path === 'admin/assessments') return await managePublicAssessments(request, db);
       if (path === 'admin/academy/library' || path.startsWith('admin/academy/library/')) {
         await ensurePartnersAcademySchema(db);
@@ -429,6 +431,7 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
         lastPosition: Number(body.last_position || 0),
         activeSecondsDelta: Number(body.active_seconds_delta || 0),
       });
+      if (!progress) return json({ error: 'المقال غير متاح' }, 404);
       return json({ success: true, progress });
     }
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { AcademyProgressAdmin } from './AcademyProgressAdmin'
 import { PublicAssessmentsAdmin } from './PublicAssessmentsAdmin'
 import { AcademyLibraryAdmin } from './AcademyLibraryAdmin'
 
@@ -952,6 +953,7 @@ export function PartnersAdminView({
       )}
 
       {/* TAB 4: ACADEMY CMS & LEARNING ANALYTICS (ACAD-021) */}
+      {subTab === 'academy' && <AcademyProgressAdmin />}
       {subTab === 'academy' && <PublicAssessmentsAdmin />}
       {subTab === 'academy' && <AcademyLibraryAdmin ar={ar} legacy={academyAdmin?.legacy_exams ?? []} onLegacyChange={loadAll} />}
       {subTab === 'academy' && academyAdmin && (

@@ -1,11 +1,13 @@
 
 'use client'
 import { useEffect, useState } from 'react'
+import { AcademyArticleContent } from '@/components/partners/AcademyArticleContent'
 type State = { title:string; stage?: 'reading'|'exam'|'submitted'; article?:string; token?:string; questions?:{prompt:string;options:string[]}[] }
 const field='mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-slate-900'
 const button='min-h-12 rounded-xl bg-sky-700 px-5 py-3 font-bold text-white disabled:opacity-50'
 export default function AssessmentPage() {
   const [id,setId]=useState('')
+  const [invite,setInvite]=useState('')
   const [token,setToken]=useState('')
   const [data,setData]=useState<State>()
   const [error,setError]=useState('')
@@ -20,10 +22,12 @@ export default function AssessmentPage() {
   useEffect(()=>{
     const link=new URLSearchParams(location.search).get('id')||''
     setId(link)
+    const invited=new URLSearchParams(location.search).get('invite')||''
+    setInvite(invited)
     let saved=''
-    try{saved=localStorage.getItem('assessment:'+link)||''}catch{}
+    try{saved=localStorage.getItem('assessment:'+link+':'+invited)||(!invited?localStorage.getItem('assessment:'+link):'')||''}catch{}
     setToken(saved)
-    void send({id:link,action:saved?'status':'info',token:saved}).then(setData).catch(e=>setError(e.message))
+    void send({id:link,invite:invited||undefined,action:saved?'status':'info',token:saved}).then(setData).catch(e=>setError(e.message))
     const onRestore=(event:PageTransitionEvent)=>{if(event.persisted)location.reload()}
     window.addEventListener('pageshow',onRestore)
     return()=>window.removeEventListener('pageshow',onRestore)
@@ -31,8 +35,8 @@ export default function AssessmentPage() {
   async function run(action:object) {
     setBusy(true);setError('')
     try{
-      const next=await send({id,token,...action})
-      if(next.token){setToken(next.token);try{localStorage.setItem('assessment:'+id,next.token)}catch{}}
+      const next=await send({id,invite:invite||undefined,token,...action})
+      if(next.token){setToken(next.token);try{localStorage.setItem('assessment:'+id+':'+invite,next.token)}catch{}}
       setData(next)
       window.scrollTo({top:0,behavior:'instant'})
     }catch(e){setError(e instanceof Error?e.message:'تعذر تنفيذ الطلب')}
@@ -54,7 +58,7 @@ export default function AssessmentPage() {
         <button className={button} disabled={busy}>ابدأ قراءة المقال</button>
       </form>}
       {data?.stage==='reading'&&<section className="space-y-4">
-        <div className="whitespace-pre-wrap break-words leading-9">{data.article}</div>
+        <AcademyArticleContent content={data.article || ""} />
         <p className="text-sm text-slate-600">عند بدء الامتحان لن تتمكن من العودة للمقال من نفس الرابط باستخدام جلسة الاختبار.</p>
         <button type="button" className={button} disabled={busy} onClick={()=>void run({action:'start'})}>انتهيت من القراءة – ابدأ الامتحان</button>
       </section>}

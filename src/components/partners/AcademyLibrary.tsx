@@ -2,6 +2,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { AcademyArticleContent } from './AcademyArticleContent'
 import { BookOpen, ChevronLeft, GraduationCap } from 'lucide-react'
 
 type Book = { id: string; title: string; chapter_count: number; completed: number }
@@ -49,7 +50,7 @@ export function AcademyLibrary({ scope, locale = 'ar' }: { scope: 'partners' | '
       <button type="button" className="min-h-11 font-bold text-sky-700" onClick={() => setReader(undefined)}>{ar ? 'العودة إلى الكتب' : 'Back to books'}</button>
       <h3 className="text-lg font-black">{reader.book.title}</h3>
       <p className="text-sm">{ar ? 'الفصل' : 'Chapter'} {reader.position + 1} / {reader.chapters.length}</p>
-      <div className="whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-4 leading-8 dark:bg-slate-800">{reader.chapters[reader.position]}</div>
+      <AcademyArticleContent content={reader.chapters[reader.position]} />
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" disabled={busy || reader.position === 0} className={button}
           onClick={() => setReader({ ...reader, position: reader.position - 1 })}>{ar ? 'الفصل السابق' : 'Previous chapter'}</button>

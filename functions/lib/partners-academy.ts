@@ -518,39 +518,29 @@ export async function saveAcademyArticleProgress(
   }
 ) {
   await ensurePartnersAcademySchema(db);
-  const existing = await db
-    .prepare('SELECT * FROM academy_article_progress WHERE partner_id = ? AND article_id = ? LIMIT 1')
-    .bind(partnerId, input.articleId)
-    .first<any>();
+  const article = await db.prepare('SELECT id FROM academy_articles WHERE id=? AND is_published=1').bind(input.articleId).first();
+  if (!article) return null;
+  const bounded = (value: number | undefined, maximum: number) =>
+    Number.isFinite(value) ? Math.min(maximum, Math.max(0, Math.round(value!))) : 0;
+  const scroll = input.markCompleted === true ? 100 : bounded(input.scrollPercent, 100);
+  const seconds = bounded(input.activeSecondsDelta, 300);
+  const status = input.markCompleted === true ? 'completed' : 'in_progress';
+  const completedAt = input.markCompleted === true ? new Date().toISOString() : null;
 
-  const scroll = Math.max(
-    Number(existing?.scroll_percent || 0),
-    Math.min(100, Math.max(0, Math.round(Number(input.scrollPercent || 0))))
-  );
-  const pos = Number.isFinite(Number(input.lastPosition)) ? Number(input.lastPosition) : Number(existing?.last_position || 0);
-  const activeSec = Number(existing?.active_seconds || 0) + Math.min(300, Math.max(0, Math.round(Number(input.activeSecondsDelta || 0))));
-  // Strict ACAD-007 rule: opening/scrolling alone NEVER marks completed — explicit partner confirmation required
-  const nextStatus = input.markCompleted === true || existing?.status === 'completed' ? 'completed' : 'in_progress';
-  const completedAt = nextStatus === 'completed' ? existing?.completed_at || new Date().toISOString() : null;
-
-  await db
-    .prepare(`
-      INSERT INTO academy_article_progress (
-        id, partner_id, article_id, status, scroll_percent, last_position, active_seconds,
-        started_at, last_opened_at, completed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), ?)
-      ON CONFLICT(partner_id, article_id) DO UPDATE SET
-        status = excluded.status,
-        scroll_percent = excluded.scroll_percent,
-        last_position = excluded.last_position,
-        active_seconds = excluded.active_seconds,
-        last_opened_at = datetime('now'),
-        completed_at = COALESCE(academy_article_progress.completed_at, excluded.completed_at)
-    `)
-    .bind(`aap-${crypto.randomUUID().slice(0, 12)}`, partnerId, input.articleId, nextStatus, scroll, pos, activeSec, completedAt)
-    .run();
-
-  return { status: nextStatus, scroll_percent: scroll, active_seconds: activeSec, completed_at: completedAt };
+  return await db.prepare(`
+    INSERT INTO academy_article_progress (
+      id, partner_id, article_id, status, scroll_percent, last_position, active_seconds,
+      started_at, last_opened_at, completed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'), ?)
+    ON CONFLICT(partner_id, article_id) DO UPDATE SET
+      status = CASE WHEN academy_article_progress.status='completed' THEN 'completed' ELSE excluded.status END,
+      scroll_percent = MAX(academy_article_progress.scroll_percent,excluded.scroll_percent),
+      last_position = MAX(academy_article_progress.last_position,excluded.last_position),
+      active_seconds = academy_article_progress.active_seconds + excluded.active_seconds,
+      last_opened_at = datetime('now'),
+      completed_at = COALESCE(academy_article_progress.completed_at, excluded.completed_at)
+    RETURNING status,scroll_percent,active_seconds,completed_at
+  `).bind('aap-'+crypto.randomUUID().slice(0,12),partnerId,input.articleId,status,scroll,bounded(input.lastPosition,1000000),seconds,completedAt).first();
 }
 
 export async function toggleAcademyBookmark(db: D1Like, partnerId: string, articleId: string): Promise<{ bookmarked: boolean }> {
@@ -803,4 +793,24 @@ export async function adminUpsertAcademyArticle(
     .run();
 
   return { ok: true, status: 200, id, slug: cleanSlug };
+}
+
+export async function getAcademyLearnerProgress(db: D1Like) {
+  await ensurePartnersAcademySchema(db);
+  const [learners, reading, attempts] = await Promise.all([
+    db.prepare(`SELECT 'partner' AS kind,id,full_name AS name,email FROM partners WHERE approval_status='approved'
+      UNION ALL SELECT 'employee',id,name,email FROM employees WHERE active=1 ORDER BY name`).all(),
+    db.prepare(`SELECT 'partner' AS learner_type,p.partner_id AS learner_id,a.title_ar AS title,'article' AS kind,
+      CASE WHEN p.status='completed' THEN 100 ELSE p.scroll_percent END AS percent,
+      CASE WHEN p.status='completed' THEN 1 ELSE 0 END AS completed,p.active_seconds AS seconds,p.last_opened_at AS last_activity
+      FROM academy_article_progress p JOIN academy_articles a ON a.id=p.article_id
+      UNION ALL SELECT p.learner_type,p.learner_id,b.title,'book',
+      ROUND(100.0*p.completed_chapters/MAX(1,b.chapter_count)),CASE WHEN p.completed_chapters>=b.chapter_count THEN 1 ELSE 0 END,0,p.updated_at
+      FROM training_book_progress p JOIN training_books b ON b.id=p.book_id ORDER BY last_activity DESC`).all(),
+    db.prepare(`SELECT 'partner' AS learner_type,a.partner_id AS learner_id,q.title_ar AS title,a.score_percent AS score,a.passed,a.created_at
+      FROM academy_quiz_attempts a JOIN academy_quizzes q ON q.id=a.quiz_id
+      UNION ALL SELECT a.learner_type,a.learner_id,e.title,a.score,a.passed,a.created_at FROM training_exam_attempts a
+      JOIN training_exams e ON e.id=a.exam_id ORDER BY created_at DESC`).all(),
+  ]);
+  return { learners: learners.results, reading: reading.results, attempts: attempts.results };
 }

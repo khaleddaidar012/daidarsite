@@ -383,6 +383,33 @@ async function test() {
     assert.equal(adminResults.attempts.length,1)
     assert.equal(adminResults.attempts[0].score,100)
     assert.equal(adminResults.attempts[0].email,signup.email)
+
+    const invitation = await (await managePublicAssessments(request('assessments','POST',{action:'invite',id:assessment.id,name:'Invited Student',email:'student@example.com'}),DB)).json()
+    assert.match(invitation.id,/^[a-f0-9-]{36}$/)
+    const repeat = await (await managePublicAssessments(request('assessments','POST',{action:'invite',id:assessment.id,name:'Invited Student',email:'student@example.com'}),DB)).json()
+    assert.equal(repeat.id,invitation.id)
+    assert.equal((await callExam({action:'register',name:'Wrong',email:'someone@example.com',phone:'01012345678',invite:invitation.id})).status,403)
+    assert.equal((await callExam({action:'register',name:'Student',email:'student@example.com',phone:'01012345678',invite:invitation.id})).status,200)
+    const inviteReport=await (await managePublicAssessments(request('assessments'),DB)).json()
+    assert.equal(inviteReport.invites[0].stage,'reading')
+    assert.equal(inviteReport.attempts.find(a=>a.email==='student@example.com').stage,'reading')
+
+    const { saveAcademyArticleProgress,getAcademyLearnerProgress }=load('functions/lib/partners-academy.ts')
+    const {getOrCreatePartnerProfile}=load('functions/lib/partners-levels.ts')
+    const learner=await getOrCreatePartnerProfile(DB,{globalUserId:'academy-progress-fixture',email:'progress@example.com',name:'Progress Fixture',isPlatformAdmin:true},'https://test.example','ar')
+    assert.equal(await saveAcademyArticleProgress(DB,learner.id,{articleId:'missing'}),null)
+    const first=await saveAcademyArticleProgress(DB,learner.id,{articleId:'art-1-1',scrollPercent:35,activeSecondsDelta:12})
+    assert.equal(first.scroll_percent,35)
+    assert.equal(first.active_seconds,12)
+    await Promise.all([saveAcademyArticleProgress(DB,learner.id,{articleId:'art-1-1',scrollPercent:12,activeSecondsDelta:5}),
+      saveAcademyArticleProgress(DB,learner.id,{articleId:'art-1-1',markCompleted:true,activeSecondsDelta:5})])
+    const row=sqlite.prepare("SELECT status,scroll_percent,active_seconds FROM academy_article_progress WHERE partner_id=? AND article_id='art-1-1'").get(learner.id)
+    assert.equal(row.status,'completed');assert.equal(row.scroll_percent,100);assert.equal(row.active_seconds,22)
+    const report=await getAcademyLearnerProgress(DB)
+    assert.ok(report.learners.some(x=>x.id===learner.id))
+    assert.ok(report.reading.some(x=>x.learner_id===learner.id&&x.percent===100))
+
+
   }
   assert.equal((await employeeCall('check-in', 'POST', {}, employeeCookie)).status, 403)
   const employeeSchedule = { ...khaledWorkWindows, 6: [{ start:'12:30',end:'16:00' },{ start:'19:00',end:'23:00' }] }
