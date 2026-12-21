@@ -1,4 +1,6 @@
 import { managePublicAssessments } from '../../lib/public-assessments';
+import { growthContextFromCookies } from '../../../shared/growth-context';
+import { partnerReferralCode } from '../../../shared/partner-referral';
 import { adminEmployeeInviteTotals, ensureEmployeeInvites, validEmployeeInvite } from '../../lib/employee-partner-invites';
 import { academyLibrary } from '../../lib/academy-library';
 import { croPreviewEnv } from '../../../shared/cro-preview';
@@ -12,6 +14,7 @@ import {
   getAdminPartnerLevelsReport,
   getOrCreatePartnerProfile,
   getPartnerJourneyPayload,
+  partnerVisitDay,
   handleCommissionRefundOrCancel,
   previewPartnerRulesImpact,
   qualifyPartnerCustomer,
@@ -139,6 +142,48 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
   try {
     if (method !== 'GET' && !sameOrigin(request)) {
       return json({ error: 'طلب غير مسموح به' }, 403);
+    }
+
+    // Public landing: never provision a profile, qualify a customer or create a commission.
+    if (path === 'referral-visit') {
+      if (method !== 'POST') return json({ error: 'Method unavailable' }, 405);
+      const headers = new Headers({ 'Cache-Control': 'private, no-store' });
+      const done = () => new Response(null, { status: 204, headers });
+      const code = partnerReferralCode(url.searchParams.get('ref'));
+      if (!code || request.headers.get('Sec-Fetch-Site') === 'cross-site' ||
+          /bot|crawler|spider|facebookexternalhit|preview|headless/i.test(request.headers.get('User-Agent') || '')) return done();
+
+      // Bound requests independently of the visitor-controlled analytics session.
+      const ip = request.headers.get('CF-Connecting-IP');
+      if (ip) {
+        const now = Date.now();
+        const key = 'partner-visit:' + await hash([url.origin, ip, Math.floor(now / 60000)].join(':'));
+        const bucket = await db.prepare(`INSERT INTO login_attempts(key, attempts, expires_at) VALUES (?, 1, ?)
+          ON CONFLICT(key) DO UPDATE SET attempts = attempts + 1 RETURNING attempts`)
+          .bind(key, now + 120000).first<{ attempts: number }>();
+        if ((bucket?.attempts ?? 0) > 60) return json({ error: 'Too many requests' }, 429);
+        if (bucket?.attempts === 1) await db.prepare("DELETE FROM login_attempts WHERE expires_at <= ? AND key LIKE 'partner-visit:%'").bind(now).run();
+      }
+
+      const owner = await db.prepare(`SELECT id, global_user_id, email FROM partners
+        WHERE referral_code = ? AND status = 'active' AND approval_status = 'approved'`)
+        .bind(code).first<{ id: string; global_user_id: string; email: string }>();
+      if (!owner) return done();
+      const visitor = await resolvePartnerIdentity(request, env);
+      if (visitor && (visitor.globalUserId === owner.global_user_id ||
+          visitor.email.trim().toLowerCase() === owner.email.trim().toLowerCase())) return done();
+
+      // Preserve a validated invitation across login separately from store-reward codes.
+      headers.set('Set-Cookie', `daidar_partner_ref=${code}; Path=/api; Max-Age=2592000; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}`);
+      const context = growthContextFromCookies(request.headers.get('Cookie') || '');
+      if (!context) return done();
+      await ensurePartnersLevelsSchema(db);
+      const session = await hash([url.origin, owner.id, context.session].join(':'));
+      await db.prepare(`INSERT OR IGNORE INTO partner_referral_visits(scope, partner_id, session_hash, day)
+        SELECT ?, id, ?, ? FROM partners WHERE id = ? AND referral_code = ?
+        AND status = 'active' AND approval_status = 'approved'`)
+        .bind(url.origin, session, partnerVisitDay(), owner.id, code).run();
+      return done();
     }
 
     // ── SUPER ADMIN ROUTES (Strictly gated on server-side Super Admin authorization) ──
@@ -390,7 +435,7 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
     }
 
     if (path === 'journey' && method === 'GET') {
-      const journey = await getPartnerJourneyPayload(db, partner);
+      const journey = await getPartnerJourneyPayload(db, partner, url.origin);
       return json({ success: true, is_platform_admin: identity.isPlatformAdmin, ...journey });
     }
 

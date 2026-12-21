@@ -27,6 +27,8 @@ type D1Like = {
 };
 
 let partnersSchemaReady = false;
+const cairoDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const partnerVisitDay = () => cairoDate.format(new Date());
 
 export async function ensurePartnersLevelsSchema(db: D1Like): Promise<void> {
   if (partnersSchemaReady) return;
@@ -91,6 +93,15 @@ export async function ensurePartnersLevelsSchema(db: D1Like): Promise<void> {
         created_at TEXT DEFAULT (datetime('now')),
         updated_at TEXT DEFAULT (datetime('now'))
       )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS partner_referral_visits (
+        scope TEXT NOT NULL,
+        partner_id TEXT NOT NULL,
+        session_hash TEXT NOT NULL,
+        day TEXT NOT NULL,
+        PRIMARY KEY (scope, partner_id, session_hash)
+      ) WITHOUT ROWID
     `),
     db.prepare(`
       CREATE TABLE IF NOT EXISTS partner_special_agreements (
@@ -471,7 +482,7 @@ function serializePartnerProfile(row: any, origin: string, locale: 'ar' | 'en'):
     marketing_channels: row.marketing_channels || null,
     marketing_bio: row.marketing_bio || null,
     referral_code: code,
-    referral_url: `${origin}/${locale}/hub/stores/?ref=${encodeURIComponent(code)}`,
+    referral_url: `${origin}/${locale}/hub/stores?view=landing&ref=${encodeURIComponent(code)}`,
     current_level_id: String(row.current_level_id),
     current_level_number: Number(row.current_level_number),
     current_commission_rate: Number(row.current_commission_rate),
@@ -900,10 +911,14 @@ export async function handleCommissionRefundOrCancel(
 
 export async function getPartnerJourneyPayload(
   db: D1Like,
-  partner: PartnerProfile
+  partner: PartnerProfile,
+  origin: string
 ): Promise<PartnerJourneyPayload> {
   await ensurePartnersLevelsSchema(db);
-  const [levels, settings, latestRv, historyRows, notifRows, commAgg, agreementsRows] = await Promise.all([
+  const [visits, levels, settings, latestRv, historyRows, notifRows, commAgg, agreementsRows] = await Promise.all([
+    db.prepare(`SELECT COUNT(*) AS total, COUNT(CASE WHEN day = ? THEN 1 END) AS today
+      FROM partner_referral_visits WHERE scope = ? AND partner_id = ?`)
+      .bind(partnerVisitDay(), origin, partner.id).first<{ total: number; today: number }>(),
     listPartnerLevels(db),
     getPartnerSystemSettings(db),
     getLatestRuleVersion(db),
@@ -958,6 +973,7 @@ export async function getPartnerJourneyPayload(
 
   return {
     partner,
+    referral_visits: { total: Number(visits?.total ?? 0), today: Number(visits?.today ?? 0) },
     current_level: currentLevel,
     next_level: nextLevel,
     progress: {

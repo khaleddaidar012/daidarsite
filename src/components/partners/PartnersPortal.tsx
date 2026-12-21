@@ -295,6 +295,7 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
               type="button"
               onClick={() => {
                 setTab(id)
+                if (id === 'analytics') void loadAll()
                 if (id === 'notifications' && unreadNotifs > 0) void markNotificationsRead()
               }}
               className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-black transition-colors cursor-pointer ${
@@ -363,6 +364,22 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
 
       {tab === 'analytics' && <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-xl font-black">{ar ? 'إحصائيات وتحليل' : 'Partner analytics'}</h2>
+        <div className="rounded-2xl border border-sky-100 bg-sky-50 p-4 dark:border-sky-900 dark:bg-sky-950">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <div className="text-sm">{ar ? 'إجمالي زيارات رابط الإحالة' : 'Total referral visits'}</div>
+              <strong className="mt-1 block text-2xl">{journey.referral_visits.total.toLocaleString(ar ? 'ar-EG' : 'en-EG')}</strong>
+            </div>
+            <div>
+              <div className="text-sm">{ar ? 'زيارات اليوم' : 'Visits today'}</div>
+              <strong className="mt-1 block text-2xl">{journey.referral_visits.today.toLocaleString(ar ? 'ar-EG' : 'en-EG')}</strong>
+            </div>
+          </div>
+          <p className="mt-2 text-xs leading-6 text-slate-600 dark:text-slate-300">
+            {ar ? 'تُحسب زيارة واحدة لكل جلسة بعد الموافقة على قياس المنصة، بتوقيت القاهرة. زياراتك من حسابك مستبعدة. الزيارة وحدها لا تمنح عمولة.'
+              : 'One visit per session after analytics consent, in Cairo time. Your own signed-in visits are excluded. Visits alone do not earn commission.'}
+          </p>
+        </div>
         <div className="grid gap-3 sm:grid-cols-3">
           {[
             [ar ? 'العملاء المؤهلون' : 'Qualified customers', journey.progress.qualified_count],
@@ -391,7 +408,7 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
                   {ar ? 'رابط الإحالة الخاص بك' : 'Your Personal Partner Referral Link'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {ar ? 'شارك هذا الرابط مع أصحاب المحلات والمشاريع ليُربط حسابهم بك تلقائيًا.' : 'Share this link with prospective merchants for automatic attribution.'}
+                  {ar ? 'شارك الرابط مع أصحاب المحلات وتابع الزيارات من إحصائياتك.' : 'Share this link with merchants and track visits in Analytics.'}
                 </p>
               </div>
               <span className="rounded-xl bg-sky-50 dark:bg-sky-950 text-[#0084d6] px-3 py-1 text-xs font-mono font-black">
@@ -401,9 +418,9 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
 
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="flex-1 min-w-0 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-3">
-                <span dir="ltr" className="block truncate text-xs font-mono font-bold text-slate-800 dark:text-slate-100">
+                <a dir="ltr" href={journey.partner.referral_url} target="_blank" rel="noopener noreferrer" className="block break-all text-xs font-mono font-bold text-sky-700 hover:underline dark:text-sky-300">
                   {journey.partner.referral_url}
-                </span>
+                </a>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button

@@ -4,6 +4,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { TRIAL_DURATION_DAYS } from '../../lib/store-status';
 import { startMatjariBehaviorSession, trackMatjariEvent, type BehaviorTrackerHandle } from '../services/analytics';
 import { captureGrowthContext, growthConsent, setGrowthConsent, type GrowthConsent } from '../../../shared/growth-context';
+import { partnerReferralCode } from '../../../shared/partner-referral';
 import { StoreDraftModal } from './StoreDraftModal';
 import { LandingHeader, LandingHero } from './LandingMasthead';
 import { LandingFaq, LandingFeatures, LandingFinalCall, LandingLaunchSteps, LandingPricing, LandingProof } from './LandingContent';
@@ -31,6 +32,7 @@ export function HeroLandingView({
   const [draftOpen, setDraftOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [consent, setConsent] = useState<GrowthConsent>();
+  const [referral] = useState(() => partnerReferralCode(new URLSearchParams(window.location.search).get('ref')));
   useEffect(() => {
     const previous = growthConsent(document.cookie);
     setConsent(previous);
@@ -42,6 +44,16 @@ export function HeroLandingView({
   const signedIn = hasStore || currentUser?.role === 'super_admin';
 
   const behaviorRef = useRef<BehaviorTrackerHandle | null>(null);
+
+  // Send the code on first arrival and again when measurement is enabled in this tab.
+  // The server validates ownership and deduplicates against the existing Matjari session.
+  useEffect(() => {
+    if (!referral || consent !== growthConsent(document.cookie)) return;
+    captureGrowthContext();
+    void fetch('/api/partners/referral-visit?ref=' + encodeURIComponent(referral), {
+      method: 'POST', keepalive: true, cache: 'no-store',
+    }).catch(() => {});
+  }, [referral, consent]);
 
   useEffect(() => {
     trackMatjariEvent('campaign_visit', { meta: { locale } });

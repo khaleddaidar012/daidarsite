@@ -87,11 +87,11 @@ export const App: React.FC = () => {
     autoPromptEnabled: !isLoading && view === 'storefront' && Boolean(pwaContextKey),
   });
 
-  // Capture referral code from ?ref= (Task 80 + Daidar Partners) and preserve across OAuth/login
+  // Only store-to-store invitations belong in the merchant rewards flow.
   useEffect(() => {
     try {
       const refParam = new URLSearchParams(window.location.search).get('ref')?.trim();
-      if (refParam && /^[A-Za-z0-9_-]{4,32}$/.test(refParam)) {
+      if (refParam && /^MTR-[A-Za-z0-9_-]{1,24}$/i.test(refParam)) {
         const upper = refParam.toUpperCase();
         try { localStorage.setItem('matjari:ref_code', upper); } catch {}
         document.cookie = `matjari_ref=${encodeURIComponent(upper)}; Path=/; Max-Age=2592000; SameSite=Lax`;

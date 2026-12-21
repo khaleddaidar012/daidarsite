@@ -141,6 +141,7 @@ export interface PartnerAdminDetailPayload {
 
 export interface PartnerJourneyPayload {
   partner: PartnerProfile;
+  referral_visits: { total: number; today: number };
   current_level: PartnerLevel;
   next_level: PartnerLevel | null;
   progress: {
