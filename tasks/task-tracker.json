@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-15",
+  "updatedAt": "2026-12-21",
   "project": "daidar-solutions",
   "tasks": [
     {
@@ -44,18 +44,18 @@
       "title": "ترتيب شريط أدمن الموقع الرئيسي (/admin)",
       "group": "Free Tools & Admin",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "origin/codex/free-tools-seo-plan -> tasks/ADMIN-NAV-01.md",
-      "notes": "تعديل الواجهة جاهز للفحص على فرع codex/free-tools-seo-plan"
+      "notes": "مكتمل — توحيد شريط أدمن الموقع الرئيسي في صف واحد (6a421a9)"
     },
     {
       "id": "ADMIN-HUB-UI-01",
       "title": "توحيد تصميم أدمن هب مع أدمن دعيدر",
       "group": "Free Tools & Admin",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "origin/codex/free-tools-seo-plan -> tasks/ADMIN-HUB-UI-01.md",
-      "notes": "تبدأ بعد اعتماد شريط الأدمن ADMIN-NAV-01"
+      "notes": "مكتمل — توحيد تصميم أدمن هب مع أدمن دعيدر (80fd9a1 + 8d82693)"
     },
     {
       "id": "ADMIN-ANALYTICS-01",
@@ -179,72 +179,72 @@
       "title": "شركاء دعيدر (Daidar Partners) — المرحلة 1 MVP (انضمام، رابط متجري، إسناد SSO، عمولة، محفظة وسحب يدوي)",
       "group": "Daidar Partners",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "origin/codex/free-tools-seo-plan -> tasks/daidar-partners/BACKLOG.md",
-      "notes": "إجمالي الملحمة 104 مهمة عبر 9 مسارات (PART-001..104)"
+      "notes": "مكتمل — بوابة الشركاء والتحقق KYC والاعتماد وإنشاء متاجر العملاء (76dabe9..d858a54)"
     },
     {
       "id": "LEVEL-001..010",
       "title": "مستويات شركاء دعيدر — الأساس ومحرك الترقية التلقائية وربط العمولات (5 مستويات 20%–30% + Global User ID)",
       "group": "Daidar Partners",
       "priority": "P0",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_LEVELS.md",
-      "notes": "LEVEL-001..010: تحليل، Migration، المستويات الافتراضية، العملاء المؤهلين، الترقية التلقائية، ربط Commission Rules Engine، الاستردادات، وسجل الترقيات"
+      "notes": "مكتمل — مستويات الشركاء الخمسة ومحرك الترقية التلقائية (857bda3)"
     },
     {
       "id": "LEVEL-011..014",
       "title": "مستويات شركاء دعيدر — بطاقة المستوى، Progress Bar، صفحة مسار التطور، وإشعارات الترقية",
       "group": "Daidar Partners",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_LEVELS.md",
-      "notes": "LEVEL-011..014: واجهات المسوق (AR/EN + Light/Dark) وإشعارات الترقية بدون تكرار"
+      "notes": "مكتمل — بطاقة المستوى وشريط التقدم وإشعارات الترقية (857bda3)"
     },
     {
       "id": "LEVEL-015..017",
       "title": "مستويات شركاء دعيدر — إدارة Super Admin وإصدارات القواعد ومعاينة الأثر وتقارير المستويات",
       "group": "Daidar Partners",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_LEVELS.md",
-      "notes": "LEVEL-015..017: تعديل المستويات والعمولات (20%–30%)، حفظ إصدارات القواعد، وتقارير الإدارة"
+      "notes": "مكتمل — إدارة الشركاء والمستويات من Super Admin (857bda3 + 76dabe9)"
     },
     {
       "id": "LEVEL-018..023",
       "title": "مستويات شركاء دعيدر — اختبارات الصلاحيات والاحتيال والتزامن ودقة العمولات وPlaywright والتسليم",
       "group": "Daidar Partners",
       "priority": "P0",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_LEVELS.md",
-      "notes": "LEVEL-018..023: اختبارات أمنية ومالية وتزامن وتجاوب ولقطات Playwright وتقرير Preview"
+      "notes": "مكتمل — اختبارات الشركاء والزيارات والدعوات (test-partners-and-store.mts / test-partner-*.cjs)"
     },
     {
       "id": "ACAD-001..011",
       "title": "أكاديمية شركاء دعيدر — البنية والـ APIs وتجربة القراءة ومتابعة التقدم والاختبارات ومكتبة النصوص وحاسبة الأرباح والربط الحي",
       "group": "Daidar Partners",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_ACADEMY.md",
-      "notes": "ACAD-001..011: دمج الأكاديمية داخل Daidar Hub، التقدم بين الأجهزة، الاختبارات المفصولة عن العمولات، والبيانات الحية بدون Hardcoding"
+      "notes": "مكتمل — أكاديمية شركاء دعيدر ومكتبة المقالات والاختبارات (857bda3 + 78b8ef3 + 22c4a7f)"
     },
     {
       "id": "ACAD-012..019",
       "title": "أكاديمية شركاء دعيدر — كتابة محتوى المسارات الـ 12 وبنوك أسئلة الاختبارات (متجري، التسويق، المبيعات، CRM، العمولات، 30 يوم)",
       "group": "Daidar Partners",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_ACADEMY.md",
-      "notes": "ACAD-012..019: محتوى تدريبي عملي متعمق + قوالب نصوص + محادثات الاعتراضات الـ 6 + اختبارات المسارات"
+      "notes": "مكتمل — محتوى المسارات التعليمية وبنك الاختبارات (shared/partners-academy-seed.ts)"
     },
     {
       "id": "ACAD-020..024",
       "title": "أكاديمية شركاء دعيدر — الترجمة AR/EN وإدارة Super Admin ومراجعة الجودة الشرعية والمهنية وPlaywright والتسليم",
       "group": "Daidar Partners",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> projects/daidar_site/DAIDAR_PARTNERS_ACADEMY.md",
-      "notes": "ACAD-020..024: Light/Dark، CMS في Super Admin، تدقيق الجودة، اختبارات الصلاحيات والتجاوب، ولقطات Playwright"
+      "notes": "مكتمل — إدارة الأكاديمية والتقييمات من Super Admin (78b8ef3)"
     },
     {
       "id": "UX-74",
@@ -278,9 +278,9 @@
       "title": "تاسك 167: معرض صور المنتجات في متجري (حتى 3 صور لكل منتج)",
       "group": "Matjari Plans Gaps",
       "priority": "P1",
-      "status": "todo",
+      "status": "done",
       "source": "khaleddaidar012/tasks -> 167-matjari-product-image-gallery-limits.md",
-      "notes": "فجوة موثقة في تاسك 72"
+      "notes": "مكتمل — معرض 3 صور لكل منتج مع الترتيب والإزالة وفرض حد الباقة على الخادم + التوافق الكامل مع المنتجات القديمة والطلبات السابقة + 0021_product_gallery_images.sql + test-matjari-167-gallery.cjs"
     },
     {
       "id": "PLANS-166",

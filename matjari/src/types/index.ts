@@ -114,7 +114,8 @@ export interface Product {
   description: string;
   price: number;
   category: string;
-  image_data: string; // Strictly stored in Cloudflare D1
+  image_data: string; // Primary image (mirrors images[0] || '') in Cloudflare D1
+  images?: string[]; // Ordered gallery up to plan limit (default 3)
   is_available: number; // 1 or 0
   badge?: ProductBadgeId | null;
   badge_date?: string | null;

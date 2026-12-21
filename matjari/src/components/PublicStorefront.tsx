@@ -34,6 +34,7 @@ import { useStoreDialog } from '../hooks/useStoreDialog';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildStoreWhatsAppUrl } from '../../../shared/whatsapp';
 import { resolveStoreThemeId } from '../../../shared/store-themes';
+import { resolveProductImages } from '../../../shared/product-images';
 import {
   PRODUCT_BADGE_IDS,
   PRODUCT_BADGES,
@@ -98,6 +99,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [catalogViewMode, setCatalogViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [detailQty, setDetailQty] = useState(1);
   const [isImageZoomed, setIsImageZoomed] = useState(false);
   const productDialogRef = useStoreDialog(Boolean(selectedProduct) && !isImageZoomed, () => setSelectedProduct(null));
@@ -108,8 +110,16 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const [cartPopKey, setCartPopKey] = useState(0);
   const [addedAnimationId, setAddedAnimationId] = useState<string | null>(null);
 
+  const selectedProductImages = useMemo(
+    () => (selectedProduct ? resolveProductImages(selectedProduct) : []),
+    [selectedProduct]
+  );
+  const activeDetailImage =
+    selectedProductImages[activeImageIndex] || selectedProductImages[0] || FALLBACK_PRODUCT_SVG;
+
   useEffect(() => {
     setDetailQty(1);
+    setActiveImageIndex(0);
     setIsImageZoomed(false);
   }, [selectedProduct?.id]);
 
@@ -1895,19 +1905,50 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
             {/* Scrollable Detail Content */}
             <div className="store-product-layout flex-1 overflow-y-auto">
-              {/* Zoomable Product Image */}
+              {/* Zoomable Product Image + Multi-Image Gallery (Task 167) */}
               <div
                 onClick={() => setIsImageZoomed(true)}
                 className={`store-product-media relative aspect-[4/3] w-full cursor-zoom-in ${isTech ? 'bg-slate-900' : isBoutique ? 'bg-[#f6ede2]' : 'bg-slate-100'}`}
               >
                 <img
-                  src={selectedProduct.image_data || FALLBACK_PRODUCT_SVG}
+                  src={activeDetailImage}
                   alt={selectedProduct.name}
                   onError={(e) => {
                     e.currentTarget.src = FALLBACK_PRODUCT_SVG;
                   }}
                   className="w-full h-full object-cover"
                 />
+                {selectedProductImages.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveImageIndex((idx) => (idx - 1 + selectedProductImages.length) % selectedProductImages.length);
+                      }}
+                      aria-label={isArabic ? 'الصورة السابقة' : 'Previous image'}
+                      className={`absolute top-1/2 -translate-y-1/2 ${isArabic ? 'right-3' : 'left-3'} w-9 h-9 rounded-full bg-white/90 text-slate-900 shadow-md flex items-center justify-center hover:bg-white cursor-pointer`}
+                    >
+                      {isArabic ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveImageIndex((idx) => (idx + 1) % selectedProductImages.length);
+                      }}
+                      aria-label={isArabic ? 'الصورة التالية' : 'Next image'}
+                      className={`absolute top-1/2 -translate-y-1/2 ${isArabic ? 'left-3' : 'right-3'} w-9 h-9 rounded-full bg-white/90 text-slate-900 shadow-md flex items-center justify-center hover:bg-white cursor-pointer`}
+                    >
+                      {isArabic ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                    </button>
+                    <span
+                      className={`absolute bottom-3 ${isArabic ? 'right-3' : 'left-3'} rounded-full bg-slate-950/75 text-white px-2.5 py-1 text-[11px] font-bold backdrop-blur-sm`}
+                    >
+                      {activeImageIndex + 1} / {selectedProductImages.length}
+                    </span>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1932,6 +1973,39 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                   <span>{isArabic ? 'تكبير' : 'Zoom'}</span>
                 </button>
               </div>
+
+              {selectedProductImages.length > 1 && (
+                <div
+                  className={`flex items-center gap-2 px-5 pt-3 pb-1 overflow-x-auto ${
+                    isTech ? 'bg-[#0f172a]' : isBoutique ? 'bg-[#fffaf4]' : 'bg-white'
+                  }`}
+                >
+                  {selectedProductImages.map((thumb, idx) => (
+                    <button
+                      key={`${idx}-${thumb.slice(0, 24)}`}
+                      type="button"
+                      onClick={() => setActiveImageIndex(idx)}
+                      aria-label={isArabic ? `عرض الصورة ${idx + 1}` : `View photo ${idx + 1}`}
+                      aria-current={activeImageIndex === idx ? 'true' : undefined}
+                      className={`relative h-14 w-14 sm:h-16 sm:w-16 shrink-0 overflow-hidden border-2 transition-all cursor-pointer ${
+                        isMinimal ? 'rounded-none' : 'rounded-xl'
+                      } ${
+                        activeImageIndex === idx
+                          ? isTech
+                            ? 'border-cyan-400 ring-2 ring-cyan-400/30'
+                            : isBoutique
+                              ? 'border-[#8c2f13] ring-2 ring-[#8c2f13]/25'
+                              : 'border-[#0084d6] ring-2 ring-[#0084d6]/25'
+                          : isTech
+                            ? 'border-slate-700 opacity-70 hover:opacity-100'
+                            : 'border-slate-200 opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={thumb} alt={`${selectedProduct.name} ${idx + 1}`} className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="store-product-copy min-w-0 p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2117,10 +2191,40 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             <X className="w-6 h-6" />
           </button>
           <img
-            src={selectedProduct.image_data || FALLBACK_PRODUCT_SVG}
+            src={activeDetailImage}
             alt={selectedProduct.name}
+            onClick={(e) => e.stopPropagation()}
             className="max-h-[88dvh] max-w-full object-contain rounded-2xl"
           />
+          {selectedProductImages.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveImageIndex((idx) => (idx - 1 + selectedProductImages.length) % selectedProductImages.length);
+                }}
+                aria-label={isArabic ? 'الصورة السابقة' : 'Previous image'}
+                className={`absolute top-1/2 -translate-y-1/2 ${isArabic ? 'right-4' : 'left-4'} w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer`}
+              >
+                {isArabic ? <ArrowRight className="w-5 h-5" /> : <ArrowLeft className="w-5 h-5" />}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveImageIndex((idx) => (idx + 1) % selectedProductImages.length);
+                }}
+                aria-label={isArabic ? 'الصورة التالية' : 'Next image'}
+                className={`absolute top-1/2 -translate-y-1/2 ${isArabic ? 'left-4' : 'right-4'} w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer`}
+              >
+                {isArabic ? <ArrowLeft className="w-5 h-5" /> : <ArrowRight className="w-5 h-5" />}
+              </button>
+              <div className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-bold text-white">
+                {activeImageIndex + 1} / {selectedProductImages.length}
+              </div>
+            </>
+          )}
         </div>
       )}
 

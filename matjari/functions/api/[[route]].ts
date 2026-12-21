@@ -33,6 +33,11 @@ import {
   trialStorePlanName,
 } from '../../lib/store-status';
 import { domainRoutes, type DomainEnv } from '../../lib/domains';
+import {
+  DEFAULT_MAX_PRODUCT_IMAGES,
+  parseProductImagesInput,
+  resolveProductImages,
+} from '../../../shared/product-images';
 import {shortLinkRoutes} from '../../lib/short-links';
 import {getStorePlan, isStorePlanId, storePlanName, STORE_PLANS} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
@@ -95,6 +100,9 @@ async function ensureProductBadgeColumns(db: EcoDB) {
     if (!cols.has('badge_date')) {
       await db.prepare('ALTER TABLE products ADD COLUMN badge_date TEXT').run().catch(() => {});
     }
+    if (!cols.has('images_json')) {
+      await db.prepare('ALTER TABLE products ADD COLUMN images_json TEXT').run().catch(() => {});
+    }
     await db.prepare('CREATE INDEX IF NOT EXISTS idx_products_store_badge ON products(store_id, badge)').run().catch(() => {});
     productBadgeColumnsEnsured = true;
   } catch {
@@ -105,8 +113,11 @@ async function ensureProductBadgeColumns(db: EcoDB) {
 function serializeProductRow(row: any, isOwnerOrAdmin: boolean, todayCairo = cairoTodayDate()) {
   if (!row) return row;
   const effectiveBadge = resolveEffectiveProductBadge(row.badge, row.badge_date, todayCairo);
+  const images = resolveProductImages(row);
   return {
     ...row,
+    image_data: images[0] || '',
+    images,
     badge: isOwnerOrAdmin ? (row.badge || null) : effectiveBadge,
     badge_date: row.badge_date || null,
     effective_badge: effectiveBadge,
@@ -1929,8 +1940,12 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         if (actor?.role !== 'super_admin' && requestedStoreId && requestedStoreId !== actor?.store_id) {
           return fail('غير مصرح بإضافة منتجات لمتجر آخر', 403);
         }
-        const { name, description = '', price, category = 'عام', image_data, is_available = 1, dedupe = false } = body;
-        if (!name || String(name).length > 200 || !Number.isFinite(Number(price)) || Number(price) < 0 || typeof image_data !== 'string' || image_data.length > 1000000 || !/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/.test(image_data)) return fail('راجع اسم المنتج والسعر والصورة (حتى ١ ميجابايت)',400);
+        const { name, description = '', price, category = 'عام', is_available = 1, dedupe = false } = body;
+        if (!name || String(name).length > 200 || !Number.isFinite(Number(price)) || Number(price) < 0) return fail('راجع اسم المنتج والسعر والصورة (حتى ١ ميجابايت)',400);
+        const plan = await getStorePlanForLimits(db, store_id);
+        const maxImages = plan?.imagesPerProduct ?? DEFAULT_MAX_PRODUCT_IMAGES;
+        const parsedImages = parseProductImagesInput(body, maxImages, { isCreate: true });
+        if (!parsedImages.ok) return fail(parsedImages.error, parsedImages.status);
         const parsedBadge = parseProductBadgeInput(body.badge);
         if (!parsedBadge.valid) return fail('شارة المنتج المختارة غير صالحة', 400);
         const badgeDate = parsedBadge.badge === 'available_today' ? todayCairo : null;
@@ -1943,13 +1958,12 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         }
 
         const active = is_available ? 1 : 0;
-        const plan = await getStorePlanForLimits(db, store_id);
         const activeProductLimit = plan?.activeProductLimit ?? null;
         const insert = await db.prepare(`
-          INSERT INTO products (id, store_id, name, description, price, category, image_data, is_available, badge, badge_date)
-          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          INSERT INTO products (id, store_id, name, description, price, category, image_data, images_json, is_available, badge, badge_date)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
           WHERE ?=0 OR ? IS NULL OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?
-        `).bind(id, store_id, String(name).trim(), description, Number(price), category, image_data, active, parsedBadge.badge, badgeDate, active, activeProductLimit, store_id, activeProductLimit).run();
+        `).bind(id, store_id, String(name).trim(), description, Number(price), category, parsedImages.primaryImage, parsedImages.imagesJson, active, parsedBadge.badge, badgeDate, active, activeProductLimit, store_id, activeProductLimit).run();
         if (!Number(insert.meta?.changes ?? insert.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${activeProductLimit} منتج نشط).`, 409);
 
         const created = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
@@ -1963,13 +1977,18 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
       if (method === 'PUT') {
         const id = path.replace('products/', '');
         const body = await request.json() as any;
-        const { name, description = '', price, category = 'عام', image_data, is_available = 1 } = body;
-        if (!name || String(name).length > 200 || !Number.isFinite(Number(price)) || Number(price) < 0 || (image_data && (typeof image_data !== 'string' || image_data.length > 1000000 || !/^(data:image\/(png|jpeg|webp|gif);base64,|https:\/\/)/.test(image_data)))) return fail('راجع بيانات المنتج',400);
-        const current = await db.prepare('SELECT store_id,is_available,badge,badge_date FROM products WHERE id=?').bind(id).first() as {store_id:string;is_available:number;badge:string|null;badge_date:string|null}|null;
+        const { name, description = '', price, category = 'عام', is_available = 1 } = body;
+        if (!name || String(name).length > 200 || !Number.isFinite(Number(price)) || Number(price) < 0) return fail('راجع بيانات المنتج',400);
+        const current = await db.prepare('SELECT store_id,is_available,badge,badge_date,image_data,images_json FROM products WHERE id=?').bind(id).first() as {store_id:string;is_available:number;badge:string|null;badge_date:string|null;image_data:string;images_json:string|null}|null;
         if (!current) return fail('المنتج غير موجود',404);
         if (actor?.role !== 'super_admin' && actor?.store_id !== current.store_id) {
           return fail('غير مصرح بتعديل منتج يخص متجرًا آخر', 403);
         }
+        const plan = await getStorePlanForLimits(db, current.store_id);
+        const maxImages = plan?.imagesPerProduct ?? DEFAULT_MAX_PRODUCT_IMAGES;
+        const parsedImages = parseProductImagesInput(body, maxImages, { isCreate: false });
+        if (!parsedImages.ok) return fail(parsedImages.error, parsedImages.status);
+
         let nextBadge = current.badge ?? null;
         let nextBadgeDate = current.badge_date ?? null;
         if (body.badge !== undefined) {
@@ -1979,13 +1998,14 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
           nextBadgeDate = parsedBadge.badge === 'available_today' ? todayCairo : null;
         }
         const active = is_available ? 1 : 0;
-        const plan = await getStorePlanForLimits(db, current.store_id);
         const activeProductLimit = plan?.activeProductLimit ?? null;
+        const nextImageData = parsedImages.provided ? parsedImages.primaryImage : current.image_data;
+        const nextImagesJson = parsedImages.provided ? parsedImages.imagesJson : current.images_json;
         const update = await db.prepare(`
           UPDATE products
-          SET name=?,description=?,price=?,category=?,image_data=COALESCE(?,image_data),is_available=?,badge=?,badge_date=?,updated_at=datetime('now')
+          SET name=?,description=?,price=?,category=?,image_data=?,images_json=?,is_available=?,badge=?,badge_date=?,updated_at=datetime('now')
           WHERE id=? AND (?=0 OR is_available=1 OR ? IS NULL OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?)
-        `).bind(name, description, Number(price), category, image_data || null, active, nextBadge, nextBadgeDate, id, active, activeProductLimit, current.store_id, activeProductLimit).run();
+        `).bind(name, description, Number(price), category, nextImageData, nextImagesJson, active, nextBadge, nextBadgeDate, id, active, activeProductLimit, current.store_id, activeProductLimit).run();
         if (!Number(update.meta?.changes ?? update.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${activeProductLimit} منتج نشط).`, 409);
 
         const updated = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();

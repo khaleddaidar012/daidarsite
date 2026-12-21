@@ -13,13 +13,20 @@ import {
   CheckCircle2,
   WifiOff,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Copy,
+  Star,
 } from 'lucide-react';
 import { Product, ProductBadgeId, Store, Subscription } from '../types';
 import { api } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import { getStorePlan, STORE_PLANS } from '../../lib/subscription-plans';
+import {
+  DEFAULT_MAX_PRODUCT_IMAGES,
+  resolveProductImages,
+} from '../../../shared/product-images';
 import {
   PRODUCT_BADGE_IDS,
   PRODUCT_BADGES,
@@ -66,7 +73,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const nameInputRef = useRef<HTMLInputElement>(null);
   const modalTriggerRef = useRef<HTMLElement | null>(null);
   const modalWasOpenRef = useRef(false);
-  const initialFormRef = useRef({ name: '', price: '', category: '', description: '', imageData: '', isAvailable: true, badge: '' as ProductBadgeId | '' });
+  const initialFormRef = useRef({ name: '', price: '', category: '', description: '', imagesKey: '', isAvailable: true, badge: '' as ProductBadgeId | '' });
   const { t, isArabic } = useLanguage();
 
   // Form states (preserved intact on network or upload errors)
@@ -74,7 +81,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [price, setPrice] = useState('');
   const [category, setCategory] = useState('');
   const [description, setDescription] = useState('');
-  const [imageData, setImageData] = useState('');
+  const [images, setImages] = useState<string[]>([]);
   const [isAvailable, setIsAvailable] = useState(true);
   const [badge, setBadge] = useState<ProductBadgeId | ''>('');
   const [refreshingBadgeId, setRefreshingBadgeId] = useState<string | null>(null);
@@ -95,6 +102,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   }
   const recordedPlan = getStorePlan(recordedPlanId);
   const quotaPlan = recordedPlan ?? (subscription?.is_paid ? null : STORE_PLANS.basic);
+  const maxImagesPerProduct = quotaPlan?.imagesPerProduct ?? DEFAULT_MAX_PRODUCT_IMAGES;
   const isUnmappedPaidLegacy = subscription?.is_paid === true && subscription.status === 'active' && !recordedPlan;
   const isOverProductLimit = Boolean(quotaPlan && activeProductCount > quotaPlan.activeProductLimit);
   const defaultCat = isArabic ? 'عام' : 'General';
@@ -114,7 +122,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const hasUnsavedChanges = () => {
     const initial = initialFormRef.current;
     return name !== initial.name || price !== initial.price || category !== initial.category ||
-      description !== initial.description || imageData !== initial.imageData || isAvailable !== initial.isAvailable || badge !== initial.badge || uploadProgress > 0;
+      description !== initial.description || JSON.stringify(images) !== initial.imagesKey || isAvailable !== initial.isAvailable || badge !== initial.badge || uploadProgress > 0;
   };
 
   const requestCloseModal = () => {
@@ -179,13 +187,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const openAddModal = () => {
     rememberModalTrigger();
-    initialFormRef.current = { name: '', price: '', category: '', description: '', imageData: '', isAvailable: true, badge: '' };
+    initialFormRef.current = { name: '', price: '', category: '', description: '', imagesKey: '[]', isAvailable: true, badge: '' };
     setEditingProduct(null);
     setName('');
     setPrice('');
     setCategory('');
     setDescription('');
-    setImageData('');
+    setImages([]);
     setIsAvailable(true);
     setBadge('');
     setShowOptionalFields(false);
@@ -206,12 +214,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const openEditModal = (p: Product) => {
     rememberModalTrigger();
     const initialBadge = (p.badge || '') as ProductBadgeId | '';
+    const existingImages = resolveProductImages(p).slice(0, maxImagesPerProduct);
     initialFormRef.current = {
       name: p.name,
       price: String(p.price),
       category: p.category || '',
       description: p.description || '',
-      imageData: p.image_data,
+      imagesKey: JSON.stringify(existingImages),
       isAvailable: Boolean(p.is_available),
       badge: initialBadge,
     };
@@ -220,7 +229,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setPrice(String(p.price));
     setCategory(p.category || '');
     setDescription(p.description || '');
-    setImageData(p.image_data);
+    setImages(existingImages);
     setIsAvailable(Boolean(p.is_available));
     setBadge(initialBadge);
     setShowOptionalFields(Boolean((p.description && p.description.trim()) || (p.category && p.category !== defaultCat)));
@@ -231,79 +240,113 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const files = event.target.files ? Array.from(event.target.files) : [];
     event.target.value = '';
-    if (file) void loadImage(file);
+    if (files.length) void loadImages(files);
   };
 
-  const loadImage = async (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      setFormError(isArabic ? 'اختر ملف صورة بصيغة PNG أو JPG أو WebP.' : 'Choose a PNG, JPG, or WebP image.');
-      return;
+  const compressImageFile = async (file: File): Promise<string> => {
+    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+      throw new Error(isArabic ? 'اختر ملف صورة بصيغة PNG أو JPG أو WebP.' : 'Choose a PNG, JPG, or WebP image.');
     }
     if (file.size > 12 * 1024 * 1024) {
-      setFormError(isArabic ? 'حجم الصورة أكبر من ١٢ ميجابايت.' : 'Image must be smaller than 12 MB.');
-      return;
+      throw new Error(isArabic ? 'حجم الصورة أكبر من ١٢ ميجابايت.' : 'Image must be smaller than 12 MB.');
     }
-    try {
-      setFormError('');
-      setUploadProgress(22);
-      setUploadStage(isArabic ? 'جارٍ قراءة الصورة…' : 'Reading image…');
-
-      const bitmap = await createImageBitmap(file);
-      setUploadProgress(52);
-      setUploadStage(isArabic ? 'جارٍ ضغط الصورة للرفع السريع…' : 'Optimizing image size…');
-
-      const maxDimension = 1400;
-      const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('canvas');
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const bitmap = await createImageBitmap(file);
+    const maxDimension = 1400;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) {
       bitmap.close();
+      throw new Error(isArabic ? 'تعذر معالجة الصورة.' : 'Could not process image.');
+    }
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
 
-      let compressed: Blob | null = null;
-      for (const quality of [0.84, 0.76, 0.66, 0.56, 0.46]) {
-        compressed = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(resolve, 'image/webp', quality)
-        );
-        if (compressed && compressed.size <= 700 * 1024) break;
-      }
-      if (!compressed || compressed.size > 700 * 1024) {
-        setUploadProgress(0);
-        setUploadStage('');
-        setFormError(
-          isArabic
-            ? 'تعذر ضغط الصورة لحجم مناسب. جرّب صورة أصغر (بياناتك المدخلة لم تُفقد).'
-            : 'Could not compress the image enough. Try a smaller photo (your form data is kept).'
-        );
-        return;
-      }
+    let compressed: Blob | null = null;
+    for (const quality of [0.84, 0.76, 0.66, 0.56, 0.46]) {
+      compressed = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/webp', quality)
+      );
+      if (compressed && compressed.size <= 700 * 1024) break;
+    }
+    if (!compressed || compressed.size > 700 * 1024) {
+      throw new Error(
+        isArabic
+          ? 'تعذر ضغط الصورة لحجم مناسب. جرّب صورة أصغر (بياناتك المدخلة لم تُفقد).'
+          : 'Could not compress the image enough. Try a smaller photo (your form data is kept).'
+      );
+    }
 
-      setUploadProgress(84);
-      setUploadStage(isArabic ? 'تجهيز المعاينة…' : 'Preparing preview…');
-
+    return await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (event) => {
-        if (typeof event.target?.result === 'string') {
-          setImageData(event.target.result);
-          setUploadProgress(100);
-          setUploadStage(isArabic ? 'تم تجهيز الصورة بنجاح' : 'Image ready to save');
-          setFormError('');
-        }
+        if (typeof event.target?.result === 'string') resolve(event.target.result);
+        else reject(new Error(isArabic ? 'تعذر قراءة الصورة.' : 'Could not read image.'));
       };
-      reader.onerror = () => {
+      reader.onerror = () => reject(new Error(isArabic ? 'تعذر قراءة الصورة.' : 'Could not read image.'));
+      reader.readAsDataURL(compressed!);
+    });
+  };
+
+  const loadImages = async (files: File[]) => {
+    const remainingSlots = maxImagesPerProduct - images.length;
+    if (remainingSlots <= 0) {
+      setFormError(
+        isArabic
+          ? `وصلت للحد الأقصى (${maxImagesPerProduct} صور لكل منتج). احذف صورة لإضافة أخرى.`
+          : `Maximum reached (${maxImagesPerProduct} images per product). Remove one to add another.`
+      );
+      return;
+    }
+
+    const batch = files.slice(0, remainingSlots);
+    const exceeded = files.length > remainingSlots;
+    const added: string[] = [];
+    let firstErr = '';
+
+    try {
+      setFormError('');
+      for (let i = 0; i < batch.length; i++) {
+        setUploadProgress(Math.round(((i + 0.4) / batch.length) * 100));
+        setUploadStage(
+          isArabic
+            ? `جارٍ تجهيز الصورة ${i + 1} من ${batch.length}…`
+            : `Preparing photo ${i + 1} of ${batch.length}…`
+        );
+        try {
+          const dataUrl = await compressImageFile(batch[i]);
+          added.push(dataUrl);
+        } catch (err: any) {
+          if (!firstErr) firstErr = err?.message || (isArabic ? 'تعذر فتح إحدى الصور.' : 'Could not open an image.');
+        }
+      }
+
+      if (added.length) {
+        setImages((prev) => [...prev, ...added].slice(0, maxImagesPerProduct));
+        setUploadProgress(100);
+        setUploadStage(
+          isArabic
+            ? `تم تجهيز ${added.length} صورة بنجاح`
+            : `Prepared ${added.length} photo(s)`
+        );
+      } else {
         setUploadProgress(0);
         setUploadStage('');
+      }
+
+      if (firstErr) {
+        setFormError(firstErr);
+      } else if (exceeded) {
         setFormError(
           isArabic
-            ? 'تعذر قراءة الصورة. جرّب ملفًا آخر (بياناتك محفوظة).'
-            : 'Could not read the image. Try another file.'
+            ? `تمت إضافة ${added.length} صورة فقط لأن الحد الأقصى هو ${maxImagesPerProduct} صور لكل منتج.`
+            : `Added ${added.length} photo(s) only — maximum is ${maxImagesPerProduct} images per product.`
         );
-      };
-      reader.readAsDataURL(compressed);
+      }
     } catch {
       setUploadProgress(0);
       setUploadStage('');
@@ -313,6 +356,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           : 'Could not open the image. Try another PNG, JPG, or WebP file.'
       );
     }
+  };
+
+  const moveImage = (fromIdx: number, toIdx: number) => {
+    setImages((prev) => {
+      if (toIdx < 0 || toIdx >= prev.length || fromIdx === toIdx) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
+
+  const removeImageAt = (idx: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
+    setFormError('');
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -335,8 +393,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       setFormError(isArabic ? 'يرجى تحديد سعر صالح للمنتج (أكبر من صفر)' : 'Please enter a valid price greater than zero');
       return;
     }
-    if (!imageData && !editingProduct) {
-      setFormError(isArabic ? 'يرجى رفع صورة المنتج أولًا' : 'Please upload a product image first');
+    if (images.length > maxImagesPerProduct) {
+      setFormError(
+        isArabic
+          ? `الحد الأقصى للصور هو ${maxImagesPerProduct} صور لكل منتج حسب الباقة.`
+          : `Maximum is ${maxImagesPerProduct} images per product.`
+      );
       return;
     }
 
@@ -351,7 +413,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           price: numPrice,
           category: category.trim() || defaultCat,
           description: description.trim(),
-          image_data: imageData,
+          image_data: images[0] || '',
+          images,
           is_available: isAvailable ? 1 : 0,
           badge: badge || null,
         });
@@ -362,7 +425,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           price: numPrice,
           category: category.trim() || defaultCat,
           description: description.trim(),
-          image_data: imageData,
+          image_data: images[0] || '',
+          images,
           is_available: isAvailable ? 1 : 0,
           badge: badge || null,
           dedupe: true,
@@ -700,12 +764,33 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             >
               {/* Mobile Thumbnail (Side) / Desktop Image (Top) */}
               <div className="relative w-28 sm:w-full shrink-0 sm:aspect-[4/3] bg-slate-100 dark:bg-slate-800 overflow-hidden sm:border-b border-slate-100 dark:border-slate-800">
-                <img
-                  src={p.image_data}
-                  alt={p.name}
-                  loading="lazy"
-                  className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                />
+                {(() => {
+                  const pImages = resolveProductImages(p);
+                  return (
+                    <>
+                      {pImages[0] ? (
+                        <img
+                          src={pImages[0]}
+                          alt={p.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-slate-400">
+                          <ImageIcon className="w-8 h-8" />
+                        </div>
+                      )}
+                      {pImages.length > 1 && (
+                        <span
+                          className={`absolute bottom-2 ${isArabic ? 'left-2' : 'right-2'} inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-950/75 text-white backdrop-blur-sm`}
+                        >
+                          <ImageIcon className="w-3 h-3" />
+                          <span>{pImages.length}</span>
+                        </span>
+                      )}
+                    </>
+                  );
+                })()}
                 <span
                   className={`absolute top-2 ${isArabic ? 'right-2' : 'left-2'} text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm ${
                     p.is_available ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-white'
@@ -878,52 +963,141 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </div>
               )}
 
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-4"
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-4 space-y-3"
                 onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
                 onDrop={(event) => {
                   event.preventDefault();
-                  const file = event.dataTransfer.files[0];
-                  if (file) void loadImage(file);
+                  const files = Array.from(event.dataTransfer.files || []);
+                  if (files.length) void loadImages(files);
                 }}
               >
-                <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-2.5">
-                  {t('product_image')} {!editingProduct && <span className="text-rose-500">*</span>}
-                </label>
-                <div className="flex items-center gap-3.5">
-                  <div className="w-20 h-20 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shrink-0">
-                    {imageData ? (
-                      <img src={imageData} alt={isArabic ? 'معاينة صورة المنتج' : 'Product image preview'} className="w-full h-full object-contain" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-400">
-                        <ImageIcon className="w-7 h-7" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      onChange={handleImageUpload}
-                      id="upload-product-img"
-                      className="hidden"
-                    />
-                    <label
-                      htmlFor="upload-product-img"
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-sky-50 text-xs font-black text-sky-700 dark:text-sky-300 cursor-pointer transition-colors"
-                    >
-                      <Upload className="w-4 h-4 shrink-0" />
-                      <span>{imageData ? (isArabic ? 'تغيير الصورة' : 'Change image') : t('choose_image')}</span>
-                    </label>
-                    <input type="file" id="capture-product-img" accept="image/*" capture="environment" onChange={handleImageUpload} className="sr-only peer" />
-                    <label htmlFor="capture-product-img" className="mt-2 inline-block cursor-pointer text-xs font-bold text-sky-700 underline peer-focus-visible:outline">
-                      {isArabic ? 'التقط صورة بالموبايل' : 'Take a photo'}
-                    </label>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
-                      {isArabic ? 'اسحب صورة هنا أو اخترها من جهازك (حتى ١٢ ميجابايت)' : 'Drop an image here or choose a file (up to 12 MB)'}
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                    {isArabic ? 'معرض صور المنتج (حتى ٣ صور)' : `Product Gallery (up to ${maxImagesPerProduct} photos)`}
+                  </label>
+                  <span className="rounded-full bg-sky-100 dark:bg-sky-950 px-2.5 py-0.5 text-[11px] font-black text-sky-800 dark:text-sky-300">
+                    {images.length} / {maxImagesPerProduct}
+                  </span>
                 </div>
+
+                {images.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {images.map((src, idx) => (
+                      <div
+                        key={`${idx}-${src.slice(0, 32)}`}
+                        className={`relative rounded-xl border overflow-hidden bg-white dark:bg-slate-900 ${
+                          idx === 0 ? 'border-[#0084d6] ring-2 ring-[#0084d6]/20' : 'border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        <div className="aspect-square w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+                          <img
+                            src={src}
+                            alt={isArabic ? `صورة المنتج ${idx + 1}` : `Product photo ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        {idx === 0 && (
+                          <span className="absolute top-1.5 start-1.5 inline-flex items-center gap-0.5 rounded-full bg-[#0084d6] px-1.5 py-0.5 text-[9.5px] font-black text-white shadow">
+                            <Star className="w-2.5 h-2.5 fill-current" />
+                            <span>{isArabic ? 'رئيسية' : 'Main'}</span>
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeImageAt(idx)}
+                          aria-label={isArabic ? `إزالة الصورة ${idx + 1}` : `Remove photo ${idx + 1}`}
+                          className="absolute top-1.5 end-1.5 h-6 w-6 rounded-full bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center shadow cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                        <div className="flex items-center justify-between gap-1 px-1.5 py-1 bg-white/95 dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveImage(idx, idx - 1)}
+                            aria-label={isArabic ? 'تقديم الصورة' : 'Move earlier'}
+                            className="h-6 w-6 rounded-md border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer"
+                          >
+                            {isArabic ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+                          </button>
+                          {idx > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => moveImage(idx, 0)}
+                              className="text-[10px] font-extrabold text-[#0084d6] hover:underline cursor-pointer"
+                            >
+                              {isArabic ? 'اجعلها رئيسية' : 'Set main'}
+                            </button>
+                          ) : (
+                            <span className="text-[10px] font-bold text-slate-400">#1</span>
+                          )}
+                          <button
+                            type="button"
+                            disabled={idx === images.length - 1}
+                            onClick={() => moveImage(idx, idx + 1)}
+                            aria-label={isArabic ? 'تأخير الصورة' : 'Move later'}
+                            className="h-6 w-6 rounded-md border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 disabled:opacity-30 cursor-pointer"
+                          >
+                            {isArabic ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    multiple
+                    disabled={images.length >= maxImagesPerProduct}
+                    onChange={handleImageUpload}
+                    id="upload-product-img"
+                    className="hidden"
+                  />
+                  <label
+                    htmlFor="upload-product-img"
+                    className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-black transition-colors ${
+                      images.length >= maxImagesPerProduct
+                        ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                        : 'border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-sky-50 text-sky-700 dark:text-sky-300 cursor-pointer'
+                    }`}
+                  >
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>
+                      {images.length >= maxImagesPerProduct
+                        ? (isArabic ? `اكتمل الحد (${maxImagesPerProduct} صور)` : `Limit reached (${maxImagesPerProduct})`)
+                        : images.length > 0
+                          ? (isArabic ? `إضافة صورة أخرى (${maxImagesPerProduct - images.length} متبقي)` : `Add another photo (${maxImagesPerProduct - images.length} left)`)
+                          : t('choose_image')}
+                    </span>
+                  </label>
+                  <input
+                    type="file"
+                    id="capture-product-img"
+                    accept="image/*"
+                    capture="environment"
+                    disabled={images.length >= maxImagesPerProduct}
+                    onChange={handleImageUpload}
+                    className="sr-only peer"
+                  />
+                  <label
+                    htmlFor="capture-product-img"
+                    className={`inline-flex min-h-[44px] items-center justify-center px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold ${
+                      images.length >= maxImagesPerProduct
+                        ? 'text-slate-400 cursor-not-allowed'
+                        : 'text-sky-700 dark:text-sky-300 bg-white dark:bg-slate-800 hover:bg-sky-50 cursor-pointer'
+                    }`}
+                  >
+                    {isArabic ? 'التقط بالموبايل' : 'Camera'}
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {isArabic
+                    ? `يمكنك رفع حتى ${maxImagesPerProduct} صور (PNG / JPG / WebP) وترتيبها، والصورة الأولى تظهر كصورة رئيسية.`
+                    : `Upload up to ${maxImagesPerProduct} photos (PNG / JPG / WebP) and reorder them. The first photo is the main cover.`}
+                </p>
 
                 {uploadProgress > 0 && (
                   <div className="mt-3 space-y-1">
