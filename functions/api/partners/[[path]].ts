@@ -2,6 +2,7 @@ import { managePublicAssessments } from '../../lib/public-assessments';
 import { growthContextFromCookies } from '../../../shared/growth-context';
 import { partnerReferralCode } from '../../../shared/partner-referral';
 import { activeInviter, friendSummary, validFriendCode } from '../../lib/partner-friends';
+import { partnerCustomerStores } from '../../lib/partner-customer-stores';
 import { adminEmployeeInviteTotals, ensureEmployeeInvites, validEmployeeInvite } from '../../lib/employee-partner-invites';
 import { academyLibrary } from '../../lib/academy-library';
 import { croPreviewEnv } from '../../../shared/cro-preview';
@@ -391,6 +392,8 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
       readCookie(request, 'daidar_employee_invite'),
       readCookie(request, 'daidar_friend_invite')
     );
+
+    if (path === 'customer-stores') return await partnerCustomerStores(request, env, partner, locale);
 
     // Explicitly block any partner-side tampering with level/commission rate (LEVEL-018)
     if (path === 'level' || path === 'commission-rate') {

@@ -31,6 +31,7 @@ import { AcademyLibrary } from './AcademyLibrary'
 import { PartnerAcademyView, type AcademyPayload } from './PartnerAcademyView'
 import { PartnerVerificationGate } from './PartnerVerificationGate'
 import { FriendInviteCard } from './FriendInviteCard'
+import { CustomerStores } from './CustomerStores'
 import { CalmPreloader } from '@/components/ui/CalmPreloader'
 
 type PartnerTab = 'overview' | 'journey' | 'academy' | 'tools' | 'notifications' | 'analytics'
@@ -437,6 +438,7 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
             </div>
           </section>
 
+          {journey.partner.status === 'active' && journey.partner.approval_status === 'approved' && <CustomerStores locale={locale} />}
           {journey.friend_invite && <FriendInviteCard invite={journey.friend_invite} ar={ar} />}
 
           <section className="flex flex-wrap gap-2 rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">

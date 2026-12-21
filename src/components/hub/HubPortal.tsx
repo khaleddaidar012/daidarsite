@@ -118,7 +118,24 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
     try {
       if (mode === 'reset') { const result = await api('password-reset', { email: form.get('email') }); setNotice(result.message || t.resetSent) }
       else if (mode === 'set-password') { await api('reset', { token: resetToken, password: form.get('password') }); setNotice(ar ? 'تم تحديث كلمة المرور. سجل الدخول الآن.' : 'Password updated. You can log in now.'); setMode('login'); setResetToken(''); history.replaceState({}, '', `/${locale}/hub`) }
-      else { const authResult=await api(mode === 'signup' ? 'signup' : 'login', { name: form.get('name'), email: form.get('email'), password: form.get('password'), link_identity:form.has('link_identity') }); if(authResult.loginSystem==='store'){const q=new URLSearchParams(location.search);location.assign(q.has('ecosystem_resume')?'/api/ecosystem/continue':safeHubReturn(q.get('return_to'))||`/${locale}/hub/stores?view=store_owner`);return} if(entry==='login'){const q=new URLSearchParams(location.search);location.assign(q.has('ecosystem_resume')?'/api/ecosystem/continue':safeHubReturn(q.get('return_to'))||`/${locale}/hub/dashboard`);return} await loadAccount(); setShowAccount(false) }
+      else {
+        if (form.has('new_password') && form.get('new_password') !== form.get('confirm_password')) {
+          throw new Error(ar ? 'كلمتا المرور الجديدتان غير متطابقتين.' : 'New passwords do not match.')
+        }
+        const authResult = await api(mode === 'signup' ? 'signup' : 'login', {
+          name: form.get('name'), email: form.get('email'), password: form.get('password'),
+          link_identity: form.has('link_identity'), new_password: form.get('new_password') ?? undefined,
+        })
+        if (authResult.requiresStorePassword) return 'store-password'
+        if (authResult.loginSystem === 'store' || entry === 'login') {
+          const q = new URLSearchParams(location.search)
+          const fallback = authResult.loginSystem === 'store' ? `/${locale}/hub/stores?view=store_owner` : `/${locale}/hub/dashboard`
+          location.assign(q.has('ecosystem_resume') ? '/api/ecosystem/continue' : safeHubReturn(q.get('return_to')) || fallback)
+          return
+        }
+        await loadAccount()
+        setShowAccount(false)
+      }
     } catch (e) { setError(e instanceof Error ? e.message : t.error) } finally { setBusy(false) }
   }
 
@@ -252,6 +269,8 @@ function HubDiscovery({ ar, user, order, onChoose, onAccount, onServices }: { ar
 }
 
 function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, locale = 'ar' }: any) {
+  const [handover, setHandover] = useState(false)
+  useEffect(() => { setHandover(false) }, [mode])
   const [tag, setTag] = useState(0)
   const [showLegacyOption, setShowLegacyOption] = useState(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('ecosystem_link')
@@ -385,7 +404,9 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
           </>
         )}
 
-        <form className="space-y-4" onSubmit={submitAuth}>
+        <form className="space-y-4" onSubmit={async event => {
+          if (await submitAuth(event) === 'store-password') setHandover(true)
+        }}>
           {mode === 'signup' && (
             <Field
               label={t.name}
@@ -407,6 +428,7 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
             <Field
               label={mode === 'login' ? (ar ? 'البريد الإلكتروني أو اسم المستخدم' : 'Email or username') : t.email}
               name="email"
+              onChange={() => setHandover(false)}
               type={mode === 'login' ? 'text' : 'email'}
               autoComplete="username"
               dir="ltr"
@@ -418,7 +440,7 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
 
           {mode !== 'reset' && (
             <Field
-              label={mode === 'set-password' ? (ar ? 'كلمة المرور الجديدة' : 'New password') : t.password}
+              label={handover ? (ar ? 'كلمة المرور المؤقتة' : 'Temporary password') : mode === 'set-password' ? (ar ? 'كلمة المرور الجديدة' : 'New password') : t.password}
               name="password"
               type="password"
               icon={<KeyRound size={18} />}
@@ -429,7 +451,18 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
             />
           )}
 
-          {mode === 'login' && (
+          {mode === 'login' && handover && (
+            <div className="space-y-4">
+              <p role="status" className="rounded-xl bg-sky-50 p-3 text-sm leading-6 text-sky-900">
+                {ar ? 'أول دخول لمتجرك. اختار كلمة مرور خاصة بيك من ١٢ حرف على الأقل. بعدها كلمة المرور المؤقتة هتتوقف.' : 'First store login. Choose a private password of at least 12 characters. Your temporary password will stop working.'}
+              </p>
+              <Field label={ar ? 'كلمة المرور الجديدة' : 'New password'} name="new_password" type="password"
+                required minLength={12} maxLength={256} autoComplete="new-password" autoFocus icon={<KeyRound size={18} />} />
+              <Field label={ar ? 'تأكيد كلمة المرور الجديدة' : 'Confirm new password'} name="confirm_password" type="password"
+                required minLength={12} maxLength={256} autoComplete="new-password" icon={<KeyRound size={18} />} />
+            </div>
+          )}
+          {mode === 'login' && !handover && (
             showLegacyOption ? (
               <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs leading-6 text-slate-600 transition hover:border-slate-300">
                 <input
@@ -473,7 +506,7 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
             disabled={busy}
             className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-l from-[#0284C7] to-[#0B4F78] px-5 py-3.5 text-sm font-black text-white shadow-lg shadow-sky-700/20 transition hover:from-[#0369A1] hover:to-[#083B5C] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
           >
-            <span>{busy ? t.saving : mode === 'reset' ? t.send : t.continue}</span>
+            <span>{busy ? t.saving : handover ? (ar ? 'حفظ ودخول المتجر' : 'Save and open store') : mode === 'reset' ? t.send : t.continue}</span>
             <LogIn size={18} />
           </button>
         </form>

@@ -50,7 +50,7 @@ async function fixture() {
       VALUES (?,?,?,?,?,?,?)`).run(key, 'hub:' + key, email, 'Partner ' + key, 'DP-' + key.repeat(6),
         key === 'D' ? 'suspended' : 'active', key === 'C' ? 'pending_approval' : 'approved')
   }
-  return { db, hash, handle: (request, config = {}) => onRequest({ request, env: { DB, ...config } }) }
+  return { db, DB, hash, handle: (request, config = {}) => onRequest({ request, env: { DB, ...config } }) }
 }
 
 async function test() {
@@ -98,5 +98,5 @@ async function test() {
   console.log('PASS partner referral visits: validation, consent, self, session deduplication, origin/owner isolation, Cairo day, no commission')
   db.close()
 }
-module.exports = { fixture }
+module.exports = { fixture, load }
 if (require.main === module) test().catch(error => { console.error(error); process.exitCode = 1 })

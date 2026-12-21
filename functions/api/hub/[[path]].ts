@@ -5,7 +5,7 @@ import { BASIC_ACTIVITIES, BASIC_MONTHLY_PRICE, normalizeTransferPhone, validTra
 import { hash, json, sameOrigin, type Env } from '../../lib/store'
 import { ecoLogin, ecoLogout, ecoRead, ecoRevokeLocal, ecoUser, ecosystem } from '../../../shared/ecosystem'
 import { hubAdapter, hubEcoUser } from '../../lib/ecosystem'
-import {passwordMatches,newSession,type Actor} from '../../../matjari/lib/auth'
+import {passwordMatches, passwordHash as merchantPasswordHash, partnerTemporaryPrefix, newSession, type Actor} from '../../../matjari/lib/auth'
 import {syncStoreResource} from '../../../matjari/lib/ecosystem'
 
 const encoder = new TextEncoder()
@@ -116,7 +116,11 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
       const storeMatches:Actor[]=[]
       if(identifier&&password&&env.ECOSYSTEM_DB&&env.ECOSYSTEM_STORE_DB){
         const candidates=await env.ECOSYSTEM_STORE_DB.prepare("SELECT * FROM users WHERE (role='merchant' OR (role='super_admin' AND id=?)) AND (username=? OR (length(email)>0 AND email=? COLLATE NOCASE)) LIMIT 3").bind(env.ECOSYSTEM_OWNER_LOCAL_ID||'',identifier,email).all<Actor>()
-        for(const candidate of candidates.results||[])if(await passwordMatches(password,candidate.password))storeMatches.push(candidate)
+        for (const candidate of candidates.results || []) {
+          const credential = candidate.role === 'merchant' && candidate.password?.startsWith(partnerTemporaryPrefix)
+            ? candidate.password.slice(partnerTemporaryPrefix.length) : candidate.password
+          if (await passwordMatches(password, credential)) storeMatches.push(candidate)
+        }
       }
       // Never guess which owner to use or merge accounts by a matching email.
       if(storeMatches.length>1)return json({error:'بيانات الدخول تطابق أكثر من حساب. استخدم اسم مستخدم المتجر المميز أو راجع الإدارة لربط الحسابات بأمان.'},409)
@@ -129,6 +133,19 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
       if(storeMatches.length===1){
         const merchant=storeMatches[0]
         if(merchant.is_active!==1)return json({error:'الحساب موقوف. تواصل مع الإدارة.'},403)
+        if (merchant.password.startsWith(partnerTemporaryPrefix)) {
+          if (body.link_identity === true) return json({ error: 'أكمل أول دخول للمتجر قبل ربط الحسابات.' }, 409)
+          if (body.new_password === undefined) return json({ requiresStorePassword: true })
+          const next = str(body.new_password, 256, false)
+          if (next.trim().length < 12 || next.trim() === password.trim() || next === merchant.username) {
+            return json({ error: 'اختر كلمة مرور شخصية مختلفة عن المؤقتة وعن اسم المستخدم، من ١٢ إلى ٢٥٦ حرفًا.' }, 422)
+          }
+          // Only one concurrent handover may consume this temporary password.
+          const changed = await env.ECOSYSTEM_STORE_DB!.prepare(
+            "UPDATE users SET password=?,updated_at=datetime('now') WHERE id=? AND password=? AND is_active=1 AND role='merchant' RETURNING id"
+          ).bind(await merchantPasswordHash(next), merchant.id, merchant.password).first()
+          if (!changed) return json({ error: 'تم تغيير بيانات الدخول. سجّل الدخول من جديد.' }, 409)
+        }
         const cookie=await newSession(env.ECOSYSTEM_STORE_DB!,merchant,env,request,body.link_identity===true)
         if(merchant.store_id)await syncStoreResource({...env,DB:env.ECOSYSTEM_STORE_DB!},merchant.store_id)
         return json({success:true,loginSystem:'store'},200,{'Set-Cookie':cookie})

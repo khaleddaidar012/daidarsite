@@ -2,6 +2,9 @@ import { ecoUser, ecoLocalId, ecoLogin, type EcoEnv } from '../../shared/ecosyst
 type DB = { prepare(sql: string): any; batch(statements: any[]): Promise<unknown> };
 export type Actor = { id: string; username: string; email: string; role: string; store_id: string | null; is_active: number; password: string };
 export const cookieName = '__Host-matjari_session';
+// Only the Hub first-login flow can exchange this credential for a permanent password.
+// The normal Matjari password verifier deliberately rejects marked credentials.
+export const partnerTemporaryPrefix = 'partner-temporary:';
 const hex = (bytes: Uint8Array) => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
 export async function digest(value: string) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))));
