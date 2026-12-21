@@ -178,6 +178,7 @@ export function SoftwareNeedsTool({ locale }: { locale: Locale }) {
         <div className="flex flex-wrap gap-3 pt-2">
           <Link
             href={recommendation.href}
+            data-tool-event={recommendation.href === `/${locale}/hub/stores` ? 'matjari' : 'request'}
             className="inline-flex items-center rounded-xl bg-[#0099DC] hover:bg-[#0086c4] px-5 py-2.5 text-sm font-extrabold text-white"
           >
             {isAr ? recommendation.ctaAr : recommendation.ctaEn}
