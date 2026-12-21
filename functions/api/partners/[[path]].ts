@@ -1,6 +1,7 @@
 import { managePublicAssessments } from '../../lib/public-assessments';
 import { growthContextFromCookies } from '../../../shared/growth-context';
 import { partnerReferralCode } from '../../../shared/partner-referral';
+import { activeInviter, friendSummary, validFriendCode } from '../../lib/partner-friends';
 import { adminEmployeeInviteTotals, ensureEmployeeInvites, validEmployeeInvite } from '../../lib/employee-partner-invites';
 import { academyLibrary } from '../../lib/academy-library';
 import { croPreviewEnv } from '../../../shared/cro-preview';
@@ -266,12 +267,23 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
         const body = (await request.json().catch(() => ({}))) as any;
         const partnerId = qualifyMatch[1];
         const customerGlobalUserId = String(body.customer_global_user_id || '').trim();
-        const paymentId = String(body.payment_id || `pay-${crypto.randomUUID().slice(0, 8)}`).trim();
+        const paymentId = String(body.payment_id || '').trim();
         const grossAmount = Number(body.gross_amount || 0);
-        if (!customerGlobalUserId || !Number.isFinite(grossAmount) || grossAmount <= 0) {
+        if (!paymentId || !customerGlobalUserId || !Number.isFinite(grossAmount) || grossAmount <= 0) {
           return json({ error: 'بيانات العميل أو المبلغ غير صالحة' }, 400);
         }
+        // The previous route wrote a confirmed commission before checking tests and pending sales.
+        if (body.payment_confirmed !== true || body.refund_window_elapsed !== true || body.is_test_account) {
+          return json({ error: 'يلزم تأكيد دفعة حقيقية وانتهاء فترة المراجعة قبل اعتماد العمولة.' }, 400);
+        }
+        const owner = await db.prepare('SELECT global_user_id,email FROM partners WHERE id=?')
+          .bind(partnerId).first<{global_user_id:string; email:string}>();
+        if (!owner || owner.global_user_id === customerGlobalUserId ||
+            owner.email.trim().toLowerCase() === String(body.customer_email || '').trim().toLowerCase()) {
+          return json({ error: 'بيانات الشريك أو العميل غير مؤهلة.' }, 400);
+        }
         const commRes = await recordPartnerCommission(db, {
+          eligibleForFriendReward: true,
           partnerId,
           customerGlobalUserId,
           serviceKey: String(body.service_key || 'matjari'),
@@ -281,6 +293,7 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
           currency: String(body.currency || 'EGP'),
           entitlementEndAt: body.entitlement_end_at || null,
         });
+        if (!commRes.recorded) return json({ success: false, commission: commRes }, commRes.reason === 'payment_conflict' ? 409 : 400);
         const qualRes = await qualifyPartnerCustomer(db, {
           partnerId,
           customerGlobalUserId,
@@ -331,6 +344,22 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
       return json({ error: 'مسار الإدارة غير موجود' }, 404);
     }
 
+    if (method === 'GET' && path.startsWith('friend/')) {
+      const code = path.slice('friend/'.length);
+      if (!validFriendCode(code)) return json({ error: 'رابط الدعوة غير صالح.' }, 404);
+      await ensurePartnersLevelsSchema(db);
+      if (!await activeInviter(db, code)) return json({ error: 'الدعوة غير متاحة.' }, 404);
+      const existing = readCookie(request, 'daidar_friend_invite');
+      const destination = '/' + locale + '/hub/partners';
+      const identity = await resolvePartnerIdentity(request, env);
+      const location = identity ? destination : '/' + locale + '/hub/login?' + new URLSearchParams({ mode: 'signup', return_to: destination });
+      const headers = new Headers({ Location: location, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+      if (!validFriendCode(existing) || !await activeInviter(db, existing)) {
+        headers.set('Set-Cookie', `daidar_friend_invite=${code}; Path=/api/partners; HttpOnly; SameSite=Lax; Max-Age=2592000${url.protocol === 'https:' ? '; Secure' : ''}`);
+      }
+      return new Response(null, { status: 302, headers });
+    }
+
     if (method === 'GET' && path.startsWith('invite/')) {
       const code = path.slice('invite/'.length);
       if (!validEmployeeInvite(code)) return json({ error: 'رابط الإحالة غير صالح.' }, 404);
@@ -359,7 +388,8 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
       },
       url.origin,
       locale,
-      readCookie(request, 'daidar_employee_invite')
+      readCookie(request, 'daidar_employee_invite'),
+      readCookie(request, 'daidar_friend_invite')
     );
 
     // Explicitly block any partner-side tampering with level/commission rate (LEVEL-018)
@@ -436,7 +466,11 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
 
     if (path === 'journey' && method === 'GET') {
       const journey = await getPartnerJourneyPayload(db, partner, url.origin);
-      return json({ success: true, is_platform_admin: identity.isPlatformAdmin, ...journey });
+      const friend_invite = partner.status === 'active' && partner.approval_status === 'approved'
+        ? await friendSummary(db, partner.id, url.origin, locale) : null;
+      const clearInvite = readCookie(request, 'daidar_friend_invite');
+      return json({ success: true, is_platform_admin: identity.isPlatformAdmin, ...journey, friend_invite }, 200,
+        clearInvite ? { 'Set-Cookie': 'daidar_friend_invite=; Path=/api/partners; HttpOnly; SameSite=Lax; Max-Age=0' } : {});
     }
 
     if (path === 'notifications/read' && method === 'POST') {

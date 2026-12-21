@@ -30,6 +30,7 @@ import {
 import { AcademyLibrary } from './AcademyLibrary'
 import { PartnerAcademyView, type AcademyPayload } from './PartnerAcademyView'
 import { PartnerVerificationGate } from './PartnerVerificationGate'
+import { FriendInviteCard } from './FriendInviteCard'
 import { CalmPreloader } from '@/components/ui/CalmPreloader'
 
 type PartnerTab = 'overview' | 'journey' | 'academy' | 'tools' | 'notifications' | 'analytics'
@@ -435,6 +436,8 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
               </div>
             </div>
           </section>
+
+          {journey.friend_invite && <FriendInviteCard invite={journey.friend_invite} ar={ar} />}
 
           <section className="flex flex-wrap gap-2 rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <a className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white" href={demoUrl}><ExternalLink size={17} />{ar ? "رابط متجر تجريبي" : "Open demo store"}</a>

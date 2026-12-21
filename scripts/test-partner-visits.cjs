@@ -50,7 +50,7 @@ async function fixture() {
       VALUES (?,?,?,?,?,?,?)`).run(key, 'hub:' + key, email, 'Partner ' + key, 'DP-' + key.repeat(6),
         key === 'D' ? 'suspended' : 'active', key === 'C' ? 'pending_approval' : 'approved')
   }
-  return { db, handle: request => onRequest({ request, env: { DB } }) }
+  return { db, hash, handle: (request, config = {}) => onRequest({ request, env: { DB, ...config } }) }
 }
 
 async function test() {

@@ -1,5 +1,6 @@
 import { employeeInviteAttribution, ensureEmployeeInvites, validEmployeeInvite } from './employee-partner-invites';
 import type { Database } from './store';
+import { friendSchema, attributeFriend, validFriendCode, creditFriendReward, reverseFriendReward } from './partner-friends';
 import {
   DEFAULT_PARTNER_LEVELS,
   DEFAULT_PARTNER_SETTINGS,
@@ -164,6 +165,7 @@ export async function ensurePartnersLevelsSchema(db: D1Like): Promise<void> {
         updated_at TEXT DEFAULT (datetime('now'))
       )
     `),
+    ...friendSchema.map(sql => db.prepare(sql)),
     db.prepare(`
       CREATE TABLE IF NOT EXISTS partner_level_history (
         id TEXT PRIMARY KEY,
@@ -380,7 +382,8 @@ export async function getOrCreatePartnerProfile(
   identity: { globalUserId: string; email: string; name: string; country?: string; isPlatformAdmin?: boolean },
   origin: string,
   locale: 'ar' | 'en' = 'ar',
-  invitationCode = ''
+  invitationCode = '',
+  friendCode = ''
 ): Promise<PartnerProfile> {
   await ensurePartnersLevelsSchema(db);
   const existing = await db
@@ -453,6 +456,7 @@ export async function getOrCreatePartnerProfile(
         latestRv?.id || 'rv-1'
       ),
     ...(attribution ? [attribution(inviteDb, partnerId, invitationCode)] : []),
+    ...(!isAdmin && validFriendCode(friendCode) ? [attributeFriend(inviteDb, partnerId, friendCode)] : []),
   ]);
 
   const created = await db
@@ -760,6 +764,7 @@ export async function recordPartnerCommission(
     paymentId: string;
     paymentType: 'initial' | 'renewal';
     grossAmount: number;
+    eligibleForFriendReward?: boolean;
     currency?: string;
     entitlementEndAt?: string | null;
   }
@@ -826,17 +831,19 @@ export async function recordPartnerCommission(
 
   const commissionAmount = Math.round(input.grossAmount * (appliedRate / 100) * 100) / 100;
   const idemKey = `comm:${input.partnerId}:${input.paymentId}`;
-  const res = await db
+  const commissionId = `pcm-${crypto.randomUUID()}`;
+  const insert = db
     .prepare(`
       INSERT OR IGNORE INTO partner_commissions (
         id, idempotency_key, partner_id, customer_global_user_id, service_key,
         payment_id, payment_type, gross_amount, commission_rate, commission_amount,
         currency, level_id, level_number, rule_version_id, rate_source,
         entitlement_end_at, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed')
+      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed'
+        WHERE NOT EXISTS (SELECT 1 FROM partner_commissions WHERE payment_id = ?)
     `)
     .bind(
-      `pcm-${crypto.randomUUID().slice(0, 12)}`,
+      commissionId,
       idemKey,
       input.partnerId,
       input.customerGlobalUserId,
@@ -851,13 +858,24 @@ export async function recordPartnerCommission(
       currentLevel.level_number,
       latestRv?.id || 'rv-1',
       rateSource,
-      preservedEntitlementEnd
-    )
-    .run();
+      preservedEntitlementEnd,
+      input.paymentId
+    );
+  const [res] = await db.batch([
+    insert,
+    ...(input.eligibleForFriendReward ? [creditFriendReward(db as Database, commissionId)] : []),
+  ]);
 
   const inserted = Number(res.meta?.changes ?? (res as any).changes ?? 0);
   if (!inserted) {
-    return { recorded: true, deduplicated: true, commissionAmount, appliedRate };
+    const original = await db.prepare(`SELECT commission_amount, commission_rate FROM partner_commissions
+      WHERE payment_id=? AND partner_id=? AND customer_global_user_id=? AND status IN ('confirmed','paid')
+        AND gross_amount=? AND currency=? AND payment_type=? AND service_key=?`)
+      .bind(input.paymentId, input.partnerId, input.customerGlobalUserId, input.grossAmount,
+        input.currency || 'EGP', input.paymentType, input.serviceKey)
+      .first<{commission_amount:number;commission_rate:number}>();
+    if (!original) return { recorded: false, reason: 'payment_conflict' };
+    return { recorded: true, deduplicated: true, commissionAmount: original.commission_amount, appliedRate: original.commission_rate };
   }
   return { recorded: true, deduplicated: false, commissionAmount, appliedRate };
 }
@@ -882,6 +900,7 @@ export async function handleCommissionRefundOrCancel(
     db
       .prepare("UPDATE partner_commissions SET status = ?, refund_reason = ?, updated_at = datetime('now') WHERE payment_id = ?")
       .bind(input.status, input.reason, input.paymentId),
+    reverseFriendReward(db as Database, input.paymentId),
     db
       .prepare(`
         UPDATE partner_qualified_customers
