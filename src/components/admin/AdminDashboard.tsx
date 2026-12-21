@@ -11,7 +11,8 @@ import './admin.css'
 import HubAdminManager from './HubAdminManager'
 import D1UsageDashboard from './D1UsageDashboard'
 import PasswordVault from './PasswordVault'
-import { KeyRound } from 'lucide-react'
+import { ChartPie, KeyRound } from 'lucide-react'
+import { readToolFilters, toolReportHref } from '@/lib/free-tool-report'
 import AdminNotifications from './AdminNotifications'
 import { CalmPreloader } from '@/components/ui/CalmPreloader'
 import ArticleEditorManager from '@/components/shared/ArticleEditorManager'
@@ -22,7 +23,7 @@ import SeoCenterManager from './SeoCenterManager'
 import { FreeToolNotifications, FreeToolReport } from './FreeToolAnalytics'
 
 const sections = [
-  { id: 'free-tools', label: 'إحصائيات الخدمات المجانية', icon: LayoutDashboard, detail: 'زيارات الأدوات واستخدامها والضغطات التسويقية' },
+  { id: 'free-tools', label: 'إحصائيات الخدمات المجانية', icon: ChartPie, detail: 'زيارات الأدوات واستخدامها والضغطات التسويقية' },
   {id:'crm',label:'CRM · متابعة العملاء',icon:Users,detail:'العملاء المحتملون والتعاقدات وصلاحيات الفريق'},
   { id: 'passwords', label: 'كلمات مرور', icon: KeyRound, detail: 'حسابات المشاريع وكلمات المرور' },
   { id: 'chat', label: 'شات الموظفين', icon: MessageCircle, detail: 'المحادثات الخاصة ومجموعات الفريق' },
@@ -61,14 +62,45 @@ export default function AdminDashboard() {
   const [unreadMessageIds, setUnreadMessageIds] = useState<Set<string>>(new Set())
   const [openMessageIds, setOpenMessageIds] = useState<Set<string>>(new Set())
   const [activeSection, setActiveSection] = useState<Section>('overview')
+  const [filters, setFilters] = useState({ tool: '', days: 7 })
+  const [reportVersion, setReportVersion] = useState(0)
+  function syncLocation() {
+    const params = new URLSearchParams(window.location.search)
+    const section = sections.find(({ id }) => id === params.get('section'))?.id ?? 'overview'
+    setActiveSection(section)
+    if (section === 'free-tools') setFilters(readToolFilters(params))
+    setError('')
+    setNotice('')
+  }
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get('section')
-    if (sections.some(section => section.id === requested)) setActiveSection(requested as Section)
+    syncLocation()
+    window.addEventListener('popstate', syncLocation)
+    return () => window.removeEventListener('popstate', syncLocation)
   }, [])
-  const [selectedTool, setSelectedTool] = useState('')
-  function navigate(section: Section) {
-    const url = new URL(window.location.href); url.searchParams.set('section', section); window.history.replaceState({}, '', url)
-    setActiveSection(section); setError(''); setNotice(''); window.scrollTo({ top: 0, behavior: 'smooth' })
+  function navigate(section: Section, tool = '', period = 7) {
+    const url = new URL(window.location.href)
+    if (section === 'free-tools') {
+      url.search = new URL(toolReportHref(tool, period), url).search
+    } else {
+      if (activeSection === 'free-tools') {
+        url.searchParams.delete('tool')
+        url.searchParams.delete('days')
+      }
+      url.searchParams.set('section', section)
+    }
+    url.hash = ''
+    if (url.href !== window.location.href) {
+      if (section === 'free-tools' || activeSection === 'free-tools') window.history.pushState({}, '', url)
+      else window.history.replaceState({}, '', url)
+    }
+    syncLocation()
+    if (activeSection !== section || section !== 'free-tools') window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  function openToolNotification(slug: string) {
+    // The inbox covers seven days, even if the previous report showed only today.
+    navigate('free-tools', slug)
+    if (activeSection === 'free-tools') window.scrollTo({ top: 0 })
+    setReportVersion(version => version + 1)
   }
   const handleError = (e: Error & { status?: number }) => { setError(e.message); if (e.status === 401) setSession(null) }
   useEffect(() => { api('session').then(data => setSession(data.email)).catch(e => { if (e.status !== 401) setError(e.message) }).finally(() => setLoading(false)) }, [])
@@ -107,13 +139,13 @@ export default function AdminDashboard() {
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true); setError('')
     const data = new FormData(e.currentTarget)
-    try { await api('login', 'POST', { email: data.get('email'), password: data.get('password') }); setSession(String(data.get('email'))) } catch (e) { handleError(e as Error) } finally { setBusy(false) }
+    try { await api('login', 'POST', { email: data.get('email'), password: data.get('password') }); syncLocation(); setSession(String(data.get('email'))) } catch (e) { handleError(e as Error) } finally { setBusy(false) }
   }
   const input = 'w-full rounded-xl border border-slate-300 bg-white text-slate-900 p-3 focus:outline-none focus:ring-2 focus:ring-sky-500'
   const button = 'rounded-xl bg-sky-600 text-white px-5 py-3 font-bold disabled:opacity-50 hover:bg-sky-700'
   if (loading) return <CalmPreloader locale="ar" brand="daidar" fullScreen title="جارٍ تحميل لوحة الإدارة" subtitle="يتم تجهيز إحصائياتك وأدواتك…" />
   return <main dir="rtl" className="admin-workspace min-h-screen text-slate-900">
-    <header className="admin-topbar"><div className="admin-topbar-inner"><a href="/admin" className="admin-brand"><img src="/logo.png" alt="دعيدر" /><span>دعيدر<span className="admin-brand-caption">مساحة الإدارة</span></span></a>{session && <nav aria-label="أقسام لوحة الإدارة" className="admin-nav">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-tooltip={label} aria-label={label} aria-current={activeSection === id ? 'page' : undefined} onClick={() => navigate(id)} className={[activeSection === id ? 'active' : '',id==='crm'?'crm-nav-button':''].join(' ')}><Icon size={19} /><span className="admin-nav-label">{label}</span>{id === 'chat' && <ChatUnreadBadge className="admin-unread-badge"/>}{id === 'messages' && unreadMessages > 0 && <span className="admin-unread-badge" aria-label={`${unreadMessages} رسالة غير مقروءة`}>{unreadMessages > 99 ? '99+' : unreadMessages.toLocaleString('ar-EG')}</span>}</button>)}</nav>}<div className="admin-header-actions"><a href="/ar/hub/admin" className="admin-hub-link"><Blocks size={17} /><span>إدارة Hub</span></a><a href="/ar" target="_blank" rel="noreferrer" title="عرض الموقع" aria-label="عرض الموقع"><ExternalLink size={18} /></a>{session && <AdminNotifications onNavigate={navigate} />}{session && <FreeToolNotifications onOpen={(slug) => { setSelectedTool(slug); navigate("free-tools") }} />}{session && <button title="تسجيل الخروج" aria-label="تسجيل الخروج" disabled={busy} onClick={async () => { setBusy(true); try { await api('logout', 'POST'); setSession(null); setActiveSection('overview'); setStats([]); setMessages([]) } catch (e) { handleError(e as Error) } finally { setBusy(false) } }}><LogOut size={18} /></button>}</div></div></header>
+    <header className="admin-topbar"><div className="admin-topbar-inner"><a href="/admin" className="admin-brand"><img src="/logo.png" alt="دعيدر" /><span>دعيدر<span className="admin-brand-caption">مساحة الإدارة</span></span></a>{session && <nav aria-label="أقسام لوحة الإدارة" className="admin-nav">{sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-tooltip={label} aria-label={label} aria-current={activeSection === id ? 'page' : undefined} onClick={() => navigate(id)} className={[activeSection === id ? 'active' : '',id==='crm'?'crm-nav-button':''].join(' ')}><Icon size={19} /><span className="admin-nav-label">{label}</span>{id === 'chat' && <ChatUnreadBadge className="admin-unread-badge"/>}{id === 'messages' && unreadMessages > 0 && <span className="admin-unread-badge" aria-label={`${unreadMessages} رسالة غير مقروءة`}>{unreadMessages > 99 ? '99+' : unreadMessages.toLocaleString('ar-EG')}</span>}</button>)}</nav>}<div className="admin-header-actions"><a href="/ar/hub/admin" className="admin-hub-link"><Blocks size={17} /><span>إدارة Hub</span></a><a href="/ar" target="_blank" rel="noreferrer" title="عرض الموقع" aria-label="عرض الموقع"><ExternalLink size={18} /></a>{session && <AdminNotifications onNavigate={navigate} />}{session && <FreeToolNotifications onOpen={openToolNotification} />}{session && <button title="تسجيل الخروج" aria-label="تسجيل الخروج" disabled={busy} onClick={async () => { setBusy(true); try { await api('logout', 'POST'); setSession(null); setActiveSection('overview'); setStats([]); setMessages([]) } catch (e) { handleError(e as Error) } finally { setBusy(false) } }}><LogOut size={18} /></button>}</div></div></header>
     <div className="admin-content max-w-6xl mx-auto">
       {error && <p role="alert" className="p-4 rounded-xl bg-red-50 text-red-700 mb-5">{error}</p>}
       {notice && <p role="status" className="p-4 rounded-xl bg-green-50 text-green-700 mb-5">{notice}</p>}
@@ -136,7 +168,8 @@ export default function AdminDashboard() {
         {activeSection === 'chat' && <StaffChat/>}
         {activeSection === 'passwords' && <PasswordVault />}
         {activeSection === 'crm' && <CrmManager scope="admin"/>}
-        {activeSection === 'free-tools' && <FreeToolReport selected={selectedTool} onSelect={setSelectedTool} />}
+        {activeSection === 'free-tools' && <FreeToolReport key={reportVersion} selected={filters.tool} days={filters.days}
+          onSelect={(slug, period) => navigate('free-tools', slug, period)} />}
         {activeSection === 'articles' && <ArticleEditorManager scope="admin" onUnauthorized={() => setSession(null)} />}
         {activeSection === 'reviews' && <ReviewsManager onUnauthorized={() => setSession(null)} />}
         {activeSection === 'seo' && <SeoCenterManager onUnauthorized={() => setSession(null)} onOpenArticles={() => navigate('articles')} />}

@@ -92,6 +92,19 @@ async function test() {
   assert.equal((await call('session', 'GET', undefined, cookie)).status, 200)
   {
   const freeToolEvents = load('functions/api/free-tool-events.ts').onRequest
+  const { readToolFilters, toolReportHref, publicToolHref } = load('src/lib/free-tool-report.ts')
+  const { FREE_TOOLS, FREE_TOOLS_HUB_SLUG } = load('src/data/tools.ts')
+  for (const tool of ['', FREE_TOOLS_HUB_SLUG, ...FREE_TOOLS.map(item => item.slug)]) {
+    for (const days of [1, 7, 30, 90]) {
+      const url = new URL(toolReportHref(tool, days), 'https://test.example')
+      assert.equal(url.pathname, '/admin')
+      assert.equal(url.searchParams.get('section'), 'free-tools')
+      assert.deepEqual(readToolFilters(url.searchParams), { tool, days })
+    }
+  }
+  assert.equal(publicToolHref(FREE_TOOLS_HUB_SLUG), '/ar/tools')
+  assert.equal(publicToolHref('discount-calculator'), '/ar/tools/discount-calculator')
+  assert.deepEqual(readToolFilters(new URLSearchParams('tool=unknown&days=-7')), { tool: '', days: 7 })
   const slug = 'discount-calculator'
   const session = crypto.randomUUID()
   const emitTool = (kind, { allowed = true, origin = 'https://test.example', id = session, tool = slug } = {}) =>
