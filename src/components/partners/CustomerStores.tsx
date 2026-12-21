@@ -6,7 +6,10 @@ import { storeOwnerLoginUrl } from '../../../shared/hub-navigation'
 
 type CreatedStore = { name: string; username: string }
 
-export function CustomerStores({ locale }: { locale: 'ar' | 'en' }) {
+export function CustomerStores({ locale, reveal }: {
+  locale: 'ar' | 'en'
+  reveal?: boolean
+}) {
   const ar = locale === 'ar'
   const t = (arabic: string, english: string) => ar ? arabic : english
   const [open, setOpen] = useState(false)
@@ -21,6 +24,10 @@ export function CustomerStores({ locale }: { locale: 'ar' | 'en' }) {
   const loginUrl = typeof window === 'undefined' ? '' : window.location.origin + storeOwnerLoginUrl(locale)
   const field = 'mt-2 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal focus:border-sky-600 focus:ring-2 focus:ring-sky-200 dark:border-slate-600 dark:bg-slate-950'
   const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-sky-700 px-5 py-2 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-60'
+
+  useEffect(() => {
+    if (reveal) setOpen(true)
+  }, [reveal])
 
   useEffect(() => {
     if (!open) return
@@ -69,7 +76,7 @@ export function CustomerStores({ locale }: { locale: 'ar' | 'en' }) {
     catch { setError(t('حدّد رابط الدخول وانسخه يدويًا.', 'Select and copy the login link manually.')) }
   }
 
-  return <section className="rounded-3xl border border-sky-200 bg-white p-5 shadow-sm dark:border-sky-900 dark:bg-slate-900 sm:p-6">
+  return <section id="client-stores" className="rounded-3xl border border-sky-200 bg-white p-5 shadow-sm dark:border-sky-900 dark:bg-slate-900 sm:p-6">
     <button type="button" aria-expanded={open} aria-controls="partner-customer-stores" disabled={busy}
       onClick={() => { setOpen(!open); setError(''); setVisible(false) }}
       className="flex w-full items-center gap-3 text-start">

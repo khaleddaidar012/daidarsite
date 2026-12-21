@@ -5,6 +5,7 @@ import {
   ACADEMY_SCRIPTS_SEED,
   ACADEMY_TRACKS_SEED,
 } from '../../shared/partners-academy-seed';
+import { academyPublication, academyResult } from './partner-notifications';
 import { ensureAcademyLibrary } from './academy-library';
 import type { Database } from './store';
 import { STORE_PLANS } from '../../matjari/lib/subscription-plans';
@@ -600,23 +601,26 @@ export async function submitAcademyQuizAttempt(
   const scorePercent = Math.round((correctCount / questions.length) * 100);
   const passed = scorePercent >= Number(quiz.passing_score || 70);
 
-  await db
-    .prepare(`
-      INSERT INTO academy_quiz_attempts (
-        id, partner_id, quiz_id, score_percent, correct_count, total_questions, passed, answers_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `)
-    .bind(
-      `aqa-${crypto.randomUUID().slice(0, 12)}`,
-      partnerId,
-      quizId,
-      scorePercent,
-      correctCount,
-      questions.length,
-      passed ? 1 : 0,
-      JSON.stringify(answers)
-    )
-    .run();
+  const attemptId = 'aqa-' + crypto.randomUUID();
+  await db.batch([
+    db
+      .prepare(`
+        INSERT INTO academy_quiz_attempts (
+          id, partner_id, quiz_id, score_percent, correct_count, total_questions, passed, answers_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .bind(
+        attemptId,
+        partnerId,
+        quizId,
+        scorePercent,
+        correctCount,
+        questions.length,
+        passed ? 1 : 0,
+        JSON.stringify(answers)
+      ),
+    academyResult(db as Database, partnerId, attemptId, scorePercent, passed),
+  ]);
 
   let certificateCode: string | null = null;
   if (passed) {
@@ -754,7 +758,7 @@ export async function adminUpsertAcademyArticle(
   const minutes = Math.min(60, Math.max(1, Math.round(Number(input.reading_minutes || 6))));
   const diff = ['beginner', 'intermediate', 'advanced'].includes(String(input.difficulty)) ? String(input.difficulty) : 'beginner';
 
-  await db
+  const article = db
     .prepare(`
       INSERT INTO academy_articles (
         id, track_id, slug, title_ar, title_en, summary_ar, summary_en,
@@ -789,8 +793,10 @@ export async function adminUpsertAcademyArticle(
       diff,
       input.is_new ? 1 : 0,
       input.is_published === false ? 0 : 1
-    )
-    .run();
+    );
+  await db.batch([article, ...(input.is_new && input.is_published !== false
+    ? [academyPublication(db as Database, 'article:' + id, input.title_ar.trim(), (input.title_en || input.title_ar).trim())]
+    : [])]);
 
   return { ok: true, status: 200, id, slug: cleanSlug };
 }

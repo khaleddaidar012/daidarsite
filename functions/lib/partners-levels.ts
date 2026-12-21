@@ -1,5 +1,6 @@
 import { employeeInviteAttribution, ensureEmployeeInvites, validEmployeeInvite } from './employee-partner-invites';
 import type { Database } from './store';
+import { commissionNotices, partnerInbox, partnerNotice } from './partner-notifications';
 import { friendSchema, attributeFriend, validFriendCode, creditFriendReward, reverseFriendReward } from './partner-friends';
 import {
   DEFAULT_PARTNER_LEVELS,
@@ -200,6 +201,7 @@ export async function ensurePartnersLevelsSchema(db: D1Like): Promise<void> {
         created_at TEXT DEFAULT (datetime('now'))
       )
     `),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_partner_notifications_partner ON partner_notifications(partner_id, is_read, created_at DESC)'),
     db.prepare(`
       CREATE TABLE IF NOT EXISTS partner_audit_logs (
         id TEXT PRIMARY KEY,
@@ -600,6 +602,9 @@ export async function qualifyPartnerCustomer(
       .run();
   }
 
+  await partnerNotice(db as Database, input.partnerId, 'customer_qualified', input.paymentId,
+    'عميل مؤهّل جديد', 'New qualified customer',
+    'تم تأكيد دفعة العميل واحتسابه ضمن عملائك المؤهّلين.', 'A payment was confirmed and the customer now counts toward your level.').run();
   const promo = await evaluatePartnerPromotion(db, input.partnerId, 'system');
   return { eligible: true, deduplicated: false, promoted: promo.promoted };
 }
@@ -864,6 +869,7 @@ export async function recordPartnerCommission(
   const [res] = await db.batch([
     insert,
     ...(input.eligibleForFriendReward ? [creditFriendReward(db as Database, commissionId)] : []),
+    ...commissionNotices(db as Database, commissionId, false),
   ]);
 
   const inserted = Number(res.meta?.changes ?? (res as any).changes ?? 0);
@@ -901,6 +907,7 @@ export async function handleCommissionRefundOrCancel(
       .prepare("UPDATE partner_commissions SET status = ?, refund_reason = ?, updated_at = datetime('now') WHERE payment_id = ?")
       .bind(input.status, input.reason, input.paymentId),
     reverseFriendReward(db as Database, input.paymentId),
+    ...commissionNotices(db as Database, comm.id, true),
     db
       .prepare(`
         UPDATE partner_qualified_customers
@@ -945,10 +952,7 @@ export async function getPartnerJourneyPayload(
       .prepare('SELECT * FROM partner_level_history WHERE partner_id = ? ORDER BY created_at DESC LIMIT 30')
       .bind(partner.id)
       .all<any>(),
-    db
-      .prepare('SELECT * FROM partner_notifications WHERE partner_id = ? ORDER BY created_at DESC LIMIT 25')
-      .bind(partner.id)
-      .all<any>(),
+    partnerInbox(db as Database, partner.id, origin),
     db
       .prepare(`
         SELECT
@@ -1015,16 +1019,7 @@ export async function getPartnerJourneyPayload(
       reason: r.reason || null,
       created_at: String(r.created_at),
     })),
-    notifications: (notifRows.results || []).map((n: any) => ({
-      id: String(n.id),
-      event_type: String(n.event_type),
-      title_ar: String(n.title_ar),
-      title_en: String(n.title_en),
-      body_ar: String(n.body_ar),
-      body_en: String(n.body_en),
-      is_read: Number(n.is_read || 0),
-      created_at: String(n.created_at),
-    })),
+    ...notifRows,
     commissions_summary: {
       total_confirmed_egp: Number(commAgg?.total_confirmed_egp || 0),
       total_paid_egp: Number(commAgg?.total_paid_egp || 0),

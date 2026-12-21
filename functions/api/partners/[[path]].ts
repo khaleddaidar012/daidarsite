@@ -2,6 +2,7 @@ import { managePublicAssessments } from '../../lib/public-assessments';
 import { growthContextFromCookies } from '../../../shared/growth-context';
 import { partnerReferralCode } from '../../../shared/partner-referral';
 import { activeInviter, friendSummary, validFriendCode } from '../../lib/partner-friends';
+import { partnerInbox, readPartnerNotice, unreadPartnerCount, visitNotice } from '../../lib/partner-notifications';
 import { partnerCustomerStores } from '../../lib/partner-customer-stores';
 import { adminEmployeeInviteTotals, ensureEmployeeInvites, validEmployeeInvite } from '../../lib/employee-partner-invites';
 import { academyLibrary } from '../../lib/academy-library';
@@ -181,10 +182,13 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
       if (!context) return done();
       await ensurePartnersLevelsSchema(db);
       const session = await hash([url.origin, owner.id, context.session].join(':'));
-      await db.prepare(`INSERT OR IGNORE INTO partner_referral_visits(scope, partner_id, session_hash, day)
-        SELECT ?, id, ?, ? FROM partners WHERE id = ? AND referral_code = ?
-        AND status = 'active' AND approval_status = 'approved'`)
-        .bind(url.origin, session, partnerVisitDay(), owner.id, code).run();
+      await db.batch([
+        visitNotice(db, owner.id, code, url.origin, session),
+        db.prepare(`INSERT OR IGNORE INTO partner_referral_visits(scope, partner_id, session_hash, day)
+          SELECT ?, id, ?, ? FROM partners WHERE id = ? AND referral_code = ?
+          AND status = 'active' AND approval_status = 'approved'`)
+          .bind(url.origin, session, partnerVisitDay(), owner.id, code),
+      ]);
       return done();
     }
 
@@ -476,9 +480,25 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
         clearInvite ? { 'Set-Cookie': 'daidar_friend_invite=; Path=/api/partners; HttpOnly; SameSite=Lax; Max-Age=0' } : {});
     }
 
+    if (path === 'notifications/count' && method === 'GET') {
+      return json({ unread_count: await unreadPartnerCount(db, partner.id, url.origin) },
+        200, { 'Cache-Control': 'private, no-store' });
+    }
+
+    if (path === 'notifications' && method === 'GET') {
+      const offset = Number(url.searchParams.get('offset') || 0);
+      if (!Number.isSafeInteger(offset) || offset < 0) return json({ error: 'Invalid offset' }, 400);
+      return json(await partnerInbox(db, partner.id, url.origin, url.searchParams.get('read') === '1', offset),
+        200, { 'Cache-Control': 'private, no-store' });
+    }
+
     if (path === 'notifications/read' && method === 'POST') {
-      await db.prepare('UPDATE partner_notifications SET is_read = 1 WHERE partner_id = ?').bind(partner.id).run();
-      return json({ success: true });
+      const body = await request.json().catch(() => null) as { id?: unknown } | null;
+      if (typeof body?.id !== 'string' || !body.id.trim() || body.id.length > 150) {
+        return json({ error: 'Notification ID required' }, 400);
+      }
+      const saved = await readPartnerNotice(db, partner.id, url.origin, body.id);
+      return saved ? json({ success: true }) : json({ error: 'Notification not found' }, 404);
     }
 
     if (path === 'welcome/dismiss' && method === 'POST') {

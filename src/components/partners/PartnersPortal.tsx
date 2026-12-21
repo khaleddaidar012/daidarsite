@@ -31,6 +31,7 @@ import { AcademyLibrary } from './AcademyLibrary'
 import { PartnerAcademyView, type AcademyPayload } from './PartnerAcademyView'
 import { PartnerVerificationGate } from './PartnerVerificationGate'
 import { FriendInviteCard } from './FriendInviteCard'
+import { PartnerInbox } from './PartnerInbox'
 import { CustomerStores } from './CustomerStores'
 import { CalmPreloader } from '@/components/ui/CalmPreloader'
 
@@ -46,6 +47,9 @@ const dhikr = [
 export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
   const ar = locale === 'ar'
   const [tab, setTab] = useState<PartnerTab>('overview')
+  const [inboxOpen, setInboxOpen] = useState(false)
+  const [noticeTarget, setNoticeTarget] = useState('')
+  const [unreadNotifs, setUnreadNotifs] = useState(0)
   const [journey, setJourney] = useState<(PartnerJourneyPayload & { is_platform_admin?: boolean }) | null>(null)
   const [academy, setAcademy] = useState<AcademyPayload | null>(null)
   const [academyUnavailable, setAcademyUnavailable] = useState(false)
@@ -79,6 +83,7 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
       const aData = await aRes.json().catch(() => ({}))
       if (!jRes.ok) throw new Error(jData.error || (ar ? 'تعذر تحميل بيانات شركاء دعيدر' : 'Failed to load partner data'))
       setJourney(jData)
+      setUnreadNotifs(jData.unread_count)
       setAcademy(aRes.ok ? aData : null)
       setAcademyUnavailable(!aRes.ok && jData.partner?.approval_status === 'approved')
     } catch (err: any) {
@@ -91,6 +96,31 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
   useEffect(() => {
     void loadAll()
   }, [loadAll])
+
+  useEffect(() => {
+    if (inboxOpen || journey?.partner.approval_status !== 'approved') return
+    const controller = new AbortController()
+    let pending = false
+    async function refreshCount() {
+      if (pending || document.hidden) return
+      pending = true
+      try {
+        const response = await fetch('/api/partners/notifications/count', { signal: controller.signal, cache: 'no-store' })
+        if (!response.ok) return
+        const data = await response.json()
+        if (!controller.signal.aborted && Number.isSafeInteger(data.unread_count)) setUnreadNotifs(data.unread_count)
+      } catch {
+        // Keep the last known count while offline.
+      } finally { pending = false }
+    }
+    const interval = window.setInterval(refreshCount, 60_000)
+    document.addEventListener('visibilitychange', refreshCount)
+    return () => {
+      controller.abort()
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshCount)
+    }
+  }, [inboxOpen, journey?.partner.approval_status, journey?.partner.id])
 
   const copyReferralUrl = async () => {
     if (!journey?.partner.referral_url) return
@@ -116,11 +146,6 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
       if (error instanceof DOMException && error.name === 'AbortError') return
       window.prompt(ar ? 'رابط متجر سِمت التجريبي' : 'SIMT demo link', url)
     }
-  }
-
-  const markNotificationsRead = async () => {
-    await fetch('/api/partners/notifications/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-    await loadAll()
   }
 
   const dismissWelcome = async () => {
@@ -219,7 +244,6 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
     )
   }
 
-  const unreadNotifs = journey.notifications.filter((n) => n.is_read === 0).length
   const newArticlesCount = academy?.stats.new_articles_count || 0
   const showWelcome = journey.partner.academy_welcome_dismissed === 0 && !dismissedWelcome
 
@@ -256,10 +280,8 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
 
             <button
               type="button"
-              onClick={() => {
-                setTab('notifications')
-                if (unreadNotifs > 0) void markNotificationsRead()
-              }}
+              onClick={() => setInboxOpen(true)}
+              aria-haspopup="dialog"
               aria-label={ar ? 'إشعارات الشريك' : 'Partner notifications'}
               className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
             >
@@ -296,9 +318,9 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
               key={id}
               type="button"
               onClick={() => {
+                if (id === 'notifications') return setInboxOpen(true)
                 setTab(id)
                 if (id === 'analytics') void loadAll()
-                if (id === 'notifications' && unreadNotifs > 0) void markNotificationsRead()
               }}
               className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-black transition-colors cursor-pointer ${
                 tab === id
@@ -438,8 +460,10 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
             </div>
           </section>
 
-          {journey.partner.status === 'active' && journey.partner.approval_status === 'approved' && <CustomerStores locale={locale} />}
-          {journey.friend_invite && <FriendInviteCard invite={journey.friend_invite} ar={ar} />}
+          {journey.partner.status === 'active' && journey.partner.approval_status === 'approved' && (
+            <CustomerStores locale={locale} reveal={noticeTarget === 'customer_store'} />
+          )}
+          {journey.friend_invite && <div id="friend-invite"><FriendInviteCard invite={journey.friend_invite} ar={ar} /></div>}
 
           <section className="flex flex-wrap gap-2 rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <a className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white" href={demoUrl}><ExternalLink size={17} />{ar ? "رابط متجر تجريبي" : "Open demo store"}</a>
@@ -509,39 +533,21 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
         </div>
       )}
 
-      {/* TAB 5: NOTIFICATIONS (LEVEL-014) */}
-      {tab === 'notifications' && (
-        <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-3">
-          <h3 className="text-base font-black text-[#081525] dark:text-white">
-            {ar ? 'إشعارات الترقيات والتنبيهات' : 'Promotions & Notifications'}
-          </h3>
-          {journey.notifications.length === 0 ? (
-            <p className="text-xs text-slate-500">
-              {ar ? 'لا توجد إشعارات بعد — ستصلك إشعارات تلقائية عند الاقتراب من المستوى التالي وعند كل ترقية.' : 'No notifications yet — you will be notified as you approach and reach new levels.'}
-            </p>
-          ) : (
-            <div className="space-y-2.5">
-              {journey.notifications.map((n) => (
-                <article
-                  key={n.id}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-sm font-black text-[#081525] dark:text-white">
-                      {ar ? n.title_ar : n.title_en}
-                    </strong>
-                    <span className="text-[11px] font-mono text-slate-500">
-                      {new Date(n.created_at.replace(' ', 'T') + (n.created_at.includes('T') ? '' : 'Z')).toLocaleDateString(ar ? 'ar-EG' : 'en-US')}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {ar ? n.body_ar : n.body_en}
-                  </p>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
+      {inboxOpen && (
+        <PartnerInbox key={journey.partner.id} ar={ar} count={unreadNotifs} onCount={setUnreadNotifs}
+          onClose={() => setInboxOpen(false)}
+          onNavigate={(section, type) => {
+            setInboxOpen(false)
+            setTab(section)
+            setNoticeTarget(type)
+            requestAnimationFrame(() => {
+              const id = type === 'friend_reward' ? 'friend-invite' : type === 'customer_store' ? 'client-stores' : ''
+              if (id) document.getElementById(id)?.scrollIntoView({ block: 'center' })
+              else window.scrollTo(0, 0)
+              setNoticeTarget('')
+            })
+            void loadAll()
+          }} />
       )}
     </div>
   )

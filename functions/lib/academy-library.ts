@@ -1,4 +1,5 @@
 
+import { academyPublication, academyResult } from './partner-notifications'
 import { json, type Database } from './store'
 
 type Learner = { kind: 'partner' | 'employee'; id: string }
@@ -120,8 +121,12 @@ export async function academyLibrary(request: Request, db: Database, path: strin
       questions.some((q,i) => !Number.isInteger(answers[i]) || answers[i] < 0 || answers[i] >= q.options.length)) return invalid('اختر إجابة لكل سؤال.')
     const score = Math.round(questions.filter((q,i) => answers[i] === q.correct).length * 100 / questions.length)
     const passed = score >= exam.passing_score
-    await db.prepare('INSERT INTO training_exam_attempts(id,learner_type,learner_id,exam_id,score,passed) VALUES (?,?,?,?,?,?)')
-      .bind(crypto.randomUUID(), learner.kind, learner.id, exam.id, score, Number(passed)).run()
+    const id = crypto.randomUUID()
+    await db.batch([
+      db.prepare('INSERT INTO training_exam_attempts(id,learner_type,learner_id,exam_id,score,passed) VALUES (?,?,?,?,?,?)')
+        .bind(id, learner.kind, learner.id, exam.id, score, Number(passed)),
+      ...(learner.kind === 'partner' ? [academyResult(db, learner.id, id, score, passed)] : []),
+    ])
     return reply({ score, passed })
   }
   if (learner) return missing()
@@ -130,8 +135,12 @@ export async function academyLibrary(request: Request, db: Database, path: strin
     const title = typeof body.title === 'string' ? body.title.trim() : ''
     const chapters = typeof body.content === 'string' ? body.content.split(/^---\s*$/m).map((part: string) => part.trim()).filter(Boolean) : []
     if (!title || title.length > 160 || !chapters.length || chapters.length > 200 || !['employee','partner','both'].includes(body.audience)) return invalid('اكتب العنوان ومحتوى الكتاب وحدد جمهوره.')
-    await db.prepare('INSERT INTO training_books(id,title,chapters,chapter_count,audience,published) VALUES (?,?,?,?,?,?)')
-      .bind(crypto.randomUUID(), title, JSON.stringify(chapters), chapters.length, body.audience, Number(body.published === true)).run()
+    const id = crypto.randomUUID()
+    await db.batch([
+      db.prepare('INSERT INTO training_books(id,title,chapters,chapter_count,audience,published) VALUES (?,?,?,?,?,?)')
+        .bind(id, title, JSON.stringify(chapters), chapters.length, body.audience, Number(body.published === true)),
+      ...(body.published === true && body.audience !== 'employee' ? [academyPublication(db, 'book:' + id, title, title)] : []),
+    ])
     return reply({ success: true },201)
   }
   if (path === 'library/exams') {
@@ -152,6 +161,10 @@ export async function academyLibrary(request: Request, db: Database, path: strin
     const table = bookMatch ? 'training_books' : 'training_exams'
     const id = (bookMatch || examMatch)![1]
     const saved = await db.prepare(`UPDATE ${table} SET published=? WHERE id=? RETURNING id`).bind(Number(body.published),id).first()
+    if (saved && bookMatch && body.published) {
+      const book = await db.prepare("SELECT title FROM training_books WHERE id=? AND audience IN ('partner','both')").bind(id).first<Book>()
+      if (book) await academyPublication(db, 'book:' + id, book.title, book.title).run()
+    }
     return saved ? reply({ success: true }) : missing()
   }
   if (path === 'library/existing-exam' && typeof body.id === 'string' && typeof body.published === 'boolean') {

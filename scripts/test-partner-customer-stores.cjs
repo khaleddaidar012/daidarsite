@@ -71,6 +71,11 @@ async function test() {
   store.sql.exec('DROP TRIGGER fail_link')
   const attempts = await Promise.all([call('A',input),call('A',input)])
   assert.deepEqual(attempts.map(res => res.status).sort(),[201,409])
+  const notices = hub.db.prepare("SELECT * FROM partner_notifications WHERE event_type='customer_store'").all()
+  assert.equal(notices.length, 1)
+  assert.equal(notices[0].partner_id, 'A')
+  assert.ok(notices[0].body_ar.includes(input.store_name))
+  assert.ok(!JSON.stringify(notices).includes(initial))
   const created = attempts.find(res => res.ok)
   assert.equal(created.headers.get('Set-Cookie'),null)
   const summary = {name:input.store_name, username:input.username}

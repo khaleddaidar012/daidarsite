@@ -1,3 +1,4 @@
+import { partnerNotice } from './partner-notifications'
 import { partnerTemporaryPrefix, passwordHash } from '../../matjari/lib/auth'
 import type { PartnerProfile } from '../../shared/partners-types'
 import { json, type Database, type Env } from './store'
@@ -86,5 +87,10 @@ export async function partnerCustomerStores(request: Request, env: Env, partner:
     if (err instanceof Error && /UNIQUE constraint failed: users.username/i.test(err.message)) return taken()
     return fail(503, 'تعذر حفظ المتجر. راجع قائمة المتاجر قبل المحاولة مرة أخرى.', 'Could not save. Check your store list before retrying.')
   }
+  // The store is already committed in a different database. Never retry creation on inbox failure.
+  if (env.DB) await partnerNotice(env.DB, partner.id, 'customer_store', storeId,
+    'تم إنشاء متجر العميل', 'Customer store created',
+    'متجر «' + name + '» جاهز لتسليمه للعميل.', 'The store “' + name + '” is ready to hand over.')
+    .run().catch(() => console.warn('Customer store notification unavailable'))
   return json({ store: { name, username } }, 201)
 }

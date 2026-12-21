@@ -165,6 +165,8 @@ export interface PartnerJourneyPayload {
     reason: string | null;
     created_at: string;
   }>;
+  unread_count: number;
+  has_more: boolean;
   notifications: Array<{
     id: string;
     event_type: string;
