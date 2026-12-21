@@ -142,6 +142,7 @@ export function StoreCostTool({ locale }: { locale: Locale }) {
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <Link
             href={`/${locale}/hub/stores`}
+            data-tool-event="matjari"
             className="inline-flex items-center rounded-xl bg-[#0099DC] hover:bg-[#0086c4] px-5 py-2.5 text-sm font-extrabold text-white transition-colors"
           >
             {isAr ? 'ابدأ متجرك على متجري' : 'Launch on Matjari'}

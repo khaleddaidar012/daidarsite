@@ -87,6 +87,7 @@ export function WebsiteCostTool({ locale }: { locale: Locale }) {
         </p>
         <Link
           href={`/${locale}/request?service=website`}
+          data-tool-event="request"
           className="inline-flex items-center rounded-xl bg-[#0099DC] hover:bg-[#0086c4] px-5 py-2.5 text-sm font-extrabold text-white transition-colors"
         >
           {isAr ? 'اطلب عرض سعر دقيق لموقعك' : 'Request Exact Website Quote'}
@@ -195,6 +196,7 @@ export function CustomSystemCostTool({ locale }: { locale: Locale }) {
         </p>
         <Link
           href={`/${locale}/request?service=system`}
+          data-tool-event="request"
           className="inline-flex items-center rounded-xl bg-[#0099DC] hover:bg-[#0086c4] px-5 py-2.5 text-sm font-extrabold text-white transition-colors"
         >
           {isAr ? 'اطلب تحليل وعرض سعر لنظامك' : 'Request Custom System Proposal'}
