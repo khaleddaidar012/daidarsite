@@ -71,14 +71,14 @@ export function ToolShareBar({ locale, slug, title }: Props) {
   return (
     <section
       aria-label={isAr ? 'مشاركة الأداة' : 'Share this tool'}
-      className="mb-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#09182e] px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3"
+      className="rounded-2xl border border-[#dce7f4] dark:border-[#1c3352] bg-white dark:bg-[#0c1d36] px-4 py-4 sm:px-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
     >
-      <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#071B33] dark:text-white">
-        <Share2 size={16} className="text-[#0099DC] dark:text-[#38D5FF] shrink-0" />
+      <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-[#071B33] dark:text-white">
+        <Share2 size={16} className="text-[#0088c2] dark:text-[#38bdf8] shrink-0" />
         <span>{isAr ? 'شارك الأداة مع فريقك أو أصدقائك' : 'Share this free tool'}</span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => void handleCopy()}
