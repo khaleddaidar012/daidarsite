@@ -20,6 +20,7 @@ import { StoreLogoUploader } from './StoreLogoUploader';
 import { PwaInstallButton } from './PwaInstallSheet';
 import { StoreQrPrintModal } from './StoreQrPrintModal';
 import { StoreReferralCard } from './StoreReferralCard';
+import { StoreStaffView } from './StoreStaffView';
 import { DEFAULT_STORE_THEME, resolveStoreThemeId } from '../../../shared/store-themes';
 import { useLanguage } from '../context/LanguageContext';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
@@ -96,7 +97,7 @@ interface Props {
   pwaInstall?: PwaInstallControls;
 }
 
-type Tab = 'overview' | 'products' | 'orders' | 'settings' | 'subscription' | 'domains';
+type Tab = 'overview' | 'products' | 'orders' | 'staff' | 'settings' | 'subscription' | 'domains';
 type SeenOrders = { latestCreatedAt: string | null; idsAtLatest: string[] };
 
 function ordersSnapshot(orders: StoreOrder[]): SeenOrders {
@@ -482,6 +483,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     { id: 'overview', label: text('الرئيسية', 'Overview'), Icon: Home },
     { id: 'products', label: text('المنتجات', 'Products'), Icon: Package },
     { id: 'orders', label: text('الطلبات', 'Orders'), Icon: ShoppingBag },
+    ...(user.role !== 'store_staff' ? [{ id: 'staff' as const, label: text('الموظفون', 'Staff'), Icon: UserIcon }] : []),
     { id: 'settings', label: text('بيانات المتجر', 'Store details'), Icon: Settings },
     { id: 'subscription', label: text('الاشتراك والدعم', 'Subscription'), Icon: CreditCard },
     { id: 'domains', label: text('الدومين', 'Domain'), Icon: Globe },
@@ -790,7 +792,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
         ? 'bg-rose-500'
         : 'bg-amber-500';
 
-  const isMoreTabActive = ['settings', 'domains'].includes(tab);
+  const isMoreTabActive = ['staff', 'settings', 'domains'].includes(tab);
 
   return (
     <div dir={ar ? 'rtl' : 'ltr'} className="min-h-screen bg-[#f4f8fc] text-slate-900 pb-bottom-nav font-cairo">
@@ -2089,6 +2091,16 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
             {/* ── TAB 6: DOMAINS ── */}
             {tab === 'domains' && <DomainManager allowNewRequest={hasDomain} />}
+
+            {/* ── TAB 7: STORE STAFF & SEATS (Task 163) ── */}
+            {tab === 'staff' && store && user.role !== 'store_staff' && (
+              <StoreStaffView
+                storeId={store.id}
+                isArabic={ar}
+                onUpgrade={goToUpgrade}
+                onToast={showToast}
+              />
+            )}
           </>
         )}
       </main>
@@ -2213,6 +2225,21 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
             <div className="flex-1 overflow-y-auto p-4 space-y-1.5">
               {store && (
                 <>
+                  {user.role !== 'store_staff' && (
+                    <button
+                      type="button"
+                      onClick={() => openTab('staff')}
+                      className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50 active:bg-slate-100"
+                    >
+                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700 shrink-0">
+                        <UserIcon className="w-5 h-5" />
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <span className="block text-sm font-black text-slate-900">{text('موظفو المتجر والصلاحيات', 'Store staff & seats')}</span>
+                      </div>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => openTab('settings')}

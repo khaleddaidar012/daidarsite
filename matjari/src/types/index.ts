@@ -2,7 +2,7 @@ import type { StoreThemeId } from '../../../shared/store-themes';
 import type { ProductBadgeId } from '../../../shared/product-badges';
 export type { StoreThemeId, ProductBadgeId };
 
-export type UserRole = 'super_admin' | 'merchant';
+export type UserRole = 'super_admin' | 'merchant' | 'store_staff';
 
 export interface User {
   id: string;
@@ -184,4 +184,47 @@ export interface CustomerOrder {
   client_request_id?: string;
   is_test?: boolean;
   utm?: Record<string, string>;
+}
+
+export type StoreStaffPermission =
+  | 'orders:view'
+  | 'orders:manage'
+  | 'products:view'
+  | 'products:manage'
+  | 'crm:view'
+  | 'crm:export'
+  | 'settings:view';
+
+export interface StoreStaffMember {
+  id: string;
+  store_id: string;
+  user_id: string;
+  full_name: string;
+  email: string;
+  permissions: StoreStaffPermission[];
+  status: 'active' | 'disabled' | 'removed';
+  seat_slot: number | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StoreStaffEntitlement {
+  plan_id: string;
+  plan_name_ar: string;
+  plan_name_en: string;
+  seat_limit: number;
+  is_paid_active: boolean;
+  active_seats: number;
+  remaining_seats: number;
+  owner_excluded_from_seats: boolean;
+}
+
+export interface StoreStaffAuditLog {
+  id: string;
+  staff_id: string;
+  action: string;
+  actor_id: string;
+  details: Record<string, unknown>;
+  created_at: string;
 }

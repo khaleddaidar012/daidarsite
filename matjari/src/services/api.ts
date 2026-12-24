@@ -1,4 +1,4 @@
-import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId } from '../types';
+import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId, StoreStaffAuditLog, StoreStaffEntitlement, StoreStaffMember, StoreStaffPermission } from '../types';
 import type { StorePlanId } from '../../lib/subscription-plans';
 
 
@@ -541,6 +541,63 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // 7. Store Staff & Seat Limits (Task 163)
+    async getStoreStaff(storeId: string): Promise<{
+      entitlement: StoreStaffEntitlement;
+      staff: StoreStaffMember[];
+      audit_logs: StoreStaffAuditLog[];
+    }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/staff`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل بيانات موظفي المتجر');
+      return {
+        entitlement: data.entitlement,
+        staff: data.staff || [],
+        audit_logs: data.audit_logs || [],
+      };
+    },
+
+    async createStoreStaff(
+      storeId: string,
+      payload: { full_name: string; email: string; password: string; permissions: StoreStaffPermission[] }
+    ): Promise<StoreStaffMember> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/staff`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.staff) throw new Error(data.error || 'تعذر إنشاء حساب الموظف');
+      return data.staff;
+    },
+
+    async updateStoreStaff(
+      storeId: string,
+      staffId: string,
+      payload: { full_name?: string; permissions?: StoreStaffPermission[]; status?: 'active' | 'disabled' }
+    ): Promise<StoreStaffMember> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/staff/${encodeURIComponent(staffId)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.staff) throw new Error(data.error || 'تعذر تحديث بيانات الموظف');
+      return data.staff;
+    },
+
+    async removeStoreStaff(storeId: string, staffId: string): Promise<void> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/staff/${encodeURIComponent(staffId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إزالة الموظف');
     }
   };
 }
