@@ -51,6 +51,7 @@ import { HubMyServices } from './HubMyServices';
 import { HubSystemsLanding } from './HubSystemsLanding';
 import { HubServiceModulePage } from './HubServiceModulePage';
 import { HubCommunityWorkspace } from './HubCommunityWorkspace';
+import { HubSocialWorkspace } from './HubSocialWorkspace';
 
 const LABELS: Record<string, [string, string]> = {
   free: ['مجاني', 'Free'],
@@ -87,6 +88,7 @@ const DEDICATED_EXISTING_SECTIONS = new Set<string>([
   'login',
   'admin',
   'community',
+  'social',
 ]);
 
 export default function HubWorkspace({
@@ -278,6 +280,12 @@ export default function HubWorkspace({
       en: 'Daidar Community',
       subAr: 'الأسئلة، النقاشات، وتصويت اقتراحات المزايا',
       subEn: 'Merchant Q&A, discussions & feature voting',
+    },
+    social: {
+      ar: 'النشر المتزامن (D Social)',
+      en: 'D Social Publishing',
+      subAr: 'محرر موحّد ومعاينة حية لفيسبوك وإنستجرام وتقويم المحتوى',
+      subEn: 'Unified post composer, channel previews & content calendar',
     },
   };
 
@@ -629,6 +637,15 @@ export default function HubWorkspace({
             authStatus={authStatus}
             isAdmin={Boolean(account?.user.platform_admin)}
             loginHref={loginHref('community')}
+            servicesHref={href('services')}
+          />
+        )}
+
+        {section === 'social' && (
+          <HubSocialWorkspace
+            locale={locale}
+            authStatus={authStatus}
+            loginHref={loginHref('social')}
             servicesHref={href('services')}
           />
         )}
