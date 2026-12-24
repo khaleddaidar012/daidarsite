@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AlertCircle, Inbox, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Inbox, KeyRound, Plug, RefreshCw } from 'lucide-react';
 
 export type BadgeTone = 'success' | 'info' | 'warning' | 'danger' | 'neutral' | 'gold';
 
@@ -243,5 +243,91 @@ export function WorkspaceSkeleton() {
         ))}
       </div>
     </div>
+  );
+}
+
+export interface IntegrationRequirementItem {
+  provider: string;
+  requirement: string;
+  envOrScope?: string;
+}
+
+export function IntegrationRequirementCard({
+  isArabic,
+  title,
+  summary,
+  worksNow,
+  requirements,
+  costNote,
+}: {
+  isArabic: boolean;
+  title: string;
+  summary: string;
+  worksNow: string;
+  requirements: IntegrationRequirementItem[];
+  costNote?: string;
+}) {
+  return (
+    <section
+      data-integration-requirement="true"
+      className="rounded-2xl border border-amber-300/80 dark:border-amber-700/70 bg-gradient-to-br from-amber-50/90 via-white to-cyan-50/40 dark:from-[#162235] dark:via-[#0D1E33] dark:to-[#081525] p-5 space-y-4 shadow-xs"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">
+            <Plug className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-bold text-[#081525] dark:text-white">{title}</h3>
+            <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{summary}</p>
+          </div>
+        </div>
+        <StatusBadge
+          tone="warning"
+          withDot
+          label={isArabic ? 'يتطلب ربط API / تكامل خارجي' : 'Requires External API / Integration'}
+        />
+      </div>
+
+      <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200">
+        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+        <div>
+          <strong className="font-bold">{isArabic ? 'ما يعمل فعليًا الآن بدون API: ' : 'Working locally right now: '}</strong>
+          <span>{worksNow}</span>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-xs font-bold text-[#081525] dark:text-slate-200 flex items-center gap-1.5">
+          <KeyRound className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+          <span>{isArabic ? 'ما تحتاجه هذه الميزة لتفعيل التشغيل الخارجي الحقيقي:' : 'What this feature needs to enable live external sync:'}</span>
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {requirements.map((item, idx) => (
+            <div
+              key={idx}
+              className="rounded-xl border border-slate-200/80 dark:border-[#1E3A5F] bg-white/90 dark:bg-[#081525]/80 p-3 text-xs space-y-1"
+            >
+              <strong className="block font-bold text-[#081525] dark:text-white">{item.provider}</strong>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{item.requirement}</p>
+              {item.envOrScope && (
+                <code
+                  dir="ltr"
+                  className="inline-block mt-1 rounded-md bg-slate-100 dark:bg-[#132945] px-2 py-0.5 text-[11px] font-mono text-[#066C7F] dark:text-[#4DD8E8]"
+                >
+                  {item.envOrScope}
+                </code>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {costNote && (
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/70 dark:border-[#1E3A5F]">
+          {costNote}
+        </p>
+      )}
+    </section>
   );
 }

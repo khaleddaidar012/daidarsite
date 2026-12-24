@@ -31,6 +31,7 @@ import {
   EmptyStateCard,
   ErrorStateCard,
   FilterPills,
+  IntegrationRequirementCard,
   PageSectionHeader,
   StatCard,
   StatusBadge,
@@ -575,15 +576,37 @@ export function HubSocialWorkspace({
       />
 
       {/* Honest Integration Boundary Notice */}
-      <div className="rounded-2xl border border-cyan-200 dark:border-[#08BCD4]/35 bg-cyan-50/70 dark:bg-[#08BCD4]/10 p-4 flex items-start gap-3">
-        <Info className="w-5 h-5 text-[#066C7F] dark:text-[#4DD8E8] shrink-0 mt-0.5" />
-        <p className="text-xs sm:text-sm text-[#081525] dark:text-slate-100 leading-relaxed">
-          {text(
-            'المحرر، التخصيص لكل قناة، فحص توافق الوسائط، حفظ المسودات، وتقويم المحتوى تعمل فعليًا الآن على حسابك. أما النشر التلقائي الخارجي على صفحات Meta وTikTok فحالته «بانتظار اعتماد OAuth الرسمي (284/286)» ولن يُعرض أي منشور باعتباره منشورًا خارجيًا قبل تفعيل الربط الحقيقي.',
-            'Composer, per-channel overrides, media validation, draft storage, and calendar planning are live now. External auto-publishing to Meta & TikTok is transparently marked "Awaiting Official OAuth Review (284/286)" and no post is ever falsely shown as published.'
-          )}
-        </p>
-      </div>
+      <IntegrationRequirementCard
+        isArabic={ar}
+        title={text('حالة النشر التلقائي الخارجي على منصات التواصل (D Social)', 'External Auto-Publishing Requirements (D Social)')}
+        summary={text(
+          'لإرسال المنشورات تلقائيًا من دعيدر هب إلى صفحاتك على فيسبوك وإنستجرام وتيك توك، يلزم إتمام ربط OAuth الرسمي واعتماد التطبيق لدى المنصات.',
+          'To auto-publish posts from Daidar Hub to Facebook, Instagram & TikTok, official OAuth App Review is required.'
+        )}
+        worksNow={text(
+          'المحرر الموحّد، التخصيص لكل قناة، المعاينة الحية، فحص الصور والروابط، استيراد منتجات متجري وحارس تغيّر السعر، حفظ المسودات، والتقويم الشهري تعمل فعليًا الآن.',
+          'Unified composer, per-channel overrides, live preview, media & URL checks, store product import with price-drift guard, drafts & calendar work today.'
+        )}
+        requirements={[
+          {
+            provider: text('Meta Pages & Instagram Graph API (فيسبوك وإنستجرام)', 'Meta Pages & Instagram Graph API'),
+            requirement: text(
+              'تسجيل تطبيق Meta Business واجتياز App Review لصلاحيات النشر ثم حفظ بيانات التطبيق في Cloudflare Secrets.',
+              'Register a Meta Business App, pass App Review for publishing scopes, and set server secrets.'
+            ),
+            envOrScope: 'META_APP_ID · META_APP_SECRET · pages_manage_posts · instagram_content_publish',
+          },
+          {
+            provider: text('TikTok Content Posting API (المرحلة الثانية — 288)', 'TikTok Content Posting API (Phase 2 — 288)'),
+            requirement: text(
+              'اعتماد TikTok for Developers لتفعيل النشر التلقائي لقناة تيك توك للأعمال.',
+              'TikTok for Developers App Review to enable TikTok Business auto-posting.'
+            ),
+            envOrScope: 'TIKTOK_CLIENT_KEY · TIKTOK_CLIENT_SECRET · video.publish',
+          },
+        ]}
+        costNote={text('تكلفة API الرسمية لـ Meta وTikTok مجانية (تتطلب فقط اعتماد App Review رسمي).', 'Meta & TikTok publishing APIs are free; official App Review is required.')}
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

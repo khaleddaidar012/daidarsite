@@ -30,6 +30,7 @@ import {
 import {
   EmptyStateCard,
   FilterPills,
+  IntegrationRequirementCard,
   PageSectionHeader,
   StatCard,
   StatusBadge,
@@ -552,16 +553,38 @@ export function HubAdsWorkspace({
         }
       />
 
-      {/* Financial Protection Banner */}
-      <div className="rounded-2xl border border-cyan-200 dark:border-[#08BCD4]/35 bg-cyan-50/70 dark:bg-[#08BCD4]/10 p-4 flex items-start gap-3">
-        <ShieldCheck className="w-5 h-5 text-[#066C7F] dark:text-[#4DD8E8] shrink-0 mt-0.5" />
-        <p className="text-xs sm:text-sm text-[#081525] dark:text-slate-100 leading-relaxed">
-          {text(
-            'ضمان الأمان المالي: حفظ المسودة أو اعتمادها لا يخصم أي أموال ولا يطلق حملة إعلانية حقيقية. ميزانية الإعلان تُدفع مباشرة من حسابك الإعلاني على Meta بعد ربط Meta Marketing API (284/290)، بينما رسوم منصة دعيدر الإضافية = 0.',
-            'Financial Safety Guarantee: Saving or reviewing a draft NEVER deducts money or launches a live ad. Ad spend is billed directly by Meta only after official Meta Marketing API OAuth (284/290); Daidar platform surcharge = 0.'
-          )}
-        </p>
-      </div>
+      {/* Financial Protection & External Integration Notice */}
+      <IntegrationRequirementCard
+        isArabic={ar}
+        title={text('متطلبات الإطلاق الفعلي للحملات الإعلانية (D Ads)', 'Live Campaign Launch Requirements (D Ads)')}
+        summary={text(
+          'حفظ المسودات وفحص الميزانية وسقف الإنفاق يعمل الآن مجانًا وبدون أي خصم مالي. لإطلاق الحملات فعليًا على حساب التاجر الإعلاني يلزم اعتماد واجهات الإعلانات الرسمية.',
+          'Drafting and financial safety checks work right now with zero spend. Live campaign execution requires official Ads API OAuth approval.'
+        )}
+        worksNow={text(
+          'معالج إعداد الحملات، استيراد منتجات متجري أو رابط مستقل، فحص اختلاف العملة وغياب وسيلة الدفع والرابط المعطل والحد الأدنى للميزانية وسقف الإنفاق، وفصل رسوم دعيدر (= 0) تعمل الآن.',
+          'Campaign wizard, store product import or standalone URL, currency/billing/URL/budget/spend-cap validation, and 0 Daidar fee separation work today.'
+        )}
+        requirements={[
+          {
+            provider: text('Meta Marketing API (إعلانات فيسبوك وإنستجرام)', 'Meta Marketing API (Facebook & Instagram Ads)'),
+            requirement: text(
+              'اعتماد Meta Business App لصلاحية ads_management + ربط حساب التاجر الإعلاني ووسيلة الدفع داخل Meta Business.',
+              'Meta Business App approval for ads_management + merchant ad account with active billing inside Meta Business.'
+            ),
+            envOrScope: 'META_APP_ID · META_APP_SECRET · ads_management · ads_read',
+          },
+          {
+            provider: text('Google Ads API & TikTok Marketing API (المرحلة الثانية — 292)', 'Google Ads API & TikTok Marketing API (Phase 2 — 292)'),
+            requirement: text(
+              'مفتاح مطوّر Google Ads (Developer Token) واعتماد TikTok Marketing API للحملات متعددة المنصات.',
+              'Google Ads Developer Token & TikTok Marketing API approval for cross-network campaigns.'
+            ),
+            envOrScope: 'GOOGLE_ADS_DEVELOPER_TOKEN · TIKTOK_ADS_APP_ID',
+          },
+        ]}
+        costNote={text('تُخصم الميزانية الإعلانية مباشرة من حساب التاجر لدى المنصة الإعلانية فقط بعد موافقته الصريحة؛ رسوم دعيدر الإضافية = 0.', 'Ad spend is billed directly by the ad network to the merchant only after explicit approval; Daidar surcharge = 0.')}
+      />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

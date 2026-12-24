@@ -53,6 +53,7 @@ import { HubServiceModulePage } from './HubServiceModulePage';
 import { HubCommunityWorkspace } from './HubCommunityWorkspace';
 import { HubSocialWorkspace } from './HubSocialWorkspace';
 import { HubAdsWorkspace } from './HubAdsWorkspace';
+import { HubAcademyWorkspace } from './HubAcademyWorkspace';
 
 const LABELS: Record<string, [string, string]> = {
   free: ['مجاني', 'Free'],
@@ -91,6 +92,7 @@ const DEDICATED_EXISTING_SECTIONS = new Set<string>([
   'community',
   'social',
   'ads',
+  'academy',
 ]);
 
 export default function HubWorkspace({
@@ -294,6 +296,12 @@ export default function HubWorkspace({
       en: 'D Ads Campaigns',
       subAr: 'معالج مسودات الحملات الإعلانية وضوابط الميزانية وسقف الإنفاق',
       subEn: 'Guided ad drafts with spend caps and financial safety checks',
+    },
+    academy: {
+      ar: 'أكاديمية التجار (D Academy)',
+      en: 'D Academy',
+      subAr: 'مسارات عملية لتشغيل متجري ودعيدر فلو وتنمية المبيعات',
+      subEn: 'Practical tracks to run Matjari & D Flow and grow sales',
     },
   };
 
@@ -665,6 +673,14 @@ export default function HubWorkspace({
             accountName={account?.user.name || text('صاحب الحساب', 'Account Owner')}
             loginHref={loginHref('ads')}
             servicesHref={href('services')}
+          />
+        )}
+
+        {section === 'academy' && (
+          <HubAcademyWorkspace
+            locale={locale}
+            authStatus={authStatus}
+            loginHref={loginHref('academy')}
           />
         )}
 
