@@ -168,9 +168,9 @@ export const HUB_SERVICE_UI_META: Record<HubServiceKey, HubServiceUiMeta> = {
     icon: MessageSquare,
     category: 'learning_community',
     compactGroup: 'tools',
-    displayStatus: 'coming_soon',
-    highlightsAr: ['مساحة نقاش وأسئلة لتجار دعيدر', 'تصويت على المزايا المقترحة', 'مجدول ضمن المرحلة المستقلة التالية'],
-    highlightsEn: ['Merchant Q&A and discussions', 'Community feature suggestions', 'Scheduled in next independent wave'],
+    displayStatus: 'beta',
+    highlightsAr: ['أسئلة ونقاشات مع اعتماد الإجابة الصحيحة', 'تصويت واحد لكل عضو على اقتراحات المزايا', 'حماية تلقائية ضد تسرب بيانات العملاء والسبام'],
+    highlightsEn: ['Q&A threads with accepted solutions', '1-vote-per-member feature request voting', 'Built-in PII leak guard, anti-spam & moderation'],
   },
 };
 

@@ -50,6 +50,7 @@ import { HubServicesCatalog } from './HubServicesCatalog';
 import { HubMyServices } from './HubMyServices';
 import { HubSystemsLanding } from './HubSystemsLanding';
 import { HubServiceModulePage } from './HubServiceModulePage';
+import { HubCommunityWorkspace } from './HubCommunityWorkspace';
 
 const LABELS: Record<string, [string, string]> = {
   free: ['مجاني', 'Free'],
@@ -85,6 +86,7 @@ const DEDICATED_EXISTING_SECTIONS = new Set<string>([
   'other-services',
   'login',
   'admin',
+  'community',
 ]);
 
 export default function HubWorkspace({
@@ -270,6 +272,12 @@ export default function HubWorkspace({
       en: 'Help & Custom Services',
       subAr: 'الدعم الفني والاستشارات البرمجية',
       subEn: 'Technical support and custom software requests',
+    },
+    community: {
+      ar: 'مجتمع دعيدر للتجار',
+      en: 'Daidar Community',
+      subAr: 'الأسئلة، النقاشات، وتصويت اقتراحات المزايا',
+      subEn: 'Merchant Q&A, discussions & feature voting',
     },
   };
 
@@ -599,7 +607,7 @@ export default function HubWorkspace({
           />
         )}
 
-        {/* Independent Dedicated Service Routes (/hub/tools, /academy, /marketing, /analytics, /crm, /social, /ads, /inbox, /shipping, /payments, /ai, /booking, /community) */}
+        {/* Independent Dedicated Service Routes (/hub/tools, /academy, /marketing, /analytics, /crm, /social, /ads, /inbox, /shipping, /payments, /ai, /booking) */}
         {activeServiceDef && (
           <HubServiceModulePage
             locale={locale}
@@ -612,6 +620,16 @@ export default function HubWorkspace({
             otherServicesHref={href('other-services')}
             loginHrefForService={loginHref(section)}
             createStoreHref={`${href('stores')}?view=store_owner&return_service=${encodeURIComponent(activeServiceDef.slug)}`}
+          />
+        )}
+
+        {section === 'community' && (
+          <HubCommunityWorkspace
+            locale={locale}
+            authStatus={authStatus}
+            isAdmin={Boolean(account?.user.platform_admin)}
+            loginHref={loginHref('community')}
+            servicesHref={href('services')}
           />
         )}
 
