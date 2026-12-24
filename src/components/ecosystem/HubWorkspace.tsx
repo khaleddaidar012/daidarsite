@@ -55,6 +55,7 @@ import { HubSocialWorkspace } from './HubSocialWorkspace';
 import { HubAdsWorkspace } from './HubAdsWorkspace';
 import { HubAcademyWorkspace } from './HubAcademyWorkspace';
 import { HubInboxWorkspace } from './HubInboxWorkspace';
+import { HubShippingWorkspace } from './HubShippingWorkspace';
 
 const LABELS: Record<string, [string, string]> = {
   free: ['مجاني', 'Free'],
@@ -95,6 +96,7 @@ const DEDICATED_EXISTING_SECTIONS = new Set<string>([
   'ads',
   'academy',
   'inbox',
+  'shipping',
 ]);
 
 export default function HubWorkspace({
@@ -310,6 +312,12 @@ export default function HubWorkspace({
       en: 'D Inbox',
       subAr: 'محادثات المتجر الداخلية، الردود السريعة، وتكامل قنوات التواصل',
       subEn: 'Store messaging, quick replies & multi-channel adapters',
+    },
+    shipping: {
+      ar: 'الشحن والتوصيل (D Ship)',
+      en: 'D Ship',
+      subAr: 'مناطق وأسعار الشحن وCOD وإدارة الشحنات والمرتجعات',
+      subEn: 'Shipping zones, weight/COD quotes & shipment lifecycle',
     },
   };
 
@@ -697,6 +705,15 @@ export default function HubWorkspace({
             locale={locale}
             authStatus={authStatus}
             loginHref={loginHref('inbox')}
+            servicesHref={href('services')}
+          />
+        )}
+
+        {section === 'shipping' && (
+          <HubShippingWorkspace
+            locale={locale}
+            authStatus={authStatus}
+            loginHref={loginHref('shipping')}
             servicesHref={href('services')}
           />
         )}
