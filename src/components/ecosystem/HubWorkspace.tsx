@@ -52,6 +52,7 @@ import { HubSystemsLanding } from './HubSystemsLanding';
 import { HubServiceModulePage } from './HubServiceModulePage';
 import { HubCommunityWorkspace } from './HubCommunityWorkspace';
 import { HubSocialWorkspace } from './HubSocialWorkspace';
+import { HubAdsWorkspace } from './HubAdsWorkspace';
 
 const LABELS: Record<string, [string, string]> = {
   free: ['مجاني', 'Free'],
@@ -89,6 +90,7 @@ const DEDICATED_EXISTING_SECTIONS = new Set<string>([
   'admin',
   'community',
   'social',
+  'ads',
 ]);
 
 export default function HubWorkspace({
@@ -286,6 +288,12 @@ export default function HubWorkspace({
       en: 'D Social Publishing',
       subAr: 'محرر موحّد ومعاينة حية لفيسبوك وإنستجرام وتقويم المحتوى',
       subEn: 'Unified post composer, channel previews & content calendar',
+    },
+    ads: {
+      ar: 'الإعلانات (D Ads)',
+      en: 'D Ads Campaigns',
+      subAr: 'معالج مسودات الحملات الإعلانية وضوابط الميزانية وسقف الإنفاق',
+      subEn: 'Guided ad drafts with spend caps and financial safety checks',
     },
   };
 
@@ -646,6 +654,16 @@ export default function HubWorkspace({
             locale={locale}
             authStatus={authStatus}
             loginHref={loginHref('social')}
+            servicesHref={href('services')}
+          />
+        )}
+
+        {section === 'ads' && (
+          <HubAdsWorkspace
+            locale={locale}
+            authStatus={authStatus}
+            accountName={account?.user.name || text('صاحب الحساب', 'Account Owner')}
+            loginHref={loginHref('ads')}
             servicesHref={href('services')}
           />
         )}
