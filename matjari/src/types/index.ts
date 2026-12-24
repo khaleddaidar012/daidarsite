@@ -185,3 +185,39 @@ export interface CustomerOrder {
   is_test?: boolean;
   utm?: Record<string, string>;
 }
+
+export interface CsvImportPreviewRow {
+  row_number: number;
+  status: 'valid' | 'duplicate_skipped' | 'error';
+  errors: string[];
+  data: {
+    name: string;
+    price: number;
+    category: string;
+    description: string;
+    is_available: 0 | 1;
+  };
+}
+
+export interface CsvImportPreviewResult {
+  plan_id: string;
+  can_commit: boolean;
+  active_product_limit: number;
+  current_active_products: number;
+  remaining_active_quota: number;
+  summary: {
+    total_rows: number;
+    valid_rows: number;
+    duplicate_rows: number;
+    error_rows: number;
+  };
+  rows: CsvImportPreviewRow[];
+}
+
+export interface CsvImportCommitResult {
+  import_id: string;
+  imported_count: number;
+  skipped_duplicates_count: number;
+  rejected_count: number;
+  created_product_ids: string[];
+}

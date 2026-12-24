@@ -1,4 +1,4 @@
-import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId } from '../types';
+import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId, CsvImportCommitResult, CsvImportPreviewResult } from '../types';
 import type { StorePlanId } from '../../lib/subscription-plans';
 
 
@@ -541,6 +541,37 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // 7. Product CSV Import (Task 164 - Silver/Gold)
+    async previewProductCsvImport(
+      storeId: string,
+      csvText: string,
+      duplicatePolicy: 'skip' | 'reject' = 'skip'
+    ): Promise<CsvImportPreviewResult> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/products/csv-import/preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csv_text: csvText, duplicate_policy: duplicatePolicy }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذرت معاينة ملف CSV');
+      return data as CsvImportPreviewResult;
+    },
+
+    async commitProductCsvImport(
+      storeId: string,
+      csvText: string,
+      duplicatePolicy: 'skip' | 'reject' = 'skip'
+    ): Promise<CsvImportCommitResult> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/products/csv-import/commit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csv_text: csvText, duplicate_policy: duplicatePolicy }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر استيراد المنتجات من CSV');
+      return data as CsvImportCommitResult;
     }
   };
 }
