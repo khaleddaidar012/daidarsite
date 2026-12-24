@@ -10,6 +10,7 @@ import {
 import { api } from '../services/api';
 import type { OrderStatus, StoreSalesReport } from '../types';
 import { DAnalyticsView } from './DAnalyticsView';
+import { StorePixelsView } from './StorePixelsView';
 
 interface Props {
   storeId: string;
@@ -38,7 +39,7 @@ export const SalesReportsView: React.FC<Props> = ({ storeId, isArabic: ar, onUpg
   const text = useCallback((a: string, e: string) => (ar ? a : e), [ar]);
   const initial = defaultDateRange();
 
-  const [workspaceMode, setWorkspaceMode] = useState<'analytics' | 'sales_reports'>('analytics');
+  const [workspaceMode, setWorkspaceMode] = useState<'analytics' | 'pixels' | 'sales_reports'>('analytics');
   const [fromDate, setFromDate] = useState(initial.from);
   const [toDate, setToDate] = useState(initial.to);
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('');
@@ -115,6 +116,17 @@ export const SalesReportsView: React.FC<Props> = ({ storeId, isArabic: ar, onUpg
         </button>
         <button
           type="button"
+          onClick={() => setWorkspaceMode('pixels')}
+          className={`min-h-[40px] rounded-xl px-4 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            workspaceMode === 'pixels'
+              ? 'bg-[#081525] dark:bg-[#08BCD4] text-white dark:text-[#081525]'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#132945]'
+          }`}
+        >
+          {text('البكسل والتتبع (Pixels & CAPI)', 'Pixels & Tracking (Meta/GA4/TikTok)')}
+        </button>
+        <button
+          type="button"
           onClick={() => setWorkspaceMode('sales_reports')}
           className={`min-h-[40px] rounded-xl px-4 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
             workspaceMode === 'sales_reports'
@@ -128,6 +140,8 @@ export const SalesReportsView: React.FC<Props> = ({ storeId, isArabic: ar, onUpg
 
       {workspaceMode === 'analytics' ? (
         <DAnalyticsView storeId={storeId} isArabic={ar} />
+      ) : workspaceMode === 'pixels' ? (
+        <StorePixelsView storeId={storeId} isArabic={ar} />
       ) : (
       <>
       {/* Header & Filters */}

@@ -57,6 +57,7 @@ import { getActiveStaffPermissions, storeStaffRoutes } from '../../lib/store-sta
 import { productCsvImportRoutes } from '../../lib/product-csv-import';
 import { salesReportAndExportRoutes } from '../../lib/sales-reports';
 import { dAnalyticsRoutes } from '../../lib/d-analytics';
+import { storePixelsRoutes } from '../../lib/store-pixels';
 import { dBookingRoutes } from '../../lib/d-booking';
 import {getStorePlan, isStorePlanId, storePlanName, STORE_PLANS} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
@@ -308,6 +309,8 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     if (salesExportResponse) return salesExportResponse;
     const analyticsResponse = await dAnalyticsRoutes(request, db, actor, path, headers);
     if (analyticsResponse) return analyticsResponse;
+    const pixelsResponse = await storePixelsRoutes(request, db, actor, path, headers);
+    if (pixelsResponse) return pixelsResponse;
     const bookingResponse = await dBookingRoutes(request, db, actor, path, headers);
     if (bookingResponse) return bookingResponse;
     if(path==='domain-store'&&method==='GET')return new Response(JSON.stringify({store_id:null}),{headers});

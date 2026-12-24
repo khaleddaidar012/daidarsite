@@ -1229,6 +1229,32 @@ export function createStoreApi(API_BASE = '/api/store') {
       }).catch(() => {});
     },
 
+    // --- feat/307-store-pixels ---
+    async getStorePixels(storeId: string): Promise<any> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/pixels`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'تعذر تحميل إعدادات البكسل');
+      return data.config;
+    },
+
+    async updateStorePixels(storeId: string, config: Record<string, unknown>): Promise<any> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/pixels`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(config),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'تعذر حفظ إعدادات البكسل');
+      return data.config;
+    },
+
+    async getStorePixelDebugEvents(storeId: string): Promise<any[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/pixels/debug`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'تعذر تحميل سجل أحداث التتبع');
+      return data.events || [];
+    },
+
     // --- feat/165-166-sales-reports-order-export ---
     // 7. Store Sales Reports & Order CSV Export (Tasks 165-166 - Gold Plan)
     async getStoreSalesReport(
