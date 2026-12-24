@@ -39,6 +39,10 @@ import {
   resolveProductImages,
 } from '../../../shared/product-images';
 import {shortLinkRoutes} from '../../lib/short-links';
+import {
+  abandonedCartRoutes,
+  markAbandonedCartRecoveredOnOrder,
+} from '../../lib/abandoned-carts';
 import {getStorePlan, isStorePlanId, storePlanName, STORE_PLANS} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
 import { cairoTodayDate, parseProductBadgeInput, resolveEffectiveProductBadge } from '../../../shared/product-badges';
@@ -267,6 +271,8 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     const actor = delegatedActor || await currentActor(db, request, env);
     const shortResponse=await shortLinkRoutes(request,db,actor,path);
     if(shortResponse)return shortResponse;
+    const abandonedResponse = await abandonedCartRoutes(request, db, actor, path, headers);
+    if (abandonedResponse) return abandonedResponse;
     if(path==='domain-store'&&method==='GET')return new Response(JSON.stringify({store_id:null}),{headers});
 function escapeXml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
@@ -2129,6 +2135,12 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         }
 
         if (!isTestOrder) {
+          await markAbandonedCartRecoveredOnOrder(db, {
+            storeId: store_id,
+            orderId: id,
+            customerPhone: customer_phone.trim(),
+            recoveryToken: typeof body.recovery_token === 'string' ? body.recovery_token : undefined,
+          }).catch(() => {});
           await recordConversionEvent(db, {
             event_name: 'first_real_order',
             dedupe_key: `first_real_order:${store_id}`,

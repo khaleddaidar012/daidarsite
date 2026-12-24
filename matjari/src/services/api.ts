@@ -541,6 +541,55 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // Abandoned Carts (Task 275)
+    async captureAbandonedCart(
+      storeId: string,
+      payload: {
+        customer_name?: string;
+        customer_phone: string;
+        consent_contact: boolean;
+        items: Array<{ product_id: string; quantity: number }>;
+      }
+    ): Promise<{ cart_id?: string; recovery_token?: string } | null> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/abandoned-carts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) return null;
+      return res.json().catch(() => null);
+    },
+
+    async getAbandonedCarts(storeId: string): Promise<{
+      stats: import('../types').AbandonedCartStats;
+      carts: import('../types').AbandonedCartRecord[];
+    }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/abandoned-carts`, {
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل السلات المتروكة');
+      return { stats: data.stats, carts: data.carts || [] };
+    },
+
+    async sendAbandonedCartReminder(
+      storeId: string,
+      cartId: string,
+      idempotencyKey: string
+    ): Promise<{ reminder_count: number; whatsapp_url?: string }> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/abandoned-carts/${encodeURIComponent(cartId)}/remind`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idempotency_key: idempotencyKey }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إرسال التذكير');
+      return { reminder_count: data.reminder_count || 0, whatsapp_url: data.whatsapp_url };
     }
   };
 }

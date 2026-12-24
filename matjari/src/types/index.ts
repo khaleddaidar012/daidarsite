@@ -179,9 +179,39 @@ export interface CustomerOrder {
   customer_phone: string;
   customer_address?: string;
   notes?: string;
+  recovery_token?: string;
   items: CartItem[];
   total_price: number;
   client_request_id?: string;
   is_test?: boolean;
   utm?: Record<string, string>;
+}
+
+export interface AbandonedCartRecord {
+  id: string;
+  customer_name: string;
+  customer_phone: string;
+  consent_contact: boolean;
+  opted_out: boolean;
+  items: Array<{ product_id: string; name: string; price: number; quantity: number }>;
+  snapshot_total: number;
+  status: 'open' | 'recovered' | 'opted_out' | 'expired';
+  reminder_count: number;
+  max_reminders: number;
+  last_reminder_at: string | null;
+  recovered_order_id: string | null;
+  recovery_source: '' | 'reminder_click' | 'organic';
+  recovery_token: string;
+  reminder_eligible: boolean;
+  reminder_block_reason: string;
+  updated_at: string;
+}
+
+export interface AbandonedCartStats {
+  total_carts: number;
+  eligible_for_reminder: number;
+  recovered_via_reminder: number;
+  recovered_organic: number;
+  opted_out_count: number;
+  attribution_window_days: number;
 }

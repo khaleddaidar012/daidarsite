@@ -65,6 +65,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [notes, setNotes] = useState('');
+  const [consentReminder, setConsentReminder] = useState(false);
   const [isOwnerTestMode, setIsOwnerTestMode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -98,6 +99,24 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const currency = store?.currency || (isArabic ? 'ج.م' : 'EGP');
   const totalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+
+  // Capture abandoned cart only when buyer explicitly opts in & enters a valid phone
+  useEffect(() => {
+    if (!consentReminder || !store?.id || demoMode || store?.is_demo || !cart.length || isOrderConfirmed) return;
+    const digits = customerPhone.replace(/[^\d]/g, '');
+    if (digits.length < 7) return;
+    const timer = setTimeout(() => {
+      api
+        .captureAbandonedCart(store.id, {
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
+          consent_contact: true,
+          items: cart.map((item) => ({ product_id: item.product.id, quantity: item.quantity })),
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [consentReminder, customerName, customerPhone, cart, store?.id, store?.is_demo, demoMode, isOrderConfirmed]);
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -671,6 +690,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium resize-none"
                     />
                   </div>
+                  {!(demoMode || store?.is_demo) && (
+                    <label className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 px-3 py-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={consentReminder}
+                        onChange={(e) => setConsentReminder(e.target.checked)}
+                        className="mt-0.5 accent-[#08BCD4] cursor-pointer"
+                      />
+                      <span>
+                        {isArabic
+                          ? 'أوافق على حفظ السلة وإرسال تذكير واتساب واحد فقط إن لم أكمل الطلب (يمكن الإلغاء في أي وقت).'
+                          : 'I consent to saving this cart for a reminder if I do not complete checkout (opt out anytime).'}
+                      </span>
+                    </label>
+                  )}
                 </form>
               </div>
             )}
