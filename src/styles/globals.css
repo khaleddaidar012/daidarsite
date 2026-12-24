@@ -6,8 +6,8 @@
    CSS Custom Properties / Design Tokens
    ============================================ */
 :root {
-  --font-cairo: "Cairo", "Noto Sans Arabic", Tahoma, Arial, sans-serif;
-  --font-inter: Inter, Arial, sans-serif;
+  --font-cairo: "IBM Plex Sans Arabic", "Inter", Tahoma, Arial, sans-serif;
+  --font-inter: "Inter", "IBM Plex Sans Arabic", Arial, sans-serif;
 
   /* Official Daidar Solutions Architectural Palette (design-preview) */
   --daidar-navy: #081525;

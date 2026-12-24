@@ -1,7 +1,10 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react';
-import { Store, Monitor, Users, Wrench, ArrowLeft, ArrowRight, Blocks, UserRound, Plus, LogOut, ExternalLink, PackageOpen, Globe, Menu, X, Sparkles, ShieldCheck, CheckCircle2, GraduationCap } from 'lucide-react';
+import { Store, Monitor, Users, Wrench, ArrowLeft, ArrowRight, Blocks, UserRound, Plus, LogOut, ExternalLink, PackageOpen, Globe, Menu, X, Sparkles, ShieldCheck, CheckCircle2, GraduationCap, Home, CreditCard, Compass, HelpCircle, Settings } from 'lucide-react';
 import { type HubSection, safeHubReturn } from '../../../shared/hub-navigation';
+import { DaidarAppShell, type AppShellNavGroup } from '../../../shared/DaidarAppShell';
+import { HUB_SERVICE_REGISTRY } from '../../../shared/hub-service-registry';
+import { useTheme } from '@/components/providers/ThemeProvider';
 import ServiceSlider from './ServiceSlider';
 import HubPortal from '@/components/hub/HubPortal';
 import SystemManagementService from '@/components/hub/SystemManagementService';
@@ -19,6 +22,8 @@ type Account={hub_link_required?:boolean;user:User;services:Service[];orders:{id
 const labels:Record<string,[string,string]>={free:['مجاني','Free'],active:['نشط','Active'],trial:['تجريبي','Trial'],pending:['قيد المراجعة','Pending'],awaiting_activation:['بانتظار التفعيل','Awaiting activation'],awaiting_transfer:['بانتظار التحويل','Awaiting transfer'],under_review:['قيد المراجعة','Under review'],needs_info:['مطلوب معلومات','Information required'],approved:['تمت الموافقة','Approved'],rejected:['مرفوض','Rejected'],expired:['منتهي','Expired'],cancelled:['ملغي','Cancelled'],suspended:['موقوف','Suspended'],monthly:['شهري','Monthly'],yearly:['سنوي','Yearly']};
 export default function HubWorkspace({locale,section='home',adminTab}:{locale:'ar'|'en';section?:HubSection;adminTab?:string}){
  const ar=locale==='ar',text=(a:string,b:string)=>ar?a:b,href=(s:HubSection)=>`/${locale}/hub${s==='home'?'':'/'+s}`;
+ const { theme, toggleTheme } = useTheme();
+ const [hubSearch, setHubSearch] = useState('');
  const [account,setAccount]=useState<Account|null>(null),[config,setConfig]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [flowApproval,setFlowApproval]=useState(false);
  const [mobileNavOpen,setMobileNavOpen]=useState(false);
@@ -30,6 +35,7 @@ export default function HubWorkspace({locale,section='home',adminTab}:{locale:'a
    const c=await fetch('/api/ecosystem/config',{cache:'no-store'});let current:Account|null=null;
    if(c.ok){setConfig(await c.json());const r=await fetch('/api/ecosystem/customer',{cache:'no-store'});if(r.status!==401){const d=await r.json();if(!r.ok)throw Error(d.error);current=d}}
    else if(c.status===503){const r=await fetch('/api/hub/session',{cache:'no-store'}),s=await r.json();if(!r.ok)throw Error(s.error);if(s.user){const o=await fetch('/api/hub/orders',{cache:'no-store'}),data=await o.json();if(!o.ok)throw Error(data.error);current={user:{...s.user,platform_admin:false},orders:data.orders.map((x:any)=>({id:x.id,number:x.order_number,service:x.snapshot.product,status:x.status,created_at:x.created_at})),unavailable:['store'],services:data.subscriptions.map((s:any)=>({id:s.id,system:'flow',title:s.snapshot.product,activity:s.snapshot.activity,plan:s.snapshot.period,status:s.expires_at&&s.expires_at<=Date.now()?'expired':s.status==='active'?'active':'pending',start:s.starts_at,end:s.expires_at,can_access:false,offline:true}))}}}
+   else if(c.status===404){current=null}
    else throw Error(text('تعذر التحقق من حسابك. حاول مرة أخرى.','Could not check your account. Please retry.'));
    setAccount(current);
    if(current&&new URLSearchParams(location.search).has('ecosystem_resume'))location.assign('/api/ecosystem/continue');
@@ -58,75 +64,128 @@ export default function HubWorkspace({locale,section='home',adminTab}:{locale:'a
  if(loading&&privatePage){
   return <CalmPreloader locale={locale} brand="daidar" fullScreen title={text('جارٍ تجهيز دعيدر هب','Preparing Daidar Hub')} subtitle={text('يتم تحميل حسابك وصلاحياتك…','Loading your account and workspace…')} />;
  }
- return <div className={styles.page} dir={ar?'rtl':'ltr'}>
- <header className={styles.header}>
-  <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4">
-   <a href={href('home')} className="flex shrink-0 items-center gap-2.5 text-lg font-black text-[#10243c] sm:text-xl">
-    <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#009fe3] text-white sm:h-11 sm:w-11 sm:rounded-[14px]">
-     <Blocks size={21}/>
-    </span>
-    <span>{text('دعيدر هب','Daidar Hub')}</span>
-   </a>
+ const hubSectionTitles: Record<string, { ar: string; en: string; subAr: string; subEn: string }> = {
+  home: { ar: 'الرئيسية', en: 'Home', subAr: 'مساحة عمل دعيدر هب الموحدة', subEn: 'Your unified Daidar Hub workspace' },
+  dashboard: { ar: 'خدماتي', en: 'My Services', subAr: 'الخدمات والأنظمة المفعّلة لحسابك', subEn: 'Active services and subscriptions' },
+  'my-services': { ar: 'خدماتي', en: 'My Services', subAr: 'إدارة جميع خدماتك من مكان واحد', subEn: 'Manage all your services in one place' },
+  services: { ar: 'استكشف الخدمات', en: 'Explore Services', subAr: 'دليل منظومة دعيدر هب المتكاملة', subEn: 'Daidar Hub integrated service directory' },
+  subscriptions: { ar: 'الاشتراكات والطلبات', en: 'Subscriptions & Requests', subAr: 'متابعة الباقات وحالة التفعيل', subEn: 'Manage plans and request status' },
+  partners: { ar: 'شركاء دعيدر', en: 'Daidar Partners', subAr: 'برنامج الشركاء والأكاديمية والعمولات', subEn: 'Partners program, Academy, and commissions' },
+  account: { ar: 'إعدادات الحساب', en: 'Account Settings', subAr: 'بيانات حسابك وربط الخدمات', subEn: 'Your profile and linked services' },
+  stores: { ar: 'متجري D Store', en: 'D Store · Matjari', subAr: 'إنشاء وإدارة متجرك الإلكتروني', subEn: 'Create and manage your online store' },
+  systems: { ar: 'دعيدر فلو D Flow', en: 'D Flow Systems', subAr: 'أنظمة المبيعات والمخزون والفواتير', subEn: 'Sales, inventory, and invoicing systems' },
+  'other-services': { ar: 'مركز المساعدة والخدمات المخصصة', en: 'Help & Custom Services', subAr: 'الدعم الفني والاستشارات البرمجية', subEn: 'Support and custom software requests' },
+  login: { ar: 'تسجيل الدخول', en: 'Sign In', subAr: 'الدخول الموحد لمنظومة دعيدر هب', subEn: 'Unified sign-in to Daidar Hub' },
+ };
+ const activeSectionMeta = hubSectionTitles[section] || hubSectionTitles.home;
 
-   {/* Desktop Navigation */}
-   <nav className="hidden md:flex items-center gap-2" aria-label={text('التنقل الرئيسي','Main navigation')}>
-    <a href={href('home')} aria-current={section==='home'?'page':undefined} className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100 aria-[current=page]:bg-sky-50 aria-[current=page]:text-sky-700">{text('الرئيسية','Home')}</a>
-    {account&&<a href={href('dashboard')} className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100">{text('خدماتي','My services')}</a>}
-    <a href={href('partners')} aria-current={section==='partners'?'page':undefined} className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100 aria-[current=page]:bg-sky-50 aria-[current=page]:text-sky-700">{text('شركاء دعيدر','Partners')}</a>
-    <a href={href('services')} className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100">{text('طلب خدمة جديدة','New service')}</a>
-    <a href={`/${ar?'en':'ar'}/hub${section==='home'?'':'/'+section}`} lang={ar?'en':'ar'} className="rounded-xl p-2 text-slate-600 hover:bg-slate-100" title={ar?'English':'العربية'}><Globe size={17}/><span className="sr-only">{ar?'English':'العربية'}</span></a>
-    {account?<details className={styles.menu}><summary className="list-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-800 cursor-pointer"><UserRound size={16} className="inline me-1"/> {account.user.name}</summary><div className={styles.menuPanel}><a href={href('dashboard')}>{text('لوحة التحكم','Dashboard')}</a><a href={storeAccess}>{text('إدارة متجري','My Matjari Store')}</a><a href={href('subscriptions')}>{text('اشتراكاتي','Subscriptions')}</a><a href={href('account')}>{text('حسابي','Account')}</a>{account.user.platform_admin&&<a href={href('admin')}>{text('الإدارة المركزية','Administration')}</a>}<button onClick={()=>void logout()}><LogOut size={15} className="inline me-1"/> {text('تسجيل الخروج','Sign out')}</button></div></details>:!loading&&<><a href={login(section==='admin'?'admin':'dashboard')} className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-100">{text('تسجيل الدخول','Sign in')}</a>{section!=='admin'&&<a className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-extrabold text-sky-800 hover:bg-sky-100" href={login('dashboard')+'&mode=signup'}>{text('إنشاء حساب','Create account')}</a>}</>}
-    <a href={account?storeAccess:`/store-login?lang=${locale}`} className="inline-flex items-center gap-1.5 rounded-xl bg-[#008cc9] px-3.5 py-2 text-sm font-extrabold text-white shadow-xs hover:bg-[#0077ac]"><Store size={15}/><span>{account?text('متجري','My Store'):text('دخول المتاجر','Store Login')}</span></a>
-   </nav>
+ const hubNavGroups: AppShellNavGroup[] = [
+  {
+   id: 'main',
+   label: text('التنقل الرئيسي', 'Main'),
+   items: [
+    { id: 'home', label: text('الرئيسية', 'Home'), icon: Home, href: href('home'), active: section === 'home' },
+    { id: 'dashboard', label: text('خدماتي', 'My Services'), icon: Blocks, href: href('dashboard'), active: section === 'dashboard' || section === 'my-services' },
+    { id: 'services', label: text('استكشف الخدمات', 'Explore Services'), icon: Compass, href: href('services'), active: section === 'services' },
+    { id: 'stores', label: text('متجري D Store', 'D Store'), icon: Store, href: account ? storeAccess : href('stores'), active: section === 'stores' },
+    { id: 'systems', label: text('أنظمة D Flow', 'D Flow'), icon: Monitor, href: href('systems'), active: section === 'systems' },
+   ],
+  },
+  {
+   id: 'account',
+   label: text('الاشتراكات والنمو', 'Plans & Growth'),
+   items: [
+    { id: 'subscriptions', label: text('الاشتراكات', 'Subscriptions'), icon: CreditCard, href: href('subscriptions'), active: section === 'subscriptions' },
+    { id: 'partners', label: text('شركاء دعيدر', 'Daidar Partners'), icon: Sparkles, href: href('partners'), active: section === 'partners' },
+    { id: 'help', label: text('مركز المساعدة', 'Help Center'), icon: HelpCircle, href: href('other-services'), active: section === 'other-services' },
+    { id: 'account', label: text('الإعدادات والحساب', 'Account Settings'), icon: Settings, href: href('account'), active: section === 'account' },
+    ...(account?.user.platform_admin ? [{ id: 'admin', label: text('الإدارة المركزية', 'Administration'), icon: ShieldCheck, href: href('admin') }] : []),
+   ],
+  },
+ ];
 
-   {/* Mobile Single-Row Compact Controls */}
-   <div className="flex items-center gap-2 md:hidden">
-    <a href={account?storeAccess:`/store-login?lang=${locale}`} className="inline-flex items-center gap-1.5 rounded-xl bg-[#008cc9] px-3 py-2 text-xs font-extrabold text-white shadow-xs">
-     <Store size={14}/>
-     <span>{account?text('متجري','My Store'):text('المتاجر','Stores')}</span>
-    </a>
-    <button
-     type="button"
-     onClick={()=>setMobileNavOpen(v=>!v)}
-     aria-expanded={mobileNavOpen}
-     aria-label={text('القائمة','Menu')}
-     className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700"
-    >
-     {mobileNavOpen?<X size={18}/>:<Menu size={18}/>}
-    </button>
-   </div>
-  </div>
+ const filteredCatalogServices = HUB_SERVICE_REGISTRY.filter((svc) => {
+  const q = hubSearch.trim().toLowerCase();
+  if (!q) return true;
+  return (
+   svc.labelAr.toLowerCase().includes(q) ||
+   svc.labelEn.toLowerCase().includes(q) ||
+   svc.taglineAr.toLowerCase().includes(q) ||
+   svc.taglineEn.toLowerCase().includes(q)
+  );
+ });
 
-  {/* Mobile Dropdown Drawer */}
-  {mobileNavOpen&&(
-   <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden space-y-1.5 shadow-sm">
-    {account&&(
-     <div className="mb-2 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
-      <span className="font-extrabold text-slate-800 truncate"><UserRound size={14} className="inline me-1"/> {account.user.name}</span>
-      <button type="button" onClick={()=>void logout()} className="font-bold text-rose-600">{text('خروج','Sign out')}</button>
-     </div>
-    )}
-    <a href={href('home')} className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">{text('الرئيسية','Home')}</a>
-    {account&&<a href={href('dashboard')} className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">{text('خدماتي','My services')}</a>}
-    <a href={href('partners')} className="block rounded-xl px-3 py-2.5 text-sm font-bold text-sky-700 hover:bg-sky-50">{text('شركاء دعيدر والأكاديمية','Daidar Partners & Academy')}</a>
-    {account&&<a href={href('subscriptions')} className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">{text('اشتراكاتي','Subscriptions')}</a>}
-    <a href={href('services')} className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50">{text('طلب خدمة جديدة','New service')}</a>
-    {account?.user.platform_admin&&<a href={href('admin')} className="block rounded-xl px-3 py-2.5 text-sm font-bold text-sky-700 hover:bg-sky-50">{text('الإدارة المركزية','Administration')}</a>}
-    {!account&&!loading&&(
-     <div className="grid grid-cols-2 gap-2 pt-1">
-      <a href={login(section==='admin'?'admin':'dashboard')} className="rounded-xl border border-slate-200 py-2.5 text-center text-xs font-extrabold text-slate-800">{text('تسجيل الدخول','Sign in')}</a>
-      <a href={login('dashboard')+'&mode=signup'} className="rounded-xl bg-[#008cc9] py-2.5 text-center text-xs font-extrabold text-white">{text('إنشاء حساب','Sign up')}</a>
-     </div>
-    )}
-    <div className="border-t border-slate-100 pt-2">
-     <a href={`/${ar?'en':'ar'}/hub${section==='home'?'':'/'+section}`} lang={ar?'en':'ar'} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-500">
-      <Globe size={14}/><span>{ar?'Switch to English':'التبديل للعربية'}</span>
-     </a>
+ if (section === 'login') {
+  return (
+   <div dir={ar ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F5F8FA] dark:bg-[#06111F] py-10 px-4">
+    <div className="max-w-lg mx-auto">
+     <HubPortal locale={locale} entry="login" embedded />
     </div>
    </div>
-  )}
- </header>
- <main className={styles.container}>
+  );
+ }
+
+ return (
+  <DaidarAppShell
+   isArabic={ar}
+   onToggleLanguage={() => {
+    const target = `/${ar ? 'en' : 'ar'}/hub${section === 'home' ? '' : '/' + section}`;
+    window.location.assign(target);
+   }}
+   isDark={theme === 'dark'}
+   onToggleTheme={toggleTheme}
+   brandTitle={text('دعيدر هب', 'Daidar Hub')}
+   brandSubtitle={text('منظومة الأعمال الموحدة', 'Unified Business Suite')}
+   brandLogoUrl="/daidar-logo.png"
+   brandHref={href('home')}
+   pageTitle={ar ? activeSectionMeta.ar : activeSectionMeta.en}
+   pageSubtitle={ar ? activeSectionMeta.subAr : activeSectionMeta.subEn}
+   onBack={section !== 'home' ? () => window.location.assign(href('home')) : undefined}
+   backLabel={text('الرئيسية', 'Home')}
+   navGroups={hubNavGroups}
+   currentWorkspaceName={account ? account.user.name : text('زائر دعيدر هب', 'Daidar Hub Guest')}
+   currentWorkspaceBadge={account ? text(`${account.services.length} خدمة نشطة`, `${account.services.length} active service(s)`) : text('سجّل الدخول للبدء', 'Sign in to start')}
+   workspaces={[
+    { id: 'hub-main', name: text('دعيدر هب (الرئيسية)', 'Daidar Hub (Main)'), href: href('home'), active: true },
+    { id: 'matjari', name: text('منصة متجري D Store', 'Matjari D Store'), href: account ? storeAccess : `/store-login?lang=${locale}`, badge: text('متاح', 'Live') },
+    { id: 'flow', name: text('دعيدر فلو D Flow', 'Daidar Flow'), href: href('systems') },
+   ]}
+   searchQuery={hubSearch}
+   onSearchChange={setHubSearch}
+   searchPlaceholder={text('ابحث عن خدمة أو ميزة (متجري، فلو، حجز، CRM)…', 'Search services (Store, Flow, Booking, CRM)…')}
+   user={account ? { name: account.user.name, email: account.user.email, roleLabel: account.user.platform_admin ? text('إدارة المنظومة', 'Platform Admin') : text('مشترك دعيدر', 'Hub Member') } : null}
+   onLogout={account ? () => void logout() : undefined}
+   accountMenuActions={
+    account
+     ? [
+        { label: text('خدماتي', 'My Services'), href: href('dashboard') },
+        { label: text('إدارة متجري', 'Open Matjari Store'), href: storeAccess },
+        { label: text('الاشتراكات', 'Subscriptions'), href: href('subscriptions') },
+        { label: text('حسابي', 'My Account'), href: href('account') },
+       ]
+     : []
+   }
+   headerAction={
+    <div className="flex items-center gap-2">
+     {!account && !loading && (
+      <a
+       href={login(section === 'admin' ? 'admin' : 'dashboard')}
+       className="inline-flex h-10 items-center rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#132945] px-3.5 text-sm font-semibold text-[#081525] dark:text-slate-100 hover:bg-slate-50"
+      >
+       {text('تسجيل الدخول', 'Sign in')}
+      </a>
+     )}
+     <a
+      href={href('services')}
+      className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#B8892D] hover:bg-[#CCA043] px-4 text-sm font-bold text-[#081525] shadow-xs transition-colors"
+     >
+      <Plus size={16} />
+      <span>{text('اطلب خدمة جديدة', 'New Service')}</span>
+     </a>
+    </div>
+   }
+  >
+  <div className="space-y-6">
  {error&&<div role="alert" className={`${styles.notice} ${styles.error}`}><p>{error}</p><button className={styles.button} onClick={()=>void load()}>{text('إعادة المحاولة','Retry')}</button></div>}
  {loading&&<CalmPreloader locale={locale} brand="daidar" title={text('جارٍ تحميل حسابك','Loading your account')} subtitle={text('لحظات بسيطة…','Just a moment…')}/>}
  {account?.hub_link_required&&!hideLegacyBanner&&<section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-slate-800" role="status"><div className="flex items-start justify-between gap-3"><div className="space-y-1"><h2 className="text-sm font-black text-amber-950">{text('لديك حساب دعيدر سابق؟ اربطه هنا لإظهار خدماتك القديمة','Have an older Daidar account? Link it here')}</h2><p className="text-xs leading-5 text-amber-900/80">{text('حسابك الجديد شغّال بالفعل وتقدر تفتح متجري أو تطلب خدماتك فورًا. اربط حسابك القديم فقط لو عندك اشتراكات سابقة.','Your account is active now. Only link an older account if you have previous subscriptions.')}</p></div><button type="button" onClick={()=>setHideLegacyBanner(true)} aria-label={text('إغلاق','Dismiss')} className="rounded-lg p-1 text-amber-800 hover:bg-amber-100"><X size={16}/></button></div><div className="mt-3 flex flex-wrap gap-2">{config?.google&&<a className="inline-flex items-center rounded-xl bg-[#008cc9] px-3.5 py-2 text-xs font-extrabold text-white" href={'/api/ecosystem/google?return_to='+encodeURIComponent(href('dashboard'))}>{text('ربط Google القديم','Link Google')}</a>}<a className="inline-flex items-center rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-800" href={login('dashboard')+'&ecosystem_link=1'}>{text('ربط بكلمة المرور','Link with password')}</a></div></section>}
@@ -141,8 +200,41 @@ export default function HubWorkspace({locale,section='home',adminTab}:{locale:'a
  {section==='systems'&&<section className={styles.detail}><h1>{text('نظّم نشاطك التجاري','Organize your business')}</h1><p>{text('حلول للمبيعات والمخزون والفواتير تناسب نشاطك. اختر نشاطك وراجع تفاصيل الاشتراك قبل الطلب.','Sales, inventory and invoicing tools for your business. Choose your activity and review the subscription before ordering.')}</p>{account?<div className={styles.legacy}><HubPortal locale={locale} entry="systems" embedded/></div>:<div className={styles.notice}><div className={styles.badges}>{(ar?['محل ملابس','سوبر ماركت','أدوات كهربائية']:['Clothing shop','Supermarket','Electrical supplies']).map(a=><span className={styles.badge} key={a}>{a}</span>)}</div><p>{text('استكشف الحل المناسب، ثم سجّل الدخول لتقديم طلبك ومتابعته.','Find the right solution, then sign in to request it and track progress.')}</p><a className={styles.button} href={login('systems')}>{text('متابعة اختيار النظام','Choose my system')}</a></div>}</section>}
  {section==='other-services'&&<section className={styles.detail}><div className={styles.notice}><h1>{text('إدارة أنظمتك والدعم الفني','System management & support')}</h1><p>{text('إدارة بيانات وأنظمة إلكترونية تساعد السيستم بتاعك يشتغل بتكلفة أقل.','Data and system management that helps your business run at a lower cost.')}</p><p>{text('إدارة العملاء وفريق العمل: قريبًا. الاشتراك غير متاح حاليًا.','Customer and team management: coming soon. Subscriptions are not yet available.')}</p></div>{account&&config&&<form className={styles.notice} onSubmit={async e=>{e.preventDefault();if(requestBusy)return;const form=e.currentTarget;setRequestBusy(true);setError('');const key=consultationKey||crypto.randomUUID();setConsultationKey(key);try{await saveRequest({operation_id:key,kind:'consultation',note:new FormData(form).get('note')});setConsultationKey('');form.reset()}catch(e){setError((e as Error).message)}finally{setRequestBusy(false)}}}><label className="block font-bold">{text('محتاج استشارة في إيه؟','What would you like advice on?')}<textarea name="note" required maxLength={2000} className="mt-3 block w-full rounded-xl border p-4"/></label><button className={styles.button} disabled={requestBusy}>{text('أرسل طلب الاستشارة','Send consultation request')}</button></form>}{requestNotice&&<p role="status" className={styles.notice}>{requestNotice}</p>}{account?<SystemManagementService ar={ar} onRequest={config?saveRequest:undefined} onBack={()=>location.assign(href('services'))}/>:<a className={styles.button} href={login('other-services')}>{text('اطلب استشارة أو خدمة إدارة السيستم','Request advice or system management')}</a>}</section>}
  </>}
- <footer className={styles.footer}>{text('دعيدر هب · حلول أبسط، لشغل أفضل.','Daidar Hub · Simple tools for better business.')}</footer>
- </main>
+ {['home','services'].includes(section)&&(
+  <section className="space-y-4">
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <div>
+     <h2 className="text-xl font-bold text-[#081525] dark:text-white">{text('استكشف منظومة خدمات دعيدر هب','Explore Daidar Hub Services')}</h2>
+     <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{text('الخدمات المتاحة الآن والخدمات القادمة ضمن حسابك الموحد.','Available services and upcoming modules in your unified workspace.')}</p>
+    </div>
+   </div>
+   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+    {filteredCatalogServices.map((svc)=>(
+     <div key={svc.key} className="rounded-2xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between gap-4">
+      <div className="space-y-2">
+       <div className="flex items-center justify-between gap-2">
+        <span className="text-base font-bold text-[#081525] dark:text-white">{ar?svc.labelAr:svc.labelEn}</span>
+        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold shrink-0 ${svc.readiness==='live'?'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800':'bg-slate-100 dark:bg-[#132945] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#1E3A5F]'}`}>
+         {svc.readiness==='live'?text('متاح الآن','Available'):svc.readiness==='beta'?text('تجريبي','Beta'):text('قريبًا','Planned')}
+        </span>
+       </div>
+       <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{ar?svc.taglineAr:svc.taglineEn}</p>
+      </div>
+      <a
+       href={svc.key==='d_store'?(account?storeAccess:href('stores')):svc.key==='d_flow'?href('systems'):svc.key==='d_partners'?href('partners'):href('services')}
+       className="inline-flex items-center gap-1.5 text-sm font-bold text-[#067A8E] dark:text-[#4DD8E8] hover:underline"
+      >
+       <span>{svc.readiness==='live'?text('افتح الخدمة','Open service'):text('التفاصيل','Details')}</span>
+       <Arrow size={15}/>
+      </a>
+     </div>
+    ))}
+   </div>
+  </section>
+ )}
+ <footer className="pt-6 border-t border-slate-200 dark:border-[#1E3A5F] text-center text-sm text-slate-500 dark:text-slate-400">{text('دعيدر هب · حلول أبسط، لشغل أفضل.','Daidar Hub · Simple tools for better business.')}</footer>
+ </div>
  {section!=='admin'&&section!=='login'&&<FloatingWhatsAppButton scope="hub" ar={ar} href={buildDaidarSupportWhatsAppUrl(text('مرحبًا، أحتاج مساعدة في دعيدر هب','Hello, I need help with Daidar Hub'))}/>}
- </div>;
+ </DaidarAppShell>
+ );
 }

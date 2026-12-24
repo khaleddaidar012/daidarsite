@@ -9,22 +9,24 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        cairo: ['Cairo', 'sans-serif'],
+        cairo: ['IBM Plex Sans Arabic', 'Inter', 'sans-serif'],
+        sans: ['IBM Plex Sans Arabic', 'Inter', 'sans-serif'],
       },
       colors: {
         slate: {
-          850: '#152238',
+          850: '#0D1E33',
         },
         daidar: {
-          blue: '#0084d6',
-          blueHover: '#0074bd',
-          navy: '#0e1f38',
-          navyHover: '#152a4a',
-          cyan: '#00b4d8',
-          cyanLight: '#38bdf8',
-          pill: '#e6f4fe',
-          cardBlue: '#f0f7ff',
-          bg: '#f7fafe',
+          navy: '#081525',
+          navyHover: '#102A40',
+          cyan: '#08BCD4',
+          cyanLight: '#4DD8E8',
+          gold: '#B8892D',
+          blue: '#08BCD4',
+          blueHover: '#4DD8E8',
+          pill: '#ECFEFF',
+          cardBlue: '#F5F8FA',
+          bg: '#F5F8FA',
         }
       }
     },

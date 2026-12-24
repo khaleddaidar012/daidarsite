@@ -21,8 +21,19 @@ import { PwaInstallButton } from './PwaInstallSheet';
 import { StoreQrPrintModal } from './StoreQrPrintModal';
 import { StoreReferralCard } from './StoreReferralCard';
 import { ReviewsManagementView } from './ReviewsManagementView';
+import { BrandingSettingsCard } from './BrandingSettingsCard';
+import { StoreSeoSettingsCard } from './StoreSeoSettingsCard';
+import { PromotionsManagementView } from './PromotionsManagementView';
+import { DeveloperApiCard } from './DeveloperApiCard';
+import { AbandonedCartsView } from './AbandonedCartsView';
+import { MerchantCrmView } from './MerchantCrmView';
+import { StoreStaffView } from './StoreStaffView';
+import { SalesReportsView } from './SalesReportsView';
+import { BookingManagementView } from './BookingManagementView';
+import { DaidarAppShell, type AppShellNavGroup } from '../../../shared/DaidarAppShell';
 import { DEFAULT_STORE_THEME, resolveStoreThemeId } from '../../../shared/store-themes';
 import { useLanguage } from '../context/LanguageContext';
+import { useMatjariTheme } from '../context/ThemeContext';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildDaidarSupportWhatsAppUrl, normalizeWhatsAppPhone } from '../../../shared/whatsapp';
@@ -98,7 +109,20 @@ interface Props {
   pwaInstall?: PwaInstallControls;
 }
 
-type Tab = 'overview' | 'products' | 'orders' | 'reviews' | 'settings' | 'subscription' | 'domains';
+type Tab =
+  | 'overview'
+  | 'products'
+  | 'orders'
+  | 'promotions'
+  | 'abandoned'
+  | 'reviews'
+  | 'crm'
+  | 'booking'
+  | 'reports'
+  | 'staff'
+  | 'settings'
+  | 'subscription'
+  | 'domains';
 type SeenOrders = { latestCreatedAt: string | null; idsAtLatest: string[] };
 
 function ordersSnapshot(orders: StoreOrder[]): SeenOrders {
@@ -132,7 +156,9 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   onPreviewStore,
   pwaInstall,
 }) => {
-  const { isArabic: ar, t } = useLanguage();
+  const { isArabic: ar, t, toggleLanguage } = useLanguage();
+  const { isDark, toggleTheme } = useMatjariTheme();
+  const [globalSearch, setGlobalSearch] = useState('');
   const [store, setStore] = useState(initialStore);
   const [subscription, setSubscription] = useState(initialSubscription);
   const [products, setProducts] = useState<Product[]>([]);
@@ -484,7 +510,13 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     { id: 'overview', label: text('الرئيسية', 'Overview'), Icon: Home },
     { id: 'products', label: text('المنتجات', 'Products'), Icon: Package },
     { id: 'orders', label: text('الطلبات', 'Orders'), Icon: ShoppingBag },
+    { id: 'promotions', label: text('الكوبونات', 'Promotions'), Icon: Sparkles },
+    { id: 'abandoned', label: text('السلات المتروكة', 'Abandoned'), Icon: Clock },
     { id: 'reviews', label: text('التقييمات', 'Reviews'), Icon: Star },
+    { id: 'crm', label: text('CRM العملاء', 'D CRM'), Icon: UserIcon },
+    { id: 'booking', label: text('الحجوزات', 'Booking'), Icon: Clock },
+    { id: 'reports', label: text('تقارير المبيعات', 'Reports'), Icon: TrendingUp },
+    ...(user.role !== 'store_staff' ? [{ id: 'staff' as const, label: text('الموظفون', 'Staff'), Icon: ShieldCheck }] : []),
     { id: 'settings', label: text('بيانات المتجر', 'Store details'), Icon: Settings },
     { id: 'subscription', label: text('الاشتراك والدعم', 'Subscription'), Icon: CreditCard },
     { id: 'domains', label: text('الدومين', 'Domain'), Icon: Globe },
@@ -784,7 +816,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     }
   }
 
-  const storeLogo = store?.logo_data || '/matjari/icons/icon-192.png';
+  const storeLogo = store?.logo_data || '/logo.png';
   const statusDotColor = hasActivePaid
     ? 'bg-emerald-500'
     : active
@@ -793,188 +825,181 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
         ? 'bg-rose-500'
         : 'bg-amber-500';
 
-  const isMoreTabActive = ['settings', 'domains'].includes(tab);
+  const currentTabMeta: Record<Tab, { ar: string; en: string; subAr: string; subEn: string }> = {
+    overview: { ar: 'لوحة المتجر', en: 'Store Overview', subAr: 'ملخص الأداء والخطوات اليومية', subEn: 'Daily summary and quick actions' },
+    products: { ar: 'المنتجات والكتالوج', en: 'Products & Catalog', subAr: 'إضافة وتعديل واستيراد المنتجات', subEn: 'Manage and import your store products' },
+    orders: { ar: 'إدارة الطلبات', en: 'Orders', subAr: 'متابعة وتحديث حالات طلبات العملاء', subEn: 'Track and update customer orders' },
+    booking: { ar: 'الحجوزات والمواعيد', en: 'Bookings & Schedule', subAr: 'إدارة الخدمات والأوقات المتاحة والمواعيد', subEn: 'Manage bookable services and appointments' },
+    promotions: { ar: 'العروض والكوبونات', en: 'Promotions & Coupons', subAr: 'إنشاء أكواد الخصم وتتبع استخدامها', subEn: 'Create discount codes and track redemptions' },
+    abandoned: { ar: 'السلات المتروكة', en: 'Abandoned Carts', subAr: 'استعادة العملاء الذين لم يكملوا الطلب', subEn: 'Recover shoppers who left items in cart' },
+    reviews: { ar: 'تقييمات العملاء', en: 'Customer Reviews', subAr: 'مراجعة وإدارة تقييمات المشترين', subEn: 'Moderate verified buyer reviews' },
+    crm: { ar: 'عملاء المتجر والمتابعة', en: 'Customers & Follow-up', subAr: 'ملفات العملاء وفرص البيع ومواعيد المتابعة', subEn: 'Customer records, deals, and follow-ups' },
+    reports: { ar: 'تقارير المبيعات', en: 'Sales Reports', subAr: 'تحليل المبيعات اليومية وتصدير الطلبات', subEn: 'Daily sales analytics and CSV exports' },
+    staff: { ar: 'فريق العمل والصلاحيات', en: 'Team & Permissions', subAr: 'إضافة الموظفين وتحديد صلاحياتهم ومقاعد الباقة', subEn: 'Manage store staff accounts and plan seats' },
+    settings: { ar: 'الهوية وإعدادات المتجر', en: 'Store & Branding Settings', subAr: 'بيانات المتجر، الهوية، وتحسين محركات البحث', subEn: 'Store details, branding, SEO, and advanced tools' },
+    domains: { ar: 'الدومين والرابط', en: 'Domain & Links', subAr: 'ربط دومين خاص ورمز QR للمتجر', subEn: 'Custom domain and store QR code' },
+    subscription: { ar: 'الاشتراك والباقات', en: 'Subscription & Plans', subAr: 'إدارة الباقة الحالية والترقية والدعم', subEn: 'Manage your active plan, upgrades, and support' },
+  };
+
+  const navGroups: AppShellNavGroup[] = store
+    ? [
+        {
+          id: 'operations',
+          label: text('إدارة المتجر', 'Store Operations'),
+          items: [
+            { id: 'overview', label: text('الرئيسية', 'Overview'), icon: Home, active: tab === 'overview', onClick: () => openTab('overview') },
+            { id: 'products', label: text('المنتجات', 'Products'), icon: Package, badge: products.length || undefined, active: tab === 'products', onClick: () => openTab('products') },
+            { id: 'orders', label: text('الطلبات', 'Orders'), icon: ShoppingBag, badge: unreadOrderCount || newOrdersCount || undefined, active: tab === 'orders', onClick: () => openTab('orders') },
+            { id: 'booking', label: text('الحجوزات', 'Bookings'), icon: Clock, active: tab === 'booking', onClick: () => openTab('booking') },
+          ],
+        },
+        {
+          id: 'growth',
+          label: text('النمو والتسويق', 'Sales & Growth'),
+          items: [
+            { id: 'promotions', label: text('العروض والكوبونات', 'Promotions'), icon: Sparkles, active: tab === 'promotions', onClick: () => openTab('promotions') },
+            { id: 'abandoned', label: text('السلات المتروكة', 'Abandoned Carts'), icon: RefreshCw, active: tab === 'abandoned', onClick: () => openTab('abandoned') },
+            { id: 'crm', label: text('عملاء المتجر', 'Customers'), icon: UserIcon, active: tab === 'crm', onClick: () => openTab('crm') },
+            { id: 'reviews', label: text('التقييمات', 'Reviews'), icon: Star, active: tab === 'reviews', onClick: () => openTab('reviews') },
+          ],
+        },
+        {
+          id: 'analytics-team',
+          label: text('التقارير والفريق', 'Reports & Team'),
+          items: [
+            { id: 'reports', label: text('تقارير المبيعات', 'Sales Reports'), icon: TrendingUp, active: tab === 'reports', onClick: () => openTab('reports') },
+            ...(user.role !== 'store_staff'
+              ? [{ id: 'staff', label: text('فريق العمل', 'Team & Staff'), icon: ShieldCheck, active: tab === 'staff', onClick: () => openTab('staff') }]
+              : []),
+          ],
+        },
+        {
+          id: 'settings-hub',
+          label: text('الإعدادات والمنظومة', 'Settings & Hub'),
+          items: [
+            { id: 'settings', label: text('إعدادات المتجر', 'Store Settings'), icon: Settings, active: tab === 'settings', onClick: () => openTab('settings') },
+            { id: 'domains', label: text('الدومين والرابط', 'Domain & QR'), icon: Globe, active: tab === 'domains', onClick: () => openTab('domains') },
+            { id: 'subscription', label: text('الاشتراك والباقات', 'Subscription'), icon: CreditCard, active: tab === 'subscription', onClick: () => openTab('subscription') },
+            { id: 'hub', label: text('دعيدر هب', 'Daidar Hub'), icon: Layers, href: `/${ar ? 'ar' : 'en'}/hub` },
+          ],
+        },
+      ]
+    : [
+        {
+          id: 'setup',
+          label: text('البدء السريع', 'Getting Started'),
+          items: [
+            { id: 'overview', label: text('إنشاء المتجر', 'Create Store'), icon: Home, active: true, onClick: () => openTab('overview') },
+            { id: 'hub', label: text('العودة إلى دعيدر هب', 'Back to Daidar Hub'), icon: Layers, href: `/${ar ? 'ar' : 'en'}/hub` },
+          ],
+        },
+      ];
+
+  const handleGlobalSearch = (q: string) => {
+    setGlobalSearch(q);
+    setOrderSearch(q);
+    if (q.trim() && tab === 'overview' && orders.length > 0) {
+      openTab('orders');
+    }
+  };
 
   return (
-    <div dir={ar ? 'rtl' : 'ltr'} className="min-h-screen bg-[#f4f8fc] text-slate-900 pb-bottom-nav font-cairo">
+    <DaidarAppShell
+      isArabic={ar}
+      onToggleLanguage={toggleLanguage}
+      isDark={isDark}
+      onToggleTheme={toggleTheme}
+      brandTitle={text('دعيدر · متجري', 'Daidar · Matjari')}
+      brandSubtitle={text('لوحة إدارة المتجر', 'Merchant Workspace')}
+      brandLogoUrl="/logo.png"
+      brandHref={`/${ar ? 'ar' : 'en'}/hub`}
+      pageTitle={store ? (ar ? currentTabMeta[tab].ar : currentTabMeta[tab].en) : text('إنشاء متجرك الإلكتروني', 'Create your online store')}
+      pageSubtitle={store ? (ar ? currentTabMeta[tab].subAr : currentTabMeta[tab].subEn) : text('خطوات بسيطة للانطلاق بمتجرك', 'Quick setup to launch your store')}
+      onBack={store && tab !== 'overview' ? () => openTab('overview') : undefined}
+      backLabel={text('الرئيسية', 'Overview')}
+      navGroups={navGroups}
+      currentWorkspaceName={store?.name || text('متجر جديد', 'New Store')}
+      currentWorkspaceBadge={currentPlanLabel}
+      currentWorkspaceLogo={store?.logo_data || undefined}
+      workspaces={
+        store
+          ? [
+              { id: store.id, name: store.name, subtitle: currentPlanLabel, badge: text('الحالي', 'Active'), active: true },
+              { id: 'preview-store', name: text('معاينة واجهة المتجر للزبون', 'Preview Customer Storefront'), onClick: () => handleOwnerPreview(store.id) },
+              { id: 'go-hub', name: text('الانتقال إلى دعيدر هب', 'Switch to Daidar Hub'), href: `/${ar ? 'ar' : 'en'}/hub` },
+            ]
+          : []
+      }
+      searchQuery={globalSearch}
+      onSearchChange={store ? handleGlobalSearch : undefined}
+      searchPlaceholder={text('ابحث برقم الطلب أو اسم العميل أو الهاتف…', 'Search orders, customers, phones…')}
+      unreadCount={unreadOrderCount || newOrdersCount}
+      notifications={
+        store
+          ? orders
+              .filter((o) => (o.status === 'completed_via_whatsapp' ? 'new' : o.status) === 'new')
+              .slice(0, 5)
+              .map((o) => ({
+                id: o.id,
+                title: `${text('طلب جديد من', 'New order from')} ${o.customer_name}`,
+                body: `${Number(o.total_price || 0).toLocaleString()} ${store.currency || 'ج.م'} · ${o.customer_phone}`,
+                unread: true,
+                onClick: () => {
+                  openTab('orders');
+                  setSelectedOrder(o);
+                },
+              }))
+          : []
+      }
+      user={{
+        name: user.username,
+        email: user.email || user.username,
+        roleLabel: user.role === 'store_staff' ? text('موظف متجر', 'Store Staff') : text('مالك المتجر', 'Store Owner'),
+      }}
+      onLogout={onLogout}
+      accountMenuActions={[
+        ...(store ? [{ label: text('مشاركة رابط المتجر وQR', 'Share store link & QR'), onClick: () => setIsShareModalOpen(true) }] : []),
+        { label: text('الاشتراك والباقات', 'Subscription & Plans'), onClick: () => openTab('subscription') },
+        { label: text('العودة إلى دعيدر هب', 'Open Daidar Hub'), href: `/${ar ? 'ar' : 'en'}/hub` },
+        { label: text('الدعم الفني', 'Technical Support'), href: support },
+      ]}
+      headerAction={
+        store ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleOwnerPreview(store.id)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-3.5 text-sm font-bold text-[#081525] shadow-xs transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-4 h-4" />
+              <span>{text('معاينة المتجر', 'Preview Store')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsShareModalOpen(true)}
+              title={text('مشاركة المتجر وQR', 'Share store & QR')}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#132945] hover:bg-slate-50 dark:hover:bg-[#1A3558] px-3 text-sm font-semibold text-[#081525] dark:text-slate-100 cursor-pointer"
+            >
+              <Share2 className="w-4 h-4 text-[#08BCD4]" />
+              <span className="hidden xl:inline">{text('مشاركة', 'Share')}</span>
+            </button>
+          </div>
+        ) : undefined
+      }
+    >
       {/* Floating Toast */}
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-24 lg:bottom-6 inset-x-4 sm:inset-x-auto sm:start-1/2 sm:-translate-x-1/2 z-[65] mx-auto max-w-sm rounded-2xl bg-[#071B33] text-white px-4 py-3 text-xs font-extrabold shadow-2xl border border-sky-400/30 flex items-center justify-center gap-2 animate-sheetUp"
+          className="fixed bottom-6 inset-x-4 sm:inset-x-auto sm:start-1/2 sm:-translate-x-1/2 z-[65] mx-auto max-w-sm rounded-2xl bg-[#081525] text-white px-4 py-3 text-sm font-semibold shadow-2xl border border-[#08BCD4]/40 flex items-center justify-center gap-2"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMsg}</span>
         </div>
       )}
 
-      {/* ── MOBILE APP HEADER (< lg) ── */}
-      <header className="lg:hidden sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2 px-3.5 h-[66px]">
-          {/* Store Logo & Name */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="relative h-10 w-10 rounded-xl bg-[#071B33] border border-slate-200 overflow-hidden shrink-0">
-              <img src={storeLogo} alt={store?.name || 'Matjari'} className="h-full w-full object-cover" />
-              <span
-                className={`absolute bottom-0.5 end-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${statusDotColor}`}
-              />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-sm font-black text-slate-900 truncate leading-tight">
-                {store?.name || text('منصة متجري', 'Matjari')}
-              </h1>
-              <p className="text-[11px] font-bold text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
-                <span className="truncate">{isTrialActive ? text('فترة تجريبية', 'Free trial') : status}</span>
-                {isTrialActive && trialCompactBadge && (
-                  <button
-                    type="button"
-                    onClick={goToUpgrade}
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold cursor-pointer ${
-                      trialWarning
-                        ? 'bg-amber-100 text-amber-900 border border-amber-200'
-                        : 'bg-sky-50 text-sky-700 border border-sky-200/80'
-                    }`}
-                  >
-                    {trialCompactBadge}
-                  </button>
-                )}
-              </p>
-            </div>
-          </div>
-
-          {/* Compact Non-Crowded Actions */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            {store && (
-              <button
-                type="button"
-                onClick={() => openTab('orders')}
-                aria-label={text('إشعارات الطلبات', 'Order notifications')}
-                className="relative grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 active:scale-95 transition-transform"
-              >
-                <Bell className="w-[18px] h-[18px]" />
-                {(unreadOrderCount > 0 || newOrdersCount > 0) && (
-                  <span className="absolute top-1.5 end-1.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
-                )}
-              </button>
-            )}
-
-            {store && (
-              <button
-                type="button"
-                onClick={() => onPreviewStore(store.id)}
-                aria-label={text('معاينة المتجر', 'Preview store')}
-                className="grid h-11 w-11 place-items-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700 active:scale-95 transition-transform"
-              >
-                <ExternalLink className="w-[18px] h-[18px]" />
-              </button>
-            )}
-
-            {pwaInstall && !pwaInstall.isInstalled && (
-              <PwaInstallButton
-                isInstalled={pwaInstall.isInstalled}
-                isMobile={true}
-                isArabic={ar}
-                onClick={pwaInstall.onInstall}
-                variant="compact"
-              />
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsMoreOpen(true)}
-              aria-label={text('الإعدادات والمزيد', 'Settings & more')}
-              className="grid h-11 w-11 place-items-center rounded-xl bg-[#071B33] text-white active:scale-95 transition-transform"
-            >
-              <UserIcon className="w-[18px] h-[18px]" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* ── DESKTOP HEADER (lg+) ── */}
-      <header className="hidden lg:block sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="relative h-12 w-12 rounded-2xl bg-[#071B33] border border-slate-200 overflow-hidden shrink-0 shadow-sm">
-              <img src={storeLogo} alt={store?.name || 'Matjari'} className="h-full w-full object-cover" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold text-sky-600">{text('مساحة صاحب المتجر · منصة متجري', 'Merchant workspace · Matjari')}</p>
-              <h1 className="mt-0.5 max-w-lg truncate text-xl font-black text-slate-900">
-                {store?.name || text('أهلاً بك في متجري', 'Welcome to Matjari')}
-              </h1>
-              <p className="text-xs font-medium text-slate-500 flex items-center gap-2">
-                <span>{user.username}</span>
-                <span>·</span>
-                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
-                  <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
-                  {isTrialActive ? text('تجربة مجانية نشطة', 'Free trial active') : status}
-                </span>
-                {isTrialActive && trialCountdownLabel && (
-                  <button
-                    type="button"
-                    onClick={goToUpgrade}
-                    title={formattedTrialEnd ? text(`تنتهي في ${formattedTrialEnd}`, `Ends on ${formattedTrialEnd}`) : undefined}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold cursor-pointer transition-colors ${
-                      trialWarning
-                        ? 'bg-amber-100 text-amber-900 border border-amber-200 hover:bg-amber-200/70'
-                        : 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200'
-                    }`}
-                  >
-                    <Clock className="w-3 h-3 shrink-0" />
-                    <span>{trialCountdownLabel}</span>
-                  </button>
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {pwaInstall && !pwaInstall.isInstalled && (
-              <PwaInstallButton
-                isInstalled={pwaInstall.isInstalled}
-                isMobile={false}
-                isArabic={ar}
-                onClick={pwaInstall.onInstall}
-                variant="desktop"
-              />
-            )}
-
-            <button
-              type="button"
-              onClick={() => void load()}
-              disabled={loading}
-              aria-label={text('تحديث البيانات', 'Refresh data')}
-              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 p-2.5 disabled:opacity-50 cursor-pointer flex items-center justify-center"
-            >
-              <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
-            </button>
-
-            {store && (
-              <button
-                type="button"
-                onClick={() => setIsShareModalOpen(true)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0084d6] hover:bg-[#0074bd] px-4 py-2.5 text-xs font-extrabold text-white cursor-pointer"
-              >
-                <Share2 size={15} />
-                <span>{text('مشاركة المتجر', 'Share store')}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onLogout}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-4 py-2.5 text-xs font-extrabold text-rose-700 cursor-pointer"
-            >
-              <LogOut size={15} />
-              <span>{text('خروج', 'Sign out')}</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
       {/* ── MAIN WORKSPACE CONTENT ── */}
-      <main className="mx-auto max-w-6xl space-y-4 sm:space-y-5 px-3.5 sm:px-6 py-4 sm:py-6">
+      <div className="space-y-6">
         {/* M11: Owner-Only Calm, Non-Intrusive Live Trial Strip (Never shown to store customers) */}
         {store && isTrialActive && (!trialStripMinimized || trialWarning) && (
           <section
@@ -1303,35 +1328,9 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
           </section>
         )}
 
-        {/* ── ACTIVE WORKSPACE TABS ── */}
+        {/* ── ACTIVE WORKSPACE CONTENT (Navigation handled cleanly by DaidarAppShell Sidebar) ── */}
         {store && (
           <>
-            {/* Desktop Horizontal Tabs (hidden on mobile where Bottom Nav is used) */}
-            <nav
-              aria-label={text('أقسام المتجر', 'Store sections')}
-              className="hidden lg:flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm"
-            >
-              {tabs.map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => openTab(id)}
-                  aria-current={tab === id ? 'page' : undefined}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-extrabold transition-all cursor-pointer ${tab === id
-                    ? 'bg-[#071B33] text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                >
-                  <Icon size={17} />
-                  <span>{label}</span>
-                  {id === 'orders' && unreadOrderCount > 0 && (
-                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1.5 py-0.5 text-[10px] font-black text-white">
-                      {unreadOrderCount > 99 ? '99+' : unreadOrderCount.toLocaleString(ar ? 'ar-EG' : 'en-US')}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
 
             {/* Pending Store Notice (only for non-trial-expired states) */}
             {!active && !isTrialExpired && (
@@ -1759,6 +1758,16 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
               <ReviewsManagementView storeId={store.id} isArabic={text('ar', 'en') === 'ar'} />
             )}
 
+            {/* ── TAB 3.5: PROMOTIONS & COUPONS (Task 272) ── */}
+            {tab === 'promotions' && store && (
+              <PromotionsManagementView storeId={store.id} currency={store.currency || 'ج.م'} isArabic={ar} />
+            )}
+
+            {/* ── TAB 3.6: ABANDONED CARTS (Task 275) ── */}
+            {tab === 'abandoned' && store && (
+              <AbandonedCartsView storeId={store.id} currency={store.currency || 'ج.م'} isArabic={ar} />
+            )}
+
             {/* ── TAB 3: MOBILE-FIRST ORDERS MANAGEMENT ── */}
             {tab === 'orders' && (
               <section className="space-y-4 animate-fadeIn">
@@ -1772,14 +1781,46 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                         {text('عرض', 'Showing')} {filteredOrders.length} {text('من', 'of')} {orders.length}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void load()}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-extrabold text-slate-700 cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                      <span>{text('تحديث', 'Refresh')}</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!store) return;
+                          try {
+                            const { blob, filename } = await api.exportStoreOrdersCsv(store.id, {
+                              status: orderFilter || undefined,
+                              q: orderSearch.trim() || undefined,
+                            });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = filename;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                            showToast(text('تم تصدير الطلبات بنجاح.', 'Orders CSV exported.'));
+                          } catch (e: any) {
+                            if (e?.code === 'GOLD_PLAN_REQUIRED') {
+                              showToast(text('تصدير الطلبات CSV متاح للباقة الذهبية (Gold) فقط.', 'Order CSV export requires Gold plan.'));
+                              goToUpgrade();
+                            } else {
+                              setError(e instanceof Error ? e.message : text('تعذر تصدير الطلبات', 'Could not export orders'));
+                            }
+                          }
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-3 text-xs font-extrabold text-sky-900 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{text('تصدير CSV', 'Export CSV')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void load()}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-extrabold text-slate-700 cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                        <span>{text('تحديث', 'Refresh')}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Search Input */}
@@ -1944,9 +1985,26 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
               </section>
             )}
 
-            {/* ── TAB 4: SETTINGS (Editable in both active and M09 draft-prep state; EcosystemPanel moved here per M12) ── */}
+            {/* ── TAB 4: SETTINGS (Cleanly separates Merchant Settings from Advanced Developer Tools) ── */}
             {tab === 'settings' && (
-              <div className="space-y-5">
+              <div className="space-y-6">
+                <BrandingSettingsCard
+                  storeId={store.id}
+                  storeName={store.name}
+                  isArabic={ar}
+                  onOpenUpgrade={() => setTab('subscription')}
+                  onOpenDomains={() => setTab('domains')}
+                />
+                <StoreSeoSettingsCard storeId={store.id} storeName={store.name} isArabic={ar} />
+                <details className="rounded-2xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 shadow-xs">
+                  <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-base font-bold text-[#081525] dark:text-white">
+                    <span>{text('إعدادات متقدمة للمطورين والربط البرمجي', 'Advanced Developer & Integration Settings')}</span>
+                    <ChevronDown className="w-5 h-5 text-slate-400" />
+                  </summary>
+                  <div className="mt-4 pt-4 border-t border-slate-100 dark:border-[#1E3A5F]">
+                    <DeveloperApiCard storeId={store.id} isArabic={ar} />
+                  </div>
+                </details>
                 {canManageCatalog ? (
                   <SettingsView store={store} products={products} onRefresh={load} />
                 ) : (
@@ -2097,9 +2155,23 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
             {/* ── TAB 6: DOMAINS ── */}
             {tab === 'domains' && <DomainManager allowNewRequest={hasDomain} />}
+
+            {/* ── GROUP A UNIFIED TABS (CRM, Booking, Reports, Staff) ── */}
+            {tab === 'crm' && store && (
+              <MerchantCrmView storeId={store.id} currency={store.currency || 'ج.م'} isArabic={ar} onToast={showToast} />
+            )}
+            {tab === 'booking' && store && (
+              <BookingManagementView storeId={store.id} currency={store.currency || 'ج.م'} isArabic={ar} onToast={showToast} />
+            )}
+            {tab === 'reports' && store && (
+              <SalesReportsView storeId={store.id} isArabic={ar} onUpgrade={goToUpgrade} onToast={showToast} />
+            )}
+            {tab === 'staff' && store && user.role !== 'store_staff' && (
+              <StoreStaffView storeId={store.id} isArabic={ar} onUpgrade={goToUpgrade} onToast={showToast} />
+            )}
           </>
         )}
-      </main>
+      </div>
 
       {/* ── ORDER DETAIL BOTTOM SHEET (Mobile) / MODAL (Desktop) ── */}
       {selectedOrder && store && (
@@ -2174,203 +2246,13 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
-                className="w-full min-h-[46px] rounded-2xl bg-[#071B33] text-white text-sm font-black"
+                className="w-full min-h-[46px] rounded-2xl bg-[#081525] text-white text-sm font-bold cursor-pointer"
               >
                 {text('إغلاق', 'Close')}
               </button>
             </div>
           </div>
         </div>
-      )}
-
-      {/* ── MOBILE «المزيد» BOTTOM SHEET ── */}
-      {isMoreOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={text('المزيد والإعدادات', 'More & Settings')}
-          onClick={() => setIsMoreOpen(false)}
-          className="lg:hidden fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 backdrop-blur-sm font-cairo"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-h-[88dvh] rounded-t-3xl bg-white border-t border-slate-200 shadow-2xl flex flex-col overflow-hidden animate-sheetUp pb-safe"
-          >
-            <div className="flex justify-center pt-3 pb-1 shrink-0">
-              <span className="h-1.5 w-12 rounded-full bg-slate-300" />
-            </div>
-
-            <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <img src={storeLogo} alt={store?.name || 'Matjari'} className="h-10 w-10 rounded-xl object-cover border border-slate-200 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-sm font-black text-slate-900 truncate">{store?.name || user.username}</div>
-                  <div className="text-xs font-bold text-slate-500 truncate">{user.username} · {currentPlanLabel}</div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsMoreOpen(false)}
-                aria-label={text('إغلاق', 'Close')}
-                className="h-10 w-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-1.5">
-              {store && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => openTab('settings')}
-                    className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50 active:bg-slate-100"
-                  >
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-50 text-sky-700 shrink-0">
-                      <Settings className="w-5 h-5" />
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <span className="block text-sm font-black text-slate-900">{text('بيانات المتجر والثيم', 'Store details & theme')}</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => openTab('domains')}
-                    className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50 active:bg-slate-100"
-                  >
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-700 shrink-0">
-                      <Globe className="w-5 h-5" />
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <span className="block text-sm font-black text-slate-900">{text('إدارة الدومين', 'Domain management')}</span>
-                    </div>
-                  </button>
-                </>
-              )}
-
-              <a
-                href={`/${ar ? 'ar' : 'en'}/hub`}
-                className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50"
-              >
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#071B33] text-[#38D5FF] shrink-0">
-                  <Layers className="w-5 h-5" />
-                </span>
-                <div className="flex-1 min-w-0">
-                  <span className="block text-sm font-black text-slate-900">{text('حساب دعيدر الموحد', 'Daidar Unified Account')}</span>
-                  <span className="block text-[11px] text-slate-500">{text('الانتقال إلى منظومة دعيدر هب', 'Open Daidar Hub')}</span>
-                </div>
-              </a>
-
-              <a
-                href={support}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50"
-              >
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700 shrink-0">
-                  <Headphones className="w-5 h-5" />
-                </span>
-                <span className="text-sm font-black text-slate-900">{text('الدعم الفني', 'Technical support')}</span>
-              </a>
-
-              {pwaInstall && !pwaInstall.isInstalled && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMoreOpen(false);
-                    pwaInstall.onInstall();
-                  }}
-                  className="btn-gold-install w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start cursor-pointer"
-                >
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#1f1500]/15 text-[#1f1500] shrink-0">
-                    <Download className="w-5 h-5 gold-icon-bob" />
-                  </span>
-                  <span className="text-sm font-black text-[#1f1500]">
-                    {text('إضافة إلى الشاشة الرئيسية', 'Add to Home Screen')}
-                  </span>
-                </button>
-              )}
-
-              <div className="pt-2 border-t border-slate-100 mt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMoreOpen(false);
-                    onLogout();
-                  }}
-                  className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start text-rose-700 hover:bg-rose-50"
-                >
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-rose-100 text-rose-700 shrink-0">
-                    <LogOut className="w-5 h-5" />
-                  </span>
-                  <span className="text-sm font-black">{text('تسجيل الخروج', 'Sign out')}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── FIXED MOBILE BOTTOM NAVIGATION (Safe Area Ready) ── */}
-      {store && (
-        <nav
-          aria-label={text('التنقل السريع للوحة الإدارة', 'Mobile admin navigation')}
-          className="lg:hidden fixed bottom-0 inset-x-0 z-50 border-t border-slate-200/90 bg-white/95 backdrop-blur-lg shadow-[0_-8px_28px_rgba(7,27,51,0.08)]"
-          style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
-        >
-          <div className="grid grid-cols-5 h-[66px] max-w-lg mx-auto px-1">
-            {[
-              { id: 'overview' as const, label: text('الرئيسية', 'Home'), Icon: Home },
-              { id: 'products' as const, label: text('المنتجات', 'Products'), Icon: Package },
-              { id: 'orders' as const, label: text('الطلبات', 'Orders'), Icon: ShoppingBag, badge: unreadOrderCount || newOrdersCount },
-              { id: 'subscription' as const, label: text('الاشتراك', 'Plan'), Icon: CreditCard },
-            ].map(({ id, label, Icon, badge }) => {
-              const isCurrent = tab === id && !isMoreOpen;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => openTab(id)}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-all active:scale-95 ${isCurrent ? 'text-[#0084d6]' : 'text-slate-500'
-                    }`}
-                >
-                  {isCurrent && (
-                    <span className="absolute top-0 inset-x-3 h-[3px] rounded-b-full bg-[#0084d6]" />
-                  )}
-                  <span className="relative">
-                    <Icon className="w-[21px] h-[21px]" strokeWidth={isCurrent ? 2.4 : 2} />
-                    {typeof badge === 'number' && badge > 0 && (
-                      <span className="absolute -top-1.5 -end-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-white text-[10px] font-black flex items-center justify-center shadow-sm">
-                        {badge > 99 ? '99+' : badge}
-                      </span>
-                    )}
-                  </span>
-                  <span className={`text-[10.5px] leading-none ${isCurrent ? 'font-black' : 'font-bold'}`}>
-                    {label}
-                  </span>
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => setIsMoreOpen(true)}
-              aria-expanded={isMoreOpen}
-              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl transition-all active:scale-95 ${isMoreOpen || isMoreTabActive ? 'text-[#0084d6]' : 'text-slate-500'
-                }`}
-            >
-              {(isMoreOpen || isMoreTabActive) && (
-                <span className="absolute top-0 inset-x-3 h-[3px] rounded-b-full bg-[#0084d6]" />
-              )}
-              <Menu className="w-[21px] h-[21px]" strokeWidth={isMoreOpen || isMoreTabActive ? 2.4 : 2} />
-              <span className={`text-[10.5px] leading-none ${isMoreOpen || isMoreTabActive ? 'font-black' : 'font-bold'}`}>
-                {text('المزيد', 'More')}
-              </span>
-            </button>
-          </div>
-        </nav>
       )}
 
       {/* M12 Unified Share Store Modal (Preview / Copy / Share / QR / Custom Domain in ONE place) */}
@@ -2594,15 +2476,15 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
         />
       )}
 
-      {/* Floating Support WhatsApp Button — lifted cleanly above Mobile Bottom Navigation */}
+      {/* Floating Support WhatsApp Button */}
       <FloatingWhatsAppButton
         scope="hub"
         ar={ar}
         href={support}
-        offsetBottom={Boolean(store)}
+        offsetBottom={false}
         tooltip={text('تواصل مع دعم دعيدر', 'Contact Daidar support')}
         label={text('تواصل مع دعم دعيدر على واتساب', 'Contact Daidar support on WhatsApp')}
       />
-    </div>
+    </DaidarAppShell>
   );
 };

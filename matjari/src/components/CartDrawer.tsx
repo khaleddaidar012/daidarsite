@@ -65,6 +65,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [notes, setNotes] = useState('');
+  const [consentReminder, setConsentReminder] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount_amount: number; final_total: number } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponChecking, setCouponChecking] = useState(false);
   const [isOwnerTestMode, setIsOwnerTestMode] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -98,6 +103,56 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const currency = store?.currency || (isArabic ? 'ج.م' : 'EGP');
   const totalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+
+  // Capture abandoned cart only when buyer explicitly opts in & enters a valid phone (Task 275)
+  useEffect(() => {
+    if (!consentReminder || !store?.id || demoMode || store?.is_demo || !cart.length || isOrderConfirmed) return;
+    const digits = customerPhone.replace(/[^\d]/g, '');
+    if (digits.length < 7) return;
+    const timer = setTimeout(() => {
+      api
+        .captureAbandonedCart(store.id, {
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
+          consent_contact: true,
+          items: cart.map((item) => ({ product_id: item.product.id, quantity: item.quantity })),
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [consentReminder, customerName, customerPhone, cart, store?.id, store?.is_demo, demoMode, isOrderConfirmed]);
+  const effectiveDiscount = appliedCoupon ? Math.min(appliedCoupon.discount_amount, totalPrice) : 0;
+  const effectiveTotal = Math.max(0, totalPrice - effectiveDiscount);
+
+  const handleApplyCoupon = async () => {
+    const clean = couponInput.trim().toUpperCase();
+    if (!clean || !store?.id || demoMode || store?.is_demo) return;
+    setCouponChecking(true);
+    setCouponError(null);
+    try {
+      const res = await api.validateCoupon(
+        store.id,
+        clean,
+        cart.map((item) => ({ product_id: item.product.id, quantity: item.quantity }))
+      );
+      if (!res.valid) {
+        setAppliedCoupon(null);
+        setCouponError(res.error || (isArabic ? 'كود الخصم غير صالح' : 'Invalid coupon code'));
+      } else {
+        setAppliedCoupon({
+          code: res.code || clean,
+          discount_amount: res.discount_amount,
+          final_total: res.final_total,
+        });
+        setCouponError(null);
+      }
+    } catch {
+      setAppliedCoupon(null);
+      setCouponError(isArabic ? 'تعذر التحقق من الكوبون' : 'Could not validate coupon');
+    } finally {
+      setCouponChecking(false);
+    }
+  };
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,8 +205,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         customer_phone: customerPhone.trim(),
         customer_address: customerAddress.trim(),
         notes: notes.trim(),
+        coupon_code: appliedCoupon?.code,
         items: cart,
-        total_price: totalPrice,
+        total_price: effectiveTotal,
         client_request_id: clientRequestIdRef.current,
         is_test: isTest,
         utm: readStoredUtm(),
@@ -564,9 +620,59 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       {totalPrice.toLocaleString(isArabic ? 'ar-EG' : 'en-US')} {currency}
                     </span>
                   </div>
+                  {!(demoMode || store?.is_demo) && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={couponInput}
+                          onChange={(e) => {
+                            setCouponInput(e.target.value.toUpperCase());
+                            setCouponError(null);
+                          }}
+                          placeholder={isArabic ? 'كود الخصم (اختياري)' : 'Promo code'}
+                          className="flex-1 min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-mono font-bold uppercase"
+                        />
+                        {appliedCoupon ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedCoupon(null);
+                              setCouponInput('');
+                              setCouponError(null);
+                            }}
+                            className="min-h-[38px] px-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer"
+                          >
+                            {isArabic ? 'إزالة' : 'Remove'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={couponChecking || couponInput.trim().length < 3}
+                            onClick={() => void handleApplyCoupon()}
+                            className="min-h-[38px] px-3.5 rounded-xl bg-[#081525] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                          >
+                            {couponChecking ? '...' : isArabic ? 'تطبيق' : 'Apply'}
+                          </button>
+                        )}
+                      </div>
+                      {couponError && <p className="text-[11px] text-rose-600 font-bold">{couponError}</p>}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between">
-                    <span>{isArabic ? 'الخصم:' : 'Discounts:'}</span>
-                    <span>0 {currency}</span>
+                    <span>
+                      {appliedCoupon
+                        ? isArabic
+                          ? `الخصم (${appliedCoupon.code}):`
+                          : `Discount (${appliedCoupon.code}):`
+                        : isArabic
+                        ? 'الخصم:'
+                        : 'Discounts:'}
+                    </span>
+                    <span className={effectiveDiscount > 0 ? 'text-emerald-600 font-black' : ''}>
+                      {effectiveDiscount > 0 ? `- ${effectiveDiscount.toLocaleString(isArabic ? 'ar-EG' : 'en-US')}` : '0'} {currency}
+                    </span>
                   </div>
                   <div className="flex items-start gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-700">
                     <Truck className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
@@ -671,6 +777,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[#0084d6] focus:ring-2 focus:ring-sky-100 text-base sm:text-sm font-medium resize-none"
                     />
                   </div>
+                  {!(demoMode || store?.is_demo) && (
+                    <label className="flex items-start gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 px-3 py-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={consentReminder}
+                        onChange={(e) => setConsentReminder(e.target.checked)}
+                        className="mt-0.5 accent-[#08BCD4] cursor-pointer"
+                      />
+                      <span>
+                        {isArabic
+                          ? 'أوافق على حفظ السلة وإرسال تذكير واتساب واحد فقط إن لم أكمل الطلب (يمكن الإلغاء في أي وقت).'
+                          : 'I consent to saving this cart for a reminder if I do not complete checkout (opt out anytime).'}
+                      </span>
+                    </label>
+                  )}
                 </form>
               </div>
             )}
@@ -684,7 +805,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   {t('total_price')}:
                 </span>
                 <span className="text-xl font-black text-[#0084d6] dark:text-sky-400">
-                  {totalPrice.toLocaleString(isArabic ? 'ar-EG' : 'en-US')}{' '}
+                  {effectiveTotal.toLocaleString(isArabic ? 'ar-EG' : 'en-US')}{' '}
                   <span className="text-xs font-bold text-slate-500 dark:text-slate-300">{currency}</span>
                 </span>
               </div>

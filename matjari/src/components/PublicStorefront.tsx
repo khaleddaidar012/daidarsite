@@ -24,7 +24,7 @@ import {
   ZoomIn,
   CheckCircle2,
 } from 'lucide-react';
-import { Store, Product, CartItem, StoreThemeId } from '../types';
+import { Store, Product, CartItem, StoreThemeId, StoreSeoBundle, StoreBrandingSettings } from '../types';
 import { UpgradeBanner } from './UpgradeBanner';
 import { DesktopStoreHeader } from './DesktopStoreHeader';
 import { DesktopStoreHero } from './DesktopStoreHero';
@@ -110,6 +110,8 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const [cartToast, setCartToast] = useState<string>('');
   const [cartPopKey, setCartPopKey] = useState(0);
   const [addedAnimationId, setAddedAnimationId] = useState<string | null>(null);
+  const [storeSeo, setStoreSeo] = useState<StoreSeoBundle | null>(null);
+  const [storeBranding, setStoreBranding] = useState<StoreBrandingSettings | null>(null);
   const [reviewSummaries, setReviewSummaries] = useState<
     Record<string, { average_rating: number; published_count: number }>
   >({});
@@ -137,10 +139,82 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     if (store?.id && !embeddedPreview && !isDemo) {
       api.recordVisit('متصفح واجهة المتجر', store.id);
     }
+    if (store?.id && !embeddedPreview && !isDemo) {
+      api.getStoreSeo(store.id).then(setStoreSeo).catch(() => {});
+    }
     if (store?.id && !isDemo) {
+      api.getStoreBranding(store.id).then(setStoreBranding).catch(() => {});
       api.getStoreReviewSummaries(store.id).then(setReviewSummaries).catch(() => {});
     }
   }, [store?.id, embeddedPreview, isDemo]);
+
+  useEffect(() => {
+    if (embeddedPreview || isDemo || !store || !storeSeo || typeof document === 'undefined') return;
+    const activeMeta = isArabic ? storeSeo.meta_ar : storeSeo.meta_en;
+    const nextTitle = selectedProduct
+      ? `${selectedProduct.name} | ${store.name}`
+      : activeMeta.title;
+    const nextDesc = selectedProduct
+      ? (selectedProduct.description || activeMeta.description).slice(0, 165)
+      : activeMeta.description;
+
+    document.title = nextTitle;
+
+    const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.head.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    upsertMeta('name', 'description', nextDesc);
+    upsertMeta('name', 'robots', activeMeta.robots);
+    upsertMeta('property', 'og:title', nextTitle);
+    upsertMeta('property', 'og:description', nextDesc);
+    upsertMeta('property', 'og:type', selectedProduct ? 'product' : 'website');
+    if (storeSeo.seo.gsc_verification_token) {
+      upsertMeta('name', 'google-site-verification', storeSeo.seo.gsc_verification_token);
+    }
+
+    let canonicalEl = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonicalEl) {
+      canonicalEl = document.createElement('link');
+      canonicalEl.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalEl);
+    }
+    canonicalEl.setAttribute('href', activeMeta.canonical);
+
+    const jsonLd = selectedProduct
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: selectedProduct.name,
+          description: nextDesc,
+          brand: { '@type': 'Brand', name: store.name },
+          offers: {
+            '@type': 'Offer',
+            price: Number(selectedProduct.price) || 0,
+            priceCurrency: 'EGP',
+            availability:
+              selectedProduct.is_available === 0
+                ? 'https://schema.org/OutOfStock'
+                : 'https://schema.org/InStock',
+          },
+        }
+      : activeMeta.json_ld;
+
+    let ldEl = document.head.querySelector('script[data-daidar-store-seo="1"]') as HTMLScriptElement | null;
+    if (!ldEl) {
+      ldEl = document.createElement('script');
+      ldEl.type = 'application/ld+json';
+      ldEl.setAttribute('data-daidar-store-seo', '1');
+      document.head.appendChild(ldEl);
+    }
+    ldEl.textContent = JSON.stringify(jsonLd);
+  }, [embeddedPreview, isDemo, store, storeSeo, isArabic, selectedProduct]);
 
   const activeTheme: StoreThemeId = resolveStoreThemeId(themeOverride ?? store?.theme_id);
   const isTech = activeTheme === 'tech';
@@ -2607,14 +2681,20 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           className={`border-t py-2 px-4 text-center text-[11px] ${isMinimal ? 'border-zinc-200 text-zinc-500' : 'border-white/10 text-white/60'
             }`}
         >
-          developed by{' '}
-          <a
-            href="https://daidarsoluations.com/ar"
-            className={`font-bold underline underline-offset-4 ${isMinimal ? 'text-zinc-900 hover:text-zinc-600' : 'text-white/90 hover:text-white'
-              }`}
-          >
-            daidarsoluations
-          </a>
+          {storeBranding?.hide_daidar_branding_effective ? (
+            <span>{storeBranding.custom_footer_text || `© ${store?.name || ''}`}</span>
+          ) : (
+            <>
+              developed by{' '}
+              <a
+                href="https://daidarsoluations.com/ar"
+                className={`font-bold underline underline-offset-4 ${isMinimal ? 'text-zinc-900 hover:text-zinc-600' : 'text-white/90 hover:text-white'
+                  }`}
+              >
+                daidarsoluations
+              </a>
+            </>
+          )}
         </div>
       </footer>
     </div>

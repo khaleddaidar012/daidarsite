@@ -40,6 +40,23 @@ import {
 } from '../../../shared/product-images';
 import {shortLinkRoutes} from '../../lib/short-links';
 import { productReviewRoutes } from '../../lib/product-reviews';
+import { merchantBrandingRoutes } from '../../lib/merchant-branding';
+import { merchantSeoRoutes } from '../../lib/merchant-seo';
+import {
+  ensurePromotionsSchema,
+  evaluateCoupon,
+  normalizeCouponCode,
+  promotionRoutes,
+  redeemCouponAtomically,
+  type StoreCouponRow,
+} from '../../lib/promotions';
+import { merchantApiRoutes } from '../../lib/merchant-api';
+import { abandonedCartRoutes, markAbandonedCartRecoveredOnOrder } from '../../lib/abandoned-carts';
+import { merchantCrmRoutes } from '../../lib/merchant-crm';
+import { getActiveStaffPermissions, storeStaffRoutes } from '../../lib/store-staff';
+import { productCsvImportRoutes } from '../../lib/product-csv-import';
+import { salesReportAndExportRoutes } from '../../lib/sales-reports';
+import { dBookingRoutes } from '../../lib/d-booking';
 import {getStorePlan, isStorePlanId, storePlanName, STORE_PLANS} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
 import { cairoTodayDate, parseProductBadgeInput, resolveEffectiveProductBadge } from '../../../shared/product-badges';
@@ -270,6 +287,26 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     if(shortResponse)return shortResponse;
     const reviewResponse = await productReviewRoutes(request, db, actor, path, headers);
     if (reviewResponse) return reviewResponse;
+    const brandingResponse = await merchantBrandingRoutes(request, db, actor, path, headers);
+    if (brandingResponse) return brandingResponse;
+    const seoResponse = await merchantSeoRoutes(request, db, actor, path, headers);
+    if (seoResponse) return seoResponse;
+    const promoResponse = await promotionRoutes(request, db, actor, path, headers);
+    if (promoResponse) return promoResponse;
+    const merchantApiResponse = await merchantApiRoutes(request, db, actor, path, headers);
+    if (merchantApiResponse) return merchantApiResponse;
+    const abandonedResponse = await abandonedCartRoutes(request, db, actor, path, headers);
+    if (abandonedResponse) return abandonedResponse;
+    const crmResponse = await merchantCrmRoutes(request, db, actor, path, headers);
+    if (crmResponse) return crmResponse;
+    const staffResponse = await storeStaffRoutes(request, db, actor, path, headers);
+    if (staffResponse) return staffResponse;
+    const csvImportResponse = await productCsvImportRoutes(request, db, actor, path, headers);
+    if (csvImportResponse) return csvImportResponse;
+    const salesExportResponse = await salesReportAndExportRoutes(request, db, actor, path, headers);
+    if (salesExportResponse) return salesExportResponse;
+    const bookingResponse = await dBookingRoutes(request, db, actor, path, headers);
+    if (bookingResponse) return bookingResponse;
     if(path==='domain-store'&&method==='GET')return new Response(JSON.stringify({store_id:null}),{headers});
 function escapeXml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
@@ -1001,7 +1038,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
           db.prepare("UPDATE employee_store_renewal_requests SET status='approved',review_token=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(paymentReviewToken,actor!.id,renewal.id,sourcePayment.id,paymentReviewToken),
           db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) SELECT ?,?,?,'active',?,?,?,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now') WHERE EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind('sub-'+crypto.randomUUID(),renewal.store_id,planName,paidStart.startDate,paidEnd,monthlyTotal+annualTotal,notes,sourcePayment.id,paymentReviewToken,renewal.id,paymentReviewToken),
           db.prepare("UPDATE stores SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,sourcePayment.id,paymentReviewToken,renewal.id,paymentReviewToken),
-          db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,sourcePayment.id,paymentReviewToken,renewal.id,paymentReviewToken),
+          db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND role='merchant' AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?) AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,sourcePayment.id,paymentReviewToken,renewal.id,paymentReviewToken),
         ]);
         const reviewed=await db.prepare('SELECT status,review_token FROM employee_store_renewal_requests WHERE id=?').bind(renewal.id).first() as any;
         if(reviewed?.status!=='approved'||reviewed?.review_token!==paymentReviewToken)return fail('تمت مراجعة الطلب من مسؤول آخر. حدّث القائمة.',409);
@@ -1035,7 +1072,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         db.prepare("UPDATE employee_store_renewal_requests SET status='approved',review_token=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'").bind(reviewToken,actor!.id,renewal.id),
         db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) SELECT ?,?,?,'active',?,?,?,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now') WHERE EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(subId,renewal.store_id,planName,paidStart.startDate,paidEnd,price,notes,renewal.id,reviewToken),
         db.prepare("UPDATE stores SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,renewal.id,reviewToken),
-        db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,renewal.id,reviewToken),
+        db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND role='merchant' AND EXISTS(SELECT 1 FROM employee_store_renewal_requests WHERE id=? AND status='approved' AND review_token=?)").bind(renewal.store_id,renewal.id,reviewToken),
       ]);
       const reviewed=await db.prepare('SELECT status,review_token FROM employee_store_renewal_requests WHERE id=?').bind(renewal.id).first() as any;
       if(reviewed?.status!=='approved'||reviewed?.review_token!==reviewToken)return fail('تمت مراجعة الطلب من مسؤول آخر. حدّث القائمة.',409);
@@ -1085,7 +1122,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         db.prepare("UPDATE subscription_payment_requests SET status='approved',review_token=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'").bind(reviewToken,actor!.id,payRequest.id),
         db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) SELECT ?,?,?,'active',?,?,?,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now') WHERE EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(subId,payRequest.store_id,planName,paidStart.startDate,paidEnd,monthlyTotal,notes,payRequest.id,reviewToken),
         db.prepare("UPDATE stores SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(payRequest.store_id,payRequest.id,reviewToken),
-        db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(payRequest.store_id,payRequest.id,reviewToken),
+        db.prepare("UPDATE users SET is_active=1,updated_at=CURRENT_TIMESTAMP WHERE store_id=? AND role='merchant' AND EXISTS(SELECT 1 FROM subscription_payment_requests WHERE id=? AND status='approved' AND review_token=?)").bind(payRequest.store_id,payRequest.id,reviewToken),
       ]);
       await syncStoreResource(env,payRequest.store_id);
       await recordConversionEvent(db,{event_name:isPaidStoreSubscription(currentSub)?'subscription_renewed':'paid_activated',dedupe_key:`paid_activated:${payRequest.id}`,source:'server',actor_type:'super_admin',store_id:payRequest.store_id,actor_id:actor!.id,meta:{plan_tier:'paid',value_egp:monthlyTotal + annualTotal,months:1}});
@@ -1104,6 +1141,26 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
       }
       storeId ||= actor!.store_id;
       if (!storeId || storeId !== actor!.store_id) return fail('لا يمكنك الوصول إلى متجر آخر');
+      // Server-side RBAC enforcement for non-owner store_staff accounts (Task 163)
+      if (actor?.role === 'store_staff') {
+        const staffPerms = await getActiveStaffPermissions(db, actor, storeId);
+        if (!staffPerms) return fail('حساب الموظف غير نشط أو غير مصرح له بهذا المتجر', 403);
+        if (path === 'store' || path === 'referrals/summary') {
+          return fail('هذا الإجراء متاح لمالك المتجر فقط', 403);
+        }
+        if ((path === 'products' || path.startsWith('products/')) && method !== 'GET' && !staffPerms.includes('products:manage')) {
+          return fail('ليس لديك صلاحية تعديل المنتجات', 403);
+        }
+        if (path === 'orders' && method === 'GET' && !staffPerms.includes('orders:view')) {
+          return fail('ليس لديك صلاحية عرض الطلبات', 403);
+        }
+        if (path === 'orders' && method === 'PUT' && !staffPerms.includes('orders:manage')) {
+          return fail('ليس لديك صلاحية تحديث حالات الطلبات', 403);
+        }
+        if (path === 'stats' && !staffPerms.includes('orders:view') && !staffPerms.includes('settings:view')) {
+          return fail('ليس لديك صلاحية عرض الإحصائيات', 403);
+        }
+      }
       url.searchParams.set('store_id', storeId);
       const store = await db.prepare('SELECT is_active FROM stores WHERE id=?').bind(storeId).first() as any;
       const deletedRecord = await getSoftDeleteRecord(db, storeId);
@@ -1528,7 +1585,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
       stmts.push(
         db.prepare("INSERT INTO subscriptions(id,store_id,plan_name,status,start_date,end_date,price,notes,created_at,updated_at) VALUES(?,?,?,'trial',?,?,0,?,strftime('%Y-%m-%d %H:%M:%f','now'),datetime('now'))").bind(subId, storeId, trialStorePlanName(true), startIso, endIso, notes),
         db.prepare("UPDATE stores SET is_active=1,updated_at=datetime('now') WHERE id=?").bind(storeId),
-        db.prepare("UPDATE users SET is_active=1,updated_at=datetime('now') WHERE store_id=?").bind(storeId),
+        db.prepare("UPDATE users SET is_active=1,updated_at=datetime('now') WHERE store_id=? AND role='merchant'").bind(storeId),
         db.prepare("INSERT INTO trial_audit_logs(id,store_id,action,actor_id,reason,old_end_date,new_end_date) VALUES(?,?,'admin_activate_trial',?,'Admin activated 14-day free trial',?,?)").bind('ta-' + crypto.randomUUID(), storeId, actor!.id, existingSub?.end_date || null, endIso),
       );
       await db.batch(stmts);
@@ -1568,7 +1625,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
       await db.batch([
         db.prepare("UPDATE subscriptions SET status='trial',end_date=?,notes=?,updated_at=datetime('now') WHERE id=?").bind(newEndIso, JSON.stringify(notesObj), existingSub.id),
         db.prepare("UPDATE stores SET is_active=1,updated_at=datetime('now') WHERE id=?").bind(storeId),
-        db.prepare("UPDATE users SET is_active=1,updated_at=datetime('now') WHERE store_id=?").bind(storeId),
+        db.prepare("UPDATE users SET is_active=1,updated_at=datetime('now') WHERE store_id=? AND role='merchant'").bind(storeId),
         db.prepare("INSERT INTO trial_audit_logs(id,store_id,action,actor_id,reason,old_end_date,new_end_date) VALUES(?,?,'admin_extend_trial',?,?,?,?)").bind('ta-' + crypto.randomUUID(), storeId, actor!.id, reason, existingSub.end_date || null, newEndIso),
       ]);
       await syncStoreResource(env, storeId);
@@ -1825,7 +1882,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
     if (path === 'stores') {
       if (method === 'GET') {
         await ensureTrialAndSoftDeleteTables(db);
-        const allStores = await db.prepare(`SELECT s.* FROM stores s WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) AND EXISTS(SELECT 1 FROM subscriptions b WHERE b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now')) ORDER BY s.created_at DESC`).all();
+        const allStores = await db.prepare(`SELECT s.* FROM stores s WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.role='merchant' AND u.is_active=0) AND EXISTS(SELECT 1 FROM subscriptions b WHERE b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now')) ORDER BY s.created_at DESC`).all();
         return new Response(JSON.stringify({ success: true, stores: (allStores.results || []).map((s: any) => withPublicStorePayload(s, DEFAULT_STORE_THEME)) }), { headers });
       }
     }
@@ -1836,7 +1893,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         const requestedId = url.searchParams.get('id');
         let record = requestedId ? await getStoreAccess(db, requestedId) : null;
         if (!requestedId) {
-          const fallback = await db.prepare(`SELECT s.id FROM stores s WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) AND EXISTS(SELECT 1 FROM subscriptions b WHERE b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now')) LIMIT 1`).first() as { id?: string } | null;
+          const fallback = await db.prepare(`SELECT s.id FROM stores s WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.role='merchant' AND u.is_active=0) AND EXISTS(SELECT 1 FROM subscriptions b WHERE b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now')) LIMIT 1`).first() as { id?: string } | null;
           if (fallback?.id) record = await getStoreAccess(db, fallback.id);
         }
         const isOwnerOrAdmin = Boolean(record?.store && (actor?.role === 'super_admin' || (actor?.role === 'merchant' && actor.store_id === record.store.id)));
@@ -1929,7 +1986,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         const isOwnerOrAdmin = actor?.role === 'super_admin' || Boolean(storeId && actor?.store_id === storeId);
         const products = storeId
           ? await db.prepare(`SELECT * FROM products WHERE store_id = ? ${isOwnerOrAdmin ? '' : 'AND is_available=1'} ORDER BY created_at DESC`).bind(storeId).all()
-          : await db.prepare(`SELECT p.* FROM products p JOIN stores s ON s.id=p.store_id JOIN subscriptions b ON b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND p.is_available=1 AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now') AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.is_active=0) ORDER BY p.created_at DESC`).all();
+          : await db.prepare(`SELECT p.* FROM products p JOIN stores s ON s.id=p.store_id JOIN subscriptions b ON b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND p.is_available=1 AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now') AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.role='merchant' AND u.is_active=0) ORDER BY p.created_at DESC`).all();
         const serialized = (products.results || []).map((row: any) => serializeProductRow(row, isOwnerOrAdmin, todayCairo));
         return new Response(JSON.stringify({ success: true, products: serialized }), { headers });
       }
@@ -2091,8 +2148,52 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
           verifiedItems.push({product:{id:product.id,name:product.name,price:product.price,category:product.category},quantity:item.quantity});
         }
 
-        const finalTotal = calculatedTotal / 100;
+        const subtotalTotal = calculatedTotal / 100;
+        let finalTotal = subtotalTotal;
+        let appliedCoupon: { id: string; code: string; discount_amount: number } | null = null;
+        const rawCouponCode = typeof body.coupon_code === 'string' ? normalizeCouponCode(body.coupon_code) : '';
+        if (Array.isArray(body.coupon_codes) && body.coupon_codes.length > 1) {
+          return fail('لا يُسمح باستخدام أكثر من كوبون واحد في نفس الطلب', 400);
+        }
+        if (rawCouponCode) {
+          await ensurePromotionsSchema(db);
+          const couponRow = await db
+            .prepare('SELECT * FROM store_coupons WHERE store_id = ? AND code = ?')
+            .bind(store_id, rawCouponCode)
+            .first() as StoreCouponRow | null;
+          const evalRes = evaluateCoupon(
+            couponRow,
+            verifiedItems.map((it) => ({ product_id: it.product.id, price: Number(it.product.price), quantity: it.quantity }))
+          );
+          if (!evalRes.valid || !evalRes.coupon_id || !evalRes.code) {
+            return fail(evalRes.error || 'كود الخصم غير صالح', 400);
+          }
+          finalTotal = evalRes.final_total;
+          appliedCoupon = {
+            id: evalRes.coupon_id,
+            code: evalRes.code,
+            discount_amount: evalRes.discount_amount,
+          };
+        }
+
         const id = (isTestOrder ? 'test-' : 'ord-') + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
+        const orderNotes = appliedCoupon
+          ? `${notes.trim() ? `${notes.trim()}\n` : ''}[كوبون ${appliedCoupon.code}: خصم ${appliedCoupon.discount_amount} من ${subtotalTotal}]`
+          : notes.trim();
+        if (appliedCoupon && !isTestOrder) {
+          const redeemRes = await redeemCouponAtomically(db, {
+            couponId: appliedCoupon.id,
+            storeId: store_id,
+            orderId: id,
+            couponCode: appliedCoupon.code,
+            subtotal: subtotalTotal,
+            discount: appliedCoupon.discount_amount,
+            finalTotal,
+          });
+          if (!redeemRes.redeemed) {
+            return fail(redeemRes.error || 'تم استنفاد الحد الأقصى لاستخدام هذا الكوبون', 409);
+          }
+        }
         const stmts: any[] = [];
         if (scopedIdemKey) {
           stmts.push(db.prepare('INSERT INTO order_idempotency(idempotency_key, store_id, order_id, total_price, is_test) VALUES(?,?,?,?,?)').bind(scopedIdemKey, store_id, id, finalTotal, isTestOrder ? 1 : 0));
@@ -2102,14 +2203,14 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
             db.prepare(`
               INSERT INTO test_orders (id, store_id, actor_id, customer_name, customer_phone, customer_address, items_json, total_price, status, notes)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'test', ?)
-            `).bind(id, store_id, actor!.id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, notes.trim())
+            `).bind(id, store_id, actor!.id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, orderNotes)
           );
         } else {
           stmts.push(
             db.prepare(`
               INSERT INTO orders (id, store_id, customer_name, customer_phone, customer_address, items_json, total_price, status, notes)
               VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)
-            `).bind(id, store_id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, notes.trim())
+            `).bind(id, store_id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, orderNotes)
           );
         }
         try {
@@ -2132,6 +2233,12 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         }
 
         if (!isTestOrder) {
+          await markAbandonedCartRecoveredOnOrder(db, {
+            storeId: store_id,
+            orderId: id,
+            customerPhone: customer_phone.trim(),
+            recoveryToken: typeof body.recovery_token === 'string' ? body.recovery_token : undefined,
+          }).catch(() => {});
           await recordConversionEvent(db, {
             event_name: 'first_real_order',
             dedupe_key: `first_real_order:${store_id}`,

@@ -3,9 +3,31 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --daidar-navy-950: #081525;
+    --daidar-navy-900: #102A40;
+    --daidar-cyan-500: #08BCD4;
+    --daidar-cyan-400: #4DD8E8;
+    --daidar-gold-500: #B8892D;
+    --daidar-surface-bg: #F5F8FA;
+    --daidar-surface-card: #FFFFFF;
+    --daidar-border: #E2E8F0;
+    --daidar-text-primary: #081525;
+    --daidar-text-secondary: #475569;
+    --daidar-text-muted: #64748B;
+  }
+
+  .dark {
+    --daidar-surface-bg: #06111F;
+    --daidar-surface-card: #0D1E33;
+    --daidar-border: #1E3A5F;
+    --daidar-text-primary: #F1F5F9;
+    --daidar-text-secondary: #CBD5E1;
+    --daidar-text-muted: #94A3B8;
+  }
+
   *, ::before, ::after {
     box-sizing: border-box;
-    font-family: 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 
   html {
@@ -17,33 +39,44 @@
   }
 
   body {
-    font-family: 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'IBM Plex Sans Arabic', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
     overflow-x: hidden;
     max-width: 100vw;
     min-height: 100vh;
-    background-color: #f7fafe;
-    color: #0e1f38;
+    background-color: var(--daidar-surface-bg);
+    color: var(--daidar-text-primary);
   }
 
   html[dir="rtl"] body {
     direction: rtl;
     text-align: right;
+    font-family: 'IBM Plex Sans Arabic', 'Inter', Tahoma, sans-serif;
+    line-height: 1.6;
   }
 
   html[dir="ltr"] body {
     direction: ltr;
     text-align: left;
+    font-family: 'Inter', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, sans-serif;
+    line-height: 1.5;
+  }
+
+  /* Override legacy .font-cairo utility to follow DESIGN_SYSTEM.md typography */
+  .font-cairo {
+    font-family: 'IBM Plex Sans Arabic', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
   }
 
   /* Dark Mode Background & Text */
   .dark body,
   .dark #root {
-    background-color: #0b1329;
-    color: #f1f5f9;
+    background-color: #06111F;
+    color: #F1F5F9;
   }
 
   input, button, select, textarea {
-    font-family: 'Cairo', sans-serif;
+    font-family: inherit;
   }
 }
 
@@ -593,4 +626,57 @@
 [data-storefront-ui-theme] .store-product-media > img,
 [data-storefront-ui-theme] .store-cart-image {
   object-fit: contain;
+}
+
+/* =========================================================================
+   DAIDAR DESIGN SYSTEM — Unified Light & Dark SaaS Workspace Surface Polish
+   Scoped strictly to dashboard workspace (never affects buyer storefronts)
+   ========================================================================= */
+.dark main:not([data-storefront-ui-theme]) .bg-white,
+.dark main:not([data-storefront-ui-theme]) .bg-white\/95 {
+  background-color: #0D1E33;
+}
+.dark main:not([data-storefront-ui-theme]) .bg-slate-50,
+.dark main:not([data-storefront-ui-theme]) .bg-slate-50\/70,
+.dark main:not([data-storefront-ui-theme]) .bg-slate-100 {
+  background-color: #132945;
+}
+.dark main:not([data-storefront-ui-theme]) .border-slate-200,
+.dark main:not([data-storefront-ui-theme]) .border-slate-200\/90,
+.dark main:not([data-storefront-ui-theme]) .border-slate-200\/80,
+.dark main:not([data-storefront-ui-theme]) .border-slate-100,
+.dark main:not([data-storefront-ui-theme]) .border-slate-300 {
+  border-color: #1E3A5F;
+}
+.dark main:not([data-storefront-ui-theme]) .text-slate-900,
+.dark main:not([data-storefront-ui-theme]) .text-slate-800,
+.dark main:not([data-storefront-ui-theme]) .text-\[\#071B33\],
+.dark main:not([data-storefront-ui-theme]) .text-\[\#081525\] {
+  color: #F1F5F9;
+}
+.dark main:not([data-storefront-ui-theme]) .text-slate-700,
+.dark main:not([data-storefront-ui-theme]) .text-slate-600 {
+  color: #CBD5E1;
+}
+.dark main:not([data-storefront-ui-theme]) .text-slate-500 {
+  color: #94A3B8;
+}
+.dark main:not([data-storefront-ui-theme]) input,
+.dark main:not([data-storefront-ui-theme]) select,
+.dark main:not([data-storefront-ui-theme]) textarea {
+  background-color: #132945;
+  border-color: #1E3A5F;
+  color: #F1F5F9;
+}
+.dark main:not([data-storefront-ui-theme]) th {
+  background-color: #132945;
+  color: #CBD5E1;
+}
+.dark main:not([data-storefront-ui-theme]) .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1E3A5F;
+}
+
+/* Remove excessive decorative animations for calm Minimalist SaaS feel */
+.free-activation-shine::after {
+  display: none;
 }

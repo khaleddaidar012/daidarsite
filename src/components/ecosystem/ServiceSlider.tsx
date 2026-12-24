@@ -15,8 +15,48 @@ export default function ServiceSlider({ar}:{ar:boolean}){
  const stopped=paused||hover||focused||reduced||!visible;
  useEffect(()=>{if(stopped){setLeaving(false);return}let exit:ReturnType<typeof setTimeout>;const timer=setInterval(()=>{setLeaving(true);exit=setTimeout(()=>{setIndex(i=>(i+1)%slides.length);setLeaving(false)},220)},4000);return()=>{clearInterval(timer);clearTimeout(exit)}},[stopped]);
  const slide=slides[index],Icon=slide.Icon;
- return <section aria-label={ar?'اكتشف خدمات دعيدر':'Explore Daidar services'} className={styles.slider} onMouseEnter={()=>setHover(true)} onMouseLeave={()=>setHover(false)} onFocusCapture={()=>setFocused(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false)}} data-paused={stopped}>
-  <div key={index} className={`${styles.slide} ${leaving?styles.leaving:''}`}><span className={styles.slideIcon}><Icon size={30} aria-hidden="true"/></span><div><p className={styles.eyebrow}>{ar?'حلول أبسط لشغلك':'Simple tools for your business'}</p><h1>{ar?slide.ar:slide.en}</h1><p>{ar?slide.description:slide.english}</p></div></div>
-  <div className={styles.sliderControls}><div className={styles.dots}>{slides.map((s,i)=><button key={s.en} type="button" aria-label={ar?s.ar:s.en} aria-pressed={i===index} onClick={()=>{setIndex(i);setLeaving(false)}} />)}</div><button type="button" onClick={()=>setPaused(p=>!p)} aria-label={paused?(ar?'تشغيل العرض':'Play slideshow'):(ar?'إيقاف العرض':'Pause slideshow')}>{paused?<Play size={16}/>:<Pause size={16}/>}</button></div>
- </section>;
+ return (
+  <section
+   aria-label={ar?'اكتشف خدمات دعيدر':'Explore Daidar services'}
+   className="rounded-2xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-6 sm:p-8 shadow-xs transition-colors"
+   onMouseEnter={()=>setHover(true)}
+   onMouseLeave={()=>setHover(false)}
+   onFocusCapture={()=>setFocused(true)}
+   onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false)}}
+   data-paused={stopped}
+  >
+   <div key={index} className="flex flex-col sm:flex-row sm:items-center gap-5">
+    <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[#ECFEFF] dark:bg-[#08BCD4]/15 text-[#067A8E] dark:text-[#4DD8E8] border border-[#A5F3FC] dark:border-[#08BCD4]/30">
+     <Icon size={28} aria-hidden="true"/>
+    </span>
+    <div className="space-y-1.5 min-w-0">
+     <p className="text-xs font-bold text-[#067A8E] dark:text-[#4DD8E8]">{ar?'حلول أبسط لشغلك':'Simple tools for your business'}</p>
+     <h2 className="text-2xl sm:text-3xl font-bold text-[#081525] dark:text-white tracking-tight">{ar?slide.ar:slide.en}</h2>
+     <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">{ar?slide.description:slide.english}</p>
+    </div>
+   </div>
+   <div className="mt-5 pt-4 border-t border-slate-100 dark:border-[#1E3A5F] flex items-center justify-between gap-3">
+    <div className="flex items-center gap-2">
+     {slides.map((s,i)=>(
+      <button
+       key={s.en}
+       type="button"
+       aria-label={ar?s.ar:s.en}
+       aria-pressed={i===index}
+       onClick={()=>{setIndex(i);setLeaving(false)}}
+       className={`h-2.5 rounded-full transition-all cursor-pointer ${i===index?'w-7 bg-[#08BCD4]':'w-2.5 bg-slate-300 dark:bg-slate-600 hover:bg-slate-400'}`}
+      />
+     ))}
+    </div>
+    <button
+     type="button"
+     onClick={()=>setPaused(p=>!p)}
+     aria-label={paused?(ar?'تشغيل العرض':'Play slideshow'):(ar?'إيقاف العرض':'Pause slideshow')}
+     className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-slate-50 dark:bg-[#132945] text-slate-600 dark:text-slate-300 hover:text-[#08BCD4] cursor-pointer"
+    >
+     {paused?<Play size={15}/>:<Pause size={15}/>}
+    </button>
+   </div>
+  </section>
+ );
 }

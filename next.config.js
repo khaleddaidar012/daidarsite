@@ -1,7 +1,10 @@
 /** @type {import('next').NextConfig} */
+const isProdExport = process.env.NODE_ENV === 'production' || process.env.NEXT_EXPORT === '1'
+
 const nextConfig = {
   reactStrictMode: true,
-  output: 'export',
+  ...(isProdExport ? { output: 'export' } : {}),
+  outputFileTracingRoot: __dirname,
   images: {
     unoptimized: true,
     formats: ['image/avif', 'image/webp'],

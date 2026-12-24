@@ -20,6 +20,7 @@ import {
   Star,
 } from 'lucide-react';
 import { Product, ProductBadgeId, Store, Subscription } from '../types';
+import { ProductCsvImportModal } from './ProductCsvImportModal';
 import { api } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import { getStorePlan, STORE_PLANS } from '../../lib/subscription-plans';
@@ -64,6 +65,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('__all__');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available' | 'unavailable'>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [toastMsg, setToastMsg] = useState('');
   const [lastSavedProduct, setLastSavedProduct] = useState<{ name: string; isNew: boolean } | null>(null);
@@ -603,20 +605,46 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddModal}
-          disabled={store?.is_active === 0}
-          className={`inline-flex min-h-[46px] items-center justify-center gap-2 px-5 py-3 rounded-2xl font-black text-sm shadow-md transition-all shrink-0 ${
-            store?.is_active === 0
-              ? 'bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed opacity-70'
-              : 'bg-[#0084d6] hover:bg-[#0074bd] active:scale-[0.98] text-white shadow-sky-600/20 cursor-pointer'
-          }`}
-        >
-          <Plus className="w-5 h-5" />
-          <span>{t('add_product')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {store && quotaPlan?.csvImport && (
+            <button
+              type="button"
+              onClick={() => setIsCsvModalOpen(true)}
+              disabled={store?.is_active === 0}
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-900 font-black text-sm transition-all cursor-pointer disabled:opacity-50"
+            >
+              <Upload className="w-4 h-4" />
+              <span>{isArabic ? 'استيراد CSV' : 'Import CSV'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openAddModal}
+            disabled={store?.is_active === 0}
+            className={`inline-flex min-h-[46px] items-center justify-center gap-2 px-5 py-3 rounded-2xl font-black text-sm shadow-md transition-all shrink-0 ${
+              store?.is_active === 0
+                ? 'bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed opacity-70'
+                : 'bg-[#0084d6] hover:bg-[#0074bd] active:scale-[0.98] text-white shadow-sky-600/20 cursor-pointer'
+            }`}
+          >
+            <Plus className="w-5 h-5" />
+            <span>{t('add_product')}</span>
+          </button>
+        </div>
       </div>
+
+      {store && (
+        <ProductCsvImportModal
+          open={isCsvModalOpen}
+          storeId={store.id}
+          isArabic={isArabic}
+          onClose={() => setIsCsvModalOpen(false)}
+          onImported={async () => {
+            await onRefresh();
+            showToast(isArabic ? 'تم تحديث قائمة المنتجات بعد الاستيراد' : 'Catalog updated after CSV import');
+          }}
+        />
+      )}
 
       {isUnmappedPaidLegacy ? (
         <div role="status" className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-xs font-bold text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">

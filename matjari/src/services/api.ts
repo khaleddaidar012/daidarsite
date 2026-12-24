@@ -1,4 +1,4 @@
-import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId } from '../types';
+import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId, MerchantCrmContact, MerchantCrmDeal, MerchantCrmDealsSummary, MerchantCrmStage, MerchantCrmStageLog, MerchantCrmFollowup, MerchantCrmDuplicateSuggestion, StoreStaffAuditLog, StoreStaffEntitlement, StoreStaffMember, StoreStaffPermission, CsvImportCommitResult, CsvImportPreviewResult, StoreSalesReport, BookingAppointment, BookingAuditLog, BookingService, BookingStatus } from '../types';
 import type { StorePlanId } from '../../lib/subscription-plans';
 
 
@@ -543,6 +543,7 @@ export function createStoreApi(API_BASE = '/api/store') {
       return res.json();
     },
 
+    // --- feat/304-product-reviews ---
     // Product Reviews (Task 304)
     async getStoreReviewSummaries(
       storeId: string
@@ -696,6 +697,600 @@ export function createStoreApi(API_BASE = '/api/store') {
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'تعذر تحميل سجل المراجعة');
       }
+      return data.logs || [];
+    },
+
+    // --- feat/305-merchant-branding ---
+    // Merchant Branding Entitlement (Task 305)
+    async getStoreBranding(storeId: string): Promise<import('../types').StoreBrandingSettings | null> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/branding`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      return data.branding || null;
+    },
+
+    async updateStoreBranding(
+      storeId: string,
+      payload: { hide_daidar_branding: boolean; custom_footer_text?: string }
+    ): Promise<import('../types').StoreBrandingSettings> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/branding`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر حفظ إعدادات العلامة التجارية');
+      }
+      return data.branding;
+    },
+
+    // --- feat/306-merchant-custom-seo ---
+    // Store Custom SEO (Task 306)
+    async getStoreSeo(storeId: string): Promise<import('../types').StoreSeoBundle | null> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/seo`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!data.success) return null;
+      return {
+        base_url: data.base_url,
+        seo: data.seo,
+        meta_ar: data.meta_ar,
+        meta_en: data.meta_en,
+        redirects_count: data.redirects_count || 0,
+      };
+    },
+
+    async updateStoreSeo(
+      storeId: string,
+      payload: {
+        seo_title_ar?: string;
+        seo_description_ar?: string;
+        seo_title_en?: string;
+        seo_description_en?: string;
+        og_image_url?: string;
+        allow_indexing?: boolean;
+        gsc_verification_token?: string;
+      }
+    ): Promise<import('../types').StoreSeoBundle> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/seo`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر حفظ إعدادات محركات البحث');
+      }
+      return {
+        base_url: data.base_url,
+        seo: data.seo,
+        meta_ar: data.meta_ar,
+        meta_en: data.meta_en,
+        redirects_count: data.redirects_count || 0,
+      };
+    },
+
+    // --- feat/272-store-promotions ---
+    // Store Promotions & Coupons (Task 272)
+    async validateCoupon(
+      storeId: string,
+      code: string,
+      items: Array<{ product_id: string; quantity: number }>
+    ): Promise<import('../types').CouponValidationResponse> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, items }),
+      });
+      const data = await res.json().catch(() => ({ valid: false, error: 'تعذر التحقق من الكوبون' }));
+      return data;
+    },
+
+    async getStoreCoupons(storeId: string): Promise<import('../types').StoreCoupon[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons`, {
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل الكوبونات');
+      return data.coupons || [];
+    },
+
+    async createStoreCoupon(
+      storeId: string,
+      payload: {
+        code: string;
+        discount_type: 'fixed' | 'percent';
+        discount_value: number;
+        min_order_amount?: number;
+        max_discount_amount?: number | null;
+        max_uses?: number | null;
+        starts_at?: string | null;
+        ends_at?: string | null;
+        excluded_product_ids?: string[];
+      }
+    ): Promise<import('../types').StoreCoupon> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إنشاء الكوبون');
+      return data.coupon;
+    },
+
+    async toggleStoreCoupon(storeId: string, couponId: string, isActive: boolean): Promise<import('../types').StoreCoupon> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons/${encodeURIComponent(couponId)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_active: isActive }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحديث الكوبون');
+      return data.coupon;
+    },
+
+    async deleteStoreCoupon(storeId: string, couponId: string): Promise<void> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons/${encodeURIComponent(couponId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر حذف الكوبون');
+    },
+
+    // --- feat/308-merchant-api-access ---
+    // Merchant REST API Keys & Signed Webhooks (Task 308)
+    async getDeveloperKeys(storeId: string): Promise<import('../types').MerchantApiKeyItem[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/keys`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل مفاتيح API');
+      return data.keys || [];
+    },
+
+    async createDeveloperKey(
+      storeId: string,
+      payload: { name: string; scopes: string[]; rate_limit_per_min?: number }
+    ): Promise<{ api_key: string; key: import('../types').MerchantApiKeyItem }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/keys`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إنشاء مفتاح API');
+      return { api_key: data.api_key, key: data.key };
+    },
+
+    async rotateDeveloperKey(storeId: string, keyId: string): Promise<{ api_key: string }> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/keys/${encodeURIComponent(keyId)}/rotate`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تدوير المفتاح');
+      return { api_key: data.api_key };
+    },
+
+    async revokeDeveloperKey(storeId: string, keyId: string): Promise<void> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/keys/${encodeURIComponent(keyId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إلغاء المفتاح');
+    },
+
+    async getDeveloperWebhooks(storeId: string): Promise<import('../types').MerchantWebhookItem[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/webhooks`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل الـ Webhooks');
+      return data.webhooks || [];
+    },
+
+    async createDeveloperWebhook(
+      storeId: string,
+      payload: { target_url: string; events: string[] }
+    ): Promise<{ signing_secret: string; webhook: import('../types').MerchantWebhookItem }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/webhooks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إضافة Webhook');
+      return { signing_secret: data.signing_secret, webhook: data.webhook };
+    },
+
+    async deleteDeveloperWebhook(storeId: string, webhookId: string): Promise<void> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/webhooks/${encodeURIComponent(webhookId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر حذف Webhook');
+    },
+
+    // --- feat/275-abandoned-carts ---
+    // Abandoned Carts (Task 275)
+    async captureAbandonedCart(
+      storeId: string,
+      payload: {
+        customer_name?: string;
+        customer_phone: string;
+        consent_contact: boolean;
+        items: Array<{ product_id: string; quantity: number }>;
+      }
+    ): Promise<{ cart_id?: string; recovery_token?: string } | null> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/abandoned-carts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) return null;
+      return res.json().catch(() => null);
+    },
+
+    async getAbandonedCarts(storeId: string): Promise<{
+      stats: import('../types').AbandonedCartStats;
+      carts: import('../types').AbandonedCartRecord[];
+    }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/abandoned-carts`, {
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل السلات المتروكة');
+      return { stats: data.stats, carts: data.carts || [] };
+    },
+
+    async sendAbandonedCartReminder(
+      storeId: string,
+      cartId: string,
+      idempotencyKey: string
+    ): Promise<{ reminder_count: number; whatsapp_url?: string }> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/abandoned-carts/${encodeURIComponent(cartId)}/remind`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idempotency_key: idempotencyKey }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إرسال التذكير');
+      return { reminder_count: data.reminder_count || 0, whatsapp_url: data.whatsapp_url };
+    },
+
+    // --- feat/293-294-merchant-crm ---
+    // 7. Merchant D CRM (Tasks 293 + 294)
+    async getCrmContacts(storeId: string): Promise<MerchantCrmContact[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/contacts`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل عملاء النشاط');
+      return data.contacts || [];
+    },
+
+    async createCrmContact(
+      storeId: string,
+      payload: {
+        full_name: string;
+        phone: string;
+        email?: string;
+        source?: string;
+        consent_contact?: boolean;
+        assigned_to?: string;
+        notes?: string;
+        confirm_separate_record?: boolean;
+      }
+    ): Promise<{ contact?: MerchantCrmContact; duplicate_suggestion?: MerchantCrmDuplicateSuggestion; requires_manual_merge?: boolean; error?: string }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/contacts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.code === 'DUPLICATE_CONTACT_SUGGESTION') {
+        return {
+          duplicate_suggestion: data.duplicate_suggestion,
+          requires_manual_merge: true,
+          error: data.error,
+        };
+      }
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر حفظ بيانات العميل');
+      return { contact: data.contact };
+    },
+
+    async exportCrmContacts(storeId: string): Promise<{ count: number; rows: Array<Record<string, unknown>> }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/contacts/export`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'ليس لديك صلاحية تصدير بيانات العملاء');
+      return { count: Number(data.count || 0), rows: data.rows || [] };
+    },
+
+    async getCrmDeals(storeId: string): Promise<{ summary: MerchantCrmDealsSummary; deals: MerchantCrmDeal[] }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/deals`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل مراحل البيع');
+      return {
+        summary: data.summary || { total_deals: 0, pipeline_expected_value: 0, confirmed_paid_revenue: 0 },
+        deals: data.deals || [],
+      };
+    },
+
+    async createCrmDeal(
+      storeId: string,
+      payload: {
+        contact_id: string;
+        title: string;
+        stage?: MerchantCrmStage;
+        expected_value?: number;
+        owner_id?: string;
+        next_action?: string;
+        due_at?: string | null;
+        linked_order_id?: string;
+      }
+    ): Promise<MerchantCrmDeal> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/deals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.deal) throw new Error(data.error || 'تعذر إنشاء فرصة البيع');
+      return data.deal;
+    },
+
+    async updateCrmDeal(
+      storeId: string,
+      dealId: string,
+      payload: {
+        stage?: MerchantCrmStage;
+        owner_id?: string;
+        next_action?: string;
+        due_at?: string | null;
+        loss_reason?: string;
+        paid_revenue?: number;
+        note?: string;
+      }
+    ): Promise<{ deal: MerchantCrmDeal; cancelled_reminders: number }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/deals/${encodeURIComponent(dealId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.deal) throw new Error(data.error || 'تعذر تحديث فرصة البيع');
+      return { deal: data.deal, cancelled_reminders: Number(data.cancelled_reminders || 0) };
+    },
+
+    async getCrmDealLogs(storeId: string, dealId: string): Promise<MerchantCrmStageLog[]> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/deals/${encodeURIComponent(dealId)}/logs`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل سجل التغييرات');
+      return data.logs || [];
+    },
+
+    async getCrmFollowups(storeId: string): Promise<MerchantCrmFollowup[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/followups`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل مواعيد المتابعة');
+      return data.followups || [];
+    },
+
+    async createCrmFollowup(
+      storeId: string,
+      payload: { deal_id: string; title: string; due_at: string; idempotency_key?: string }
+    ): Promise<{ followup: MerchantCrmFollowup; deduplicated?: boolean }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/followups`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.followup) throw new Error(data.error || 'تعذر إضافة موعد المتابعة');
+      return { followup: data.followup, deduplicated: Boolean(data.deduplicated) };
+    },
+
+    // --- feat/163-store-staff-seats ---
+    // 7. Store Staff & Seat Limits (Task 163)
+    async getStoreStaff(storeId: string): Promise<{
+      entitlement: StoreStaffEntitlement;
+      staff: StoreStaffMember[];
+      audit_logs: StoreStaffAuditLog[];
+    }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/staff`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل بيانات موظفي المتجر');
+      return {
+        entitlement: data.entitlement,
+        staff: data.staff || [],
+        audit_logs: data.audit_logs || [],
+      };
+    },
+
+    async createStoreStaff(
+      storeId: string,
+      payload: { full_name: string; email: string; password: string; permissions: StoreStaffPermission[] }
+    ): Promise<StoreStaffMember> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/staff`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.staff) throw new Error(data.error || 'تعذر إنشاء حساب الموظف');
+      return data.staff;
+    },
+
+    async updateStoreStaff(
+      storeId: string,
+      staffId: string,
+      payload: { full_name?: string; permissions?: StoreStaffPermission[]; status?: 'active' | 'disabled' }
+    ): Promise<StoreStaffMember> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/staff/${encodeURIComponent(staffId)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.staff) throw new Error(data.error || 'تعذر تحديث بيانات الموظف');
+      return data.staff;
+    },
+
+    async removeStoreStaff(storeId: string, staffId: string): Promise<void> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/staff/${encodeURIComponent(staffId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إزالة الموظف');
+    },
+
+    // --- feat/164-product-csv-import ---
+    // 7. Product CSV Import (Task 164 - Silver/Gold)
+    async previewProductCsvImport(
+      storeId: string,
+      csvText: string,
+      duplicatePolicy: 'skip' | 'reject' = 'skip'
+    ): Promise<CsvImportPreviewResult> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/products/csv-import/preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csv_text: csvText, duplicate_policy: duplicatePolicy }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذرت معاينة ملف CSV');
+      return data as CsvImportPreviewResult;
+    },
+
+    async commitProductCsvImport(
+      storeId: string,
+      csvText: string,
+      duplicatePolicy: 'skip' | 'reject' = 'skip'
+    ): Promise<CsvImportCommitResult> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/products/csv-import/commit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csv_text: csvText, duplicate_policy: duplicatePolicy }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر استيراد المنتجات من CSV');
+      return data as CsvImportCommitResult;
+    },
+
+    // --- feat/165-166-sales-reports-order-export ---
+    // 7. Store Sales Reports & Order CSV Export (Tasks 165-166 - Gold Plan)
+    async getStoreSalesReport(
+      storeId: string,
+      params?: { from?: string; to?: string; status?: string }
+    ): Promise<StoreSalesReport> {
+      const qs = new URLSearchParams();
+      if (params?.from) qs.set('from', params.from);
+      if (params?.to) qs.set('to', params.to);
+      if (params?.status) qs.set('status', params.status);
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/reports/sales${query}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        const err = new Error(data.error || 'تعذر تحميل تقرير المبيعات') as Error & { code?: string };
+        err.code = data.code;
+        throw err;
+      }
+      return data as StoreSalesReport;
+    },
+
+    async exportStoreOrdersCsv(
+      storeId: string,
+      params?: { from?: string; to?: string; status?: string; q?: string }
+    ): Promise<{ blob: Blob; filename: string }> {
+      const qs = new URLSearchParams();
+      if (params?.from) qs.set('from', params.from);
+      if (params?.to) qs.set('to', params.to);
+      if (params?.status) qs.set('status', params.status);
+      if (params?.q) qs.set('q', params.q);
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/orders/export.csv${query}`, { cache: 'no-store' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const err = new Error(data.error || 'تعذر تصدير الطلبات إلى CSV') as Error & { code?: string };
+        err.code = data.code;
+        throw err;
+      }
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="([^"]+)"/);
+      const filename = match?.[1] || `orders-${storeId}.csv`;
+      return { blob: await res.blob(), filename };
+    },
+
+    // --- feat/295-296-d-booking ---
+    // 7. D Booking Services & Appointments (Tasks 295-296)
+    async getBookingServices(storeId: string): Promise<{ services: BookingService[]; holidays: Array<{ holiday_date: string; reason: string }> }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/services`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل خدمات الحجز');
+      return { services: data.services || [], holidays: data.holidays || [] };
+    },
+
+    async createBookingService(
+      storeId: string,
+      payload: { title: string; duration_minutes: number; buffer_minutes?: number; price?: number; staff_name?: string; branch_name?: string; timezone?: string }
+    ): Promise<BookingService> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/services`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.service) throw new Error(data.error || 'تعذر إنشاء خدمة الحجز');
+      return data.service;
+    },
+
+    async getBookingAppointments(storeId: string): Promise<BookingAppointment[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/appointments`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل الحجوزات');
+      return data.appointments || [];
+    },
+
+    async updateBookingAppointment(
+      storeId: string,
+      appointmentId: string,
+      payload: { status?: BookingStatus; date?: string; start_time?: string; note?: string }
+    ): Promise<BookingAppointment> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/appointments/${encodeURIComponent(appointmentId)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.appointment) throw new Error(data.error || 'تعذر تحديث الحجز');
+      return data.appointment;
+    },
+
+    async getBookingAppointmentLogs(storeId: string, appointmentId: string): Promise<BookingAuditLog[]> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/appointments/${encodeURIComponent(appointmentId)}/logs`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل سجل التغييرات');
       return data.logs || [];
     }
   };

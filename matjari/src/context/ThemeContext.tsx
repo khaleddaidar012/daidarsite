@@ -1,32 +1,64 @@
-import React, { createContext, useContext, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 
-type Theme = 'light';
+export type ThemeMode = 'light' | 'dark';
 
-interface ThemeContextType {
-  theme: Theme;
-  toggleTheme: () => void;
+interface ThemeContextValue {
+  theme: ThemeMode;
   isDark: boolean;
+  setTheme: (next: ThemeMode) => void;
+  toggleTheme: () => void;
 }
 
-const ThemeContext = createContext<ThemeContextType>({
+const ThemeContext = createContext<ThemeContextValue>({
   theme: 'light',
-  toggleTheme: () => {},
   isDark: false,
+  setTheme: () => {},
+  toggleTheme: () => {},
 });
 
-export const useTheme = () => useContext(ThemeContext);
+function applyDomTheme(mode: ThemeMode) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  if (mode === 'dark') {
+    root.classList.add('dark');
+    root.style.colorScheme = 'dark';
+  } else {
+    root.classList.remove('dark');
+    root.style.colorScheme = 'light';
+  }
+}
 
-export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  useEffect(() => {
+export const MatjariThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [theme, setThemeState] = useState<ThemeMode>(() => {
+    if (typeof window === 'undefined') return 'light';
     try {
-      localStorage.removeItem('my_store_theme');
-      document.documentElement.classList.remove('dark');
-    } catch {}
-  }, []);
+      const saved = localStorage.getItem('daidar-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // ignore
+    }
+    return 'light';
+  });
+
+  useEffect(() => {
+    applyDomTheme(theme);
+    try {
+      localStorage.setItem('daidar-theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const setTheme = (next: ThemeMode) => setThemeState(next);
+  const toggleTheme = () => setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   return (
-    <ThemeContext.Provider value={{ theme: 'light', toggleTheme: () => {}, isDark: false }}>
+    <ThemeContext.Provider value={{ theme, isDark: theme === 'dark', setTheme, toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );
 };
+
+export const ThemeProvider = MatjariThemeProvider;
+export const useMatjariTheme = () => useContext(ThemeContext);
+export const useTheme = useMatjariTheme;
