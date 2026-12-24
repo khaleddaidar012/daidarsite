@@ -57,6 +57,7 @@ import { HubAcademyWorkspace } from './HubAcademyWorkspace';
 import { HubInboxWorkspace } from './HubInboxWorkspace';
 import { HubShippingWorkspace } from './HubShippingWorkspace';
 import { HubPaymentsWorkspace } from './HubPaymentsWorkspace';
+import { HubAiWorkspace } from './HubAiWorkspace';
 
 const LABELS: Record<string, [string, string]> = {
   free: ['مجاني', 'Free'],
@@ -99,6 +100,7 @@ const DEDICATED_EXISTING_SECTIONS = new Set<string>([
   'inbox',
   'shipping',
   'payments',
+  'ai',
 ]);
 
 export default function HubWorkspace({
@@ -326,6 +328,12 @@ export default function HubWorkspace({
       en: 'D Pay',
       subAr: 'وسائل تحصيل عملاء المتجر، التسويات، والاسترداد منفصلًا عن دعيدر',
       subEn: 'Merchant customer payment methods, settlements & refunds',
+    },
+    ai: {
+      ar: 'المساعد الذكي (D AI)',
+      en: 'D AI Assistant',
+      subAr: 'مسودات الأوصاف وSEO بإشراف بشري وتنقية PII وحدود استهلاك واضحة',
+      subEn: 'Human-reviewed copy & SEO drafts with PII redaction and quotas',
     },
   };
 
@@ -731,6 +739,15 @@ export default function HubWorkspace({
             locale={locale}
             authStatus={authStatus}
             loginHref={loginHref('payments')}
+            servicesHref={href('services')}
+          />
+        )}
+
+        {section === 'ai' && (
+          <HubAiWorkspace
+            locale={locale}
+            authStatus={authStatus}
+            loginHref={loginHref('ai')}
             servicesHref={href('services')}
           />
         )}
