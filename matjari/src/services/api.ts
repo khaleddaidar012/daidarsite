@@ -541,6 +541,77 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // Store Promotions & Coupons (Task 272)
+    async validateCoupon(
+      storeId: string,
+      code: string,
+      items: Array<{ product_id: string; quantity: number }>
+    ): Promise<import('../types').CouponValidationResponse> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, items }),
+      });
+      const data = await res.json().catch(() => ({ valid: false, error: 'تعذر التحقق من الكوبون' }));
+      return data;
+    },
+
+    async getStoreCoupons(storeId: string): Promise<import('../types').StoreCoupon[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons`, {
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل الكوبونات');
+      return data.coupons || [];
+    },
+
+    async createStoreCoupon(
+      storeId: string,
+      payload: {
+        code: string;
+        discount_type: 'fixed' | 'percent';
+        discount_value: number;
+        min_order_amount?: number;
+        max_discount_amount?: number | null;
+        max_uses?: number | null;
+        starts_at?: string | null;
+        ends_at?: string | null;
+        excluded_product_ids?: string[];
+      }
+    ): Promise<import('../types').StoreCoupon> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إنشاء الكوبون');
+      return data.coupon;
+    },
+
+    async toggleStoreCoupon(storeId: string, couponId: string, isActive: boolean): Promise<import('../types').StoreCoupon> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons/${encodeURIComponent(couponId)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_active: isActive }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحديث الكوبون');
+      return data.coupon;
+    },
+
+    async deleteStoreCoupon(storeId: string, couponId: string): Promise<void> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons/${encodeURIComponent(couponId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر حذف الكوبون');
     }
   };
 }

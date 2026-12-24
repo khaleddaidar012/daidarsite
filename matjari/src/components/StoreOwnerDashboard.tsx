@@ -20,6 +20,7 @@ import { StoreLogoUploader } from './StoreLogoUploader';
 import { PwaInstallButton } from './PwaInstallSheet';
 import { StoreQrPrintModal } from './StoreQrPrintModal';
 import { StoreReferralCard } from './StoreReferralCard';
+import { PromotionsManagementView } from './PromotionsManagementView';
 import { DEFAULT_STORE_THEME, resolveStoreThemeId } from '../../../shared/store-themes';
 import { useLanguage } from '../context/LanguageContext';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
@@ -96,7 +97,7 @@ interface Props {
   pwaInstall?: PwaInstallControls;
 }
 
-type Tab = 'overview' | 'products' | 'orders' | 'settings' | 'subscription' | 'domains';
+type Tab = 'overview' | 'products' | 'orders' | 'promotions' | 'settings' | 'subscription' | 'domains';
 type SeenOrders = { latestCreatedAt: string | null; idsAtLatest: string[] };
 
 function ordersSnapshot(orders: StoreOrder[]): SeenOrders {
@@ -482,6 +483,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     { id: 'overview', label: text('الرئيسية', 'Overview'), Icon: Home },
     { id: 'products', label: text('المنتجات', 'Products'), Icon: Package },
     { id: 'orders', label: text('الطلبات', 'Orders'), Icon: ShoppingBag },
+    { id: 'promotions', label: text('العروض والكوبونات', 'Promotions'), Icon: Sparkles },
     { id: 'settings', label: text('بيانات المتجر', 'Store details'), Icon: Settings },
     { id: 'subscription', label: text('الاشتراك والدعم', 'Subscription'), Icon: CreditCard },
     { id: 'domains', label: text('الدومين', 'Domain'), Icon: Globe },
@@ -1750,6 +1752,11 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   {text('تعديل المنتجات متاح بعد تجديد الاشتراك، بينما يمكنك مراجعة الطلبات السابقة في أي وقت.', 'Product editing requires an active subscription; past orders remain viewable.')}
                 </div>
               ))}
+
+            {/* ── TAB 3.5: PROMOTIONS & COUPONS (TASK 272) ── */}
+            {tab === 'promotions' && (
+              <PromotionsManagementView storeId={store.id} currency={store.currency || 'ج.م'} isArabic={ar} />
+            )}
 
             {/* ── TAB 3: MOBILE-FIRST ORDERS MANAGEMENT ── */}
             {tab === 'orders' && (

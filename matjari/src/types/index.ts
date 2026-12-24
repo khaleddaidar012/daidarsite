@@ -179,9 +179,37 @@ export interface CustomerOrder {
   customer_phone: string;
   customer_address?: string;
   notes?: string;
+  coupon_code?: string;
   items: CartItem[];
   total_price: number;
   client_request_id?: string;
   is_test?: boolean;
   utm?: Record<string, string>;
+}
+
+export interface StoreCoupon {
+  id: string;
+  store_id: string;
+  code: string;
+  discount_type: 'fixed' | 'percent';
+  discount_value: number;
+  min_order_amount: number;
+  max_discount_amount: number | null;
+  max_uses: number | null;
+  uses_count: number;
+  starts_at: string | null;
+  ends_at: string | null;
+  excluded_product_ids_json: string;
+  is_active: number;
+  created_at?: string;
+}
+
+export interface CouponValidationResponse {
+  valid: boolean;
+  error?: string;
+  code?: string;
+  subtotal: number;
+  eligible_subtotal: number;
+  discount_amount: number;
+  final_total: number;
 }

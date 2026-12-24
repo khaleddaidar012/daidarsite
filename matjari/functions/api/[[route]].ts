@@ -39,6 +39,14 @@ import {
   resolveProductImages,
 } from '../../../shared/product-images';
 import {shortLinkRoutes} from '../../lib/short-links';
+import {
+  ensurePromotionsSchema,
+  evaluateCoupon,
+  normalizeCouponCode,
+  promotionRoutes,
+  redeemCouponAtomically,
+  type StoreCouponRow,
+} from '../../lib/promotions';
 import {getStorePlan, isStorePlanId, storePlanName, STORE_PLANS} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
 import { cairoTodayDate, parseProductBadgeInput, resolveEffectiveProductBadge } from '../../../shared/product-badges';
@@ -267,6 +275,8 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     const actor = delegatedActor || await currentActor(db, request, env);
     const shortResponse=await shortLinkRoutes(request,db,actor,path);
     if(shortResponse)return shortResponse;
+    const promoResponse = await promotionRoutes(request, db, actor, path, headers);
+    if (promoResponse) return promoResponse;
     if(path==='domain-store'&&method==='GET')return new Response(JSON.stringify({store_id:null}),{headers});
 function escapeXml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
@@ -2088,8 +2098,52 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
           verifiedItems.push({product:{id:product.id,name:product.name,price:product.price,category:product.category},quantity:item.quantity});
         }
 
-        const finalTotal = calculatedTotal / 100;
+        const subtotalTotal = calculatedTotal / 100;
+        let finalTotal = subtotalTotal;
+        let appliedCoupon: { id: string; code: string; discount_amount: number } | null = null;
+        const rawCouponCode = typeof body.coupon_code === 'string' ? normalizeCouponCode(body.coupon_code) : '';
+        if (Array.isArray(body.coupon_codes) && body.coupon_codes.length > 1) {
+          return fail('لا يُسمح باستخدام أكثر من كوبون واحد في نفس الطلب', 400);
+        }
+        if (rawCouponCode) {
+          await ensurePromotionsSchema(db);
+          const couponRow = await db
+            .prepare('SELECT * FROM store_coupons WHERE store_id = ? AND code = ?')
+            .bind(store_id, rawCouponCode)
+            .first() as StoreCouponRow | null;
+          const evalRes = evaluateCoupon(
+            couponRow,
+            verifiedItems.map((it) => ({ product_id: it.product.id, price: Number(it.product.price), quantity: it.quantity }))
+          );
+          if (!evalRes.valid || !evalRes.coupon_id || !evalRes.code) {
+            return fail(evalRes.error || 'كود الخصم غير صالح', 400);
+          }
+          finalTotal = evalRes.final_total;
+          appliedCoupon = {
+            id: evalRes.coupon_id,
+            code: evalRes.code,
+            discount_amount: evalRes.discount_amount,
+          };
+        }
+
         const id = (isTestOrder ? 'test-' : 'ord-') + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
+        const orderNotes = appliedCoupon
+          ? `${notes.trim() ? `${notes.trim()}\n` : ''}[كوبون ${appliedCoupon.code}: خصم ${appliedCoupon.discount_amount} من ${subtotalTotal}]`
+          : notes.trim();
+        if (appliedCoupon && !isTestOrder) {
+          const redeemRes = await redeemCouponAtomically(db, {
+            couponId: appliedCoupon.id,
+            storeId: store_id,
+            orderId: id,
+            couponCode: appliedCoupon.code,
+            subtotal: subtotalTotal,
+            discount: appliedCoupon.discount_amount,
+            finalTotal,
+          });
+          if (!redeemRes.redeemed) {
+            return fail(redeemRes.error || 'تم استنفاد الحد الأقصى لاستخدام هذا الكوبون', 409);
+          }
+        }
         const stmts: any[] = [];
         if (scopedIdemKey) {
           stmts.push(db.prepare('INSERT INTO order_idempotency(idempotency_key, store_id, order_id, total_price, is_test) VALUES(?,?,?,?,?)').bind(scopedIdemKey, store_id, id, finalTotal, isTestOrder ? 1 : 0));
@@ -2099,14 +2153,14 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
             db.prepare(`
               INSERT INTO test_orders (id, store_id, actor_id, customer_name, customer_phone, customer_address, items_json, total_price, status, notes)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'test', ?)
-            `).bind(id, store_id, actor!.id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, notes.trim())
+            `).bind(id, store_id, actor!.id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, orderNotes)
           );
         } else {
           stmts.push(
             db.prepare(`
               INSERT INTO orders (id, store_id, customer_name, customer_phone, customer_address, items_json, total_price, status, notes)
               VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)
-            `).bind(id, store_id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, notes.trim())
+            `).bind(id, store_id, customer_name.trim(), customer_phone.trim(), customer_address.trim(), JSON.stringify(verifiedItems), finalTotal, orderNotes)
           );
         }
         try {
