@@ -299,7 +299,19 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       }
       setTab(next);
       setIsMoreOpen(false);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (typeof window !== 'undefined') {
+        try {
+          const url = new URL(window.location.href);
+          if (next === 'overview') url.searchParams.delete('tab');
+          else url.searchParams.set('tab', next);
+          window.history.replaceState({}, '', url.toString());
+        } catch {
+          // ignore
+        }
+      }
+      const mainScroller = document.querySelector('[data-daidar-main="true"]');
+      if (mainScroller) mainScroller.scrollTo({ top: 0, behavior: 'smooth' });
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [markOrdersSeen, orders, store?.id, ar]
   );
@@ -841,33 +853,46 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     subscription: { ar: 'الاشتراك والباقات', en: 'Subscription & Plans', subAr: 'إدارة الباقة الحالية والترقية والدعم', subEn: 'Manage your active plan, upgrades, and support' },
   };
 
+  // Approved Section 16 Merchant Workspace Sidebar (6 Clean Groups)
   const navGroups: AppShellNavGroup[] = store
     ? [
         {
-          id: 'operations',
-          label: text('إدارة المتجر', 'Store Operations'),
+          id: 'main',
+          label: text('الرئيسية', 'Main'),
           items: [
-            { id: 'overview', label: text('الرئيسية', 'Overview'), icon: Home, active: tab === 'overview', onClick: () => openTab('overview') },
-            { id: 'products', label: text('المنتجات', 'Products'), icon: Package, badge: products.length || undefined, active: tab === 'products', onClick: () => openTab('products') },
-            { id: 'orders', label: text('الطلبات', 'Orders'), icon: ShoppingBag, badge: unreadOrderCount || newOrdersCount || undefined, active: tab === 'orders', onClick: () => openTab('orders') },
-            { id: 'booking', label: text('الحجوزات', 'Bookings'), icon: Clock, active: tab === 'booking', onClick: () => openTab('booking') },
+            { id: 'overview', label: text('لوحة المتجر', 'Overview'), icon: Home, active: tab === 'overview', onClick: () => openTab('overview') },
           ],
         },
         {
-          id: 'growth',
-          label: text('النمو والتسويق', 'Sales & Growth'),
+          id: 'commerce',
+          label: text('التجارة', 'Commerce'),
           items: [
-            { id: 'promotions', label: text('العروض والكوبونات', 'Promotions'), icon: Sparkles, active: tab === 'promotions', onClick: () => openTab('promotions') },
-            { id: 'abandoned', label: text('السلات المتروكة', 'Abandoned Carts'), icon: RefreshCw, active: tab === 'abandoned', onClick: () => openTab('abandoned') },
-            { id: 'crm', label: text('عملاء المتجر', 'Customers'), icon: UserIcon, active: tab === 'crm', onClick: () => openTab('crm') },
+            { id: 'products', label: text('المنتجات والتصنيفات', 'Products & Catalog'), icon: Package, badge: products.length || undefined, active: tab === 'products', onClick: () => openTab('products') },
+            { id: 'orders', label: text('الطلبات', 'Orders'), icon: ShoppingBag, badge: unreadOrderCount || newOrdersCount || undefined, active: tab === 'orders', onClick: () => openTab('orders') },
             { id: 'reviews', label: text('التقييمات', 'Reviews'), icon: Star, active: tab === 'reviews', onClick: () => openTab('reviews') },
           ],
         },
         {
-          id: 'analytics-team',
-          label: text('التقارير والفريق', 'Reports & Team'),
+          id: 'marketing',
+          label: text('التسويق والنمو', 'Marketing & Growth'),
           items: [
-            { id: 'reports', label: text('تقارير المبيعات', 'Sales Reports'), icon: TrendingUp, active: tab === 'reports', onClick: () => openTab('reports') },
+            { id: 'promotions', label: text('العروض والكوبونات', 'Promotions & Coupons'), icon: Sparkles, active: tab === 'promotions', onClick: () => openTab('promotions') },
+            { id: 'abandoned', label: text('السلات المتروكة', 'Abandoned Carts'), icon: RefreshCw, active: tab === 'abandoned', onClick: () => openTab('abandoned') },
+            { id: 'reports', label: text('التحليلات والتقارير', 'Analytics & Reports'), icon: TrendingUp, active: tab === 'reports', onClick: () => openTab('reports') },
+          ],
+        },
+        {
+          id: 'customers',
+          label: text('العملاء', 'Customers'),
+          items: [
+            { id: 'crm', label: text('العملاء وCRM', 'Customers & CRM'), icon: UserIcon, active: tab === 'crm', onClick: () => openTab('crm') },
+          ],
+        },
+        {
+          id: 'operations',
+          label: text('العمليات', 'Operations'),
+          items: [
+            { id: 'booking', label: text('الحجوزات', 'Bookings'), icon: Clock, active: tab === 'booking', onClick: () => openTab('booking') },
             ...(user.role !== 'store_staff'
               ? [{ id: 'staff', label: text('فريق العمل', 'Team & Staff'), icon: ShieldCheck, active: tab === 'staff', onClick: () => openTab('staff') }]
               : []),
@@ -877,7 +902,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
           id: 'settings-hub',
           label: text('الإعدادات والمنظومة', 'Settings & Hub'),
           items: [
-            { id: 'settings', label: text('إعدادات المتجر', 'Store Settings'), icon: Settings, active: tab === 'settings', onClick: () => openTab('settings') },
+            { id: 'settings', label: text('إعدادات المتجر والهوية', 'Store & Branding'), icon: Settings, active: tab === 'settings', onClick: () => openTab('settings') },
             { id: 'domains', label: text('الدومين والرابط', 'Domain & QR'), icon: Globe, active: tab === 'domains', onClick: () => openTab('domains') },
             { id: 'subscription', label: text('الاشتراك والباقات', 'Subscription'), icon: CreditCard, active: tab === 'subscription', onClick: () => openTab('subscription') },
             { id: 'hub', label: text('دعيدر هب', 'Daidar Hub'), icon: Layers, href: `/${ar ? 'ar' : 'en'}/hub` },
@@ -915,6 +940,15 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       brandHref={`/${ar ? 'ar' : 'en'}/hub`}
       pageTitle={store ? (ar ? currentTabMeta[tab].ar : currentTabMeta[tab].en) : text('إنشاء متجرك الإلكتروني', 'Create your online store')}
       pageSubtitle={store ? (ar ? currentTabMeta[tab].subAr : currentTabMeta[tab].subEn) : text('خطوات بسيطة للانطلاق بمتجرك', 'Quick setup to launch your store')}
+      breadcrumbs={
+        store && tab !== 'overview'
+          ? [
+              { label: text('لوحة المتجر', 'Store Overview'), onClick: () => openTab('overview') },
+              { label: ar ? currentTabMeta[tab].ar : currentTabMeta[tab].en },
+            ]
+          : []
+      }
+      authStatus="authenticated"
       onBack={store && tab !== 'overview' ? () => openTab('overview') : undefined}
       backLabel={text('الرئيسية', 'Overview')}
       navGroups={navGroups}

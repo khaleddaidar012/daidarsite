@@ -53,6 +53,44 @@ async function loadPublicDemo(isArabic: boolean): Promise<{ store: Store; produc
   };
 }
 
+export type StoreOwnerTabId =
+  | 'overview'
+  | 'products'
+  | 'orders'
+  | 'promotions'
+  | 'abandoned'
+  | 'reviews'
+  | 'crm'
+  | 'booking'
+  | 'reports'
+  | 'staff'
+  | 'settings'
+  | 'subscription'
+  | 'domains';
+
+const VALID_OWNER_TABS = new Set<string>([
+  'overview',
+  'products',
+  'orders',
+  'promotions',
+  'abandoned',
+  'reviews',
+  'crm',
+  'booking',
+  'reports',
+  'staff',
+  'settings',
+  'subscription',
+  'domains',
+]);
+
+function resolveOwnerTab(raw: string | null, hasKashierOrder: boolean): StoreOwnerTabId {
+  if (hasKashierOrder) return 'subscription';
+  if (!raw) return 'overview';
+  if (raw === 'abandoned_carts') return 'abandoned';
+  return VALID_OWNER_TABS.has(raw) ? (raw as StoreOwnerTabId) : 'overview';
+}
+
 export const App: React.FC = () => {
   const { isArabic } = useLanguage();
 
@@ -61,7 +99,7 @@ export const App: React.FC = () => {
   const [currentStore, setCurrentStore] = useState<Store | null>(null);
   const [currentSubscription, setCurrentSubscription] = useState<Subscription | null>(null);
   const [view, setView] = useState<AppView>('landing');
-  const [storeOwnerTab, setStoreOwnerTab] = useState<'overview' | 'subscription'>('overview');
+  const [storeOwnerTab, setStoreOwnerTab] = useState<StoreOwnerTabId>('overview');
   const [allStores, setAllStores] = useState<Store[]>([]);
 
   // Public Storefront State
@@ -109,7 +147,7 @@ export const App: React.FC = () => {
   }, [view, storefrontStore?.id, storefrontStore?.name]);
 
   // Helper to safely navigate and keep URL synchronized with browser history
-  const navigateTo = (newView: AppView, params?: { storeId?: string; tab?: 'overview' | 'subscription' }) => {
+  const navigateTo = (newView: AppView, params?: { storeId?: string; tab?: StoreOwnerTabId }) => {
     setView(newView);
     const url = new URL(window.location.href);
 
@@ -126,7 +164,7 @@ export const App: React.FC = () => {
     } else if (newView === 'merchant_login') {
       url.searchParams.set('view', 'merchant_login');
       url.searchParams.delete('store_id');
-      if (params?.tab === 'subscription') url.searchParams.set('tab', 'subscription');
+      if (params?.tab && params.tab !== 'overview') url.searchParams.set('tab', params.tab);
       else url.searchParams.delete('tab');
       window.history.pushState({}, '', url.toString());
     } else if (newView === 'landing') {
@@ -142,7 +180,7 @@ export const App: React.FC = () => {
     } else if (newView === 'store_owner') {
       url.searchParams.set('view', 'store_owner');
       url.searchParams.delete('store_id');
-      if (params?.tab === 'subscription') url.searchParams.set('tab', 'subscription');
+      if (params?.tab && params.tab !== 'overview') url.searchParams.set('tab', params.tab);
       else url.searchParams.delete('tab');
       window.history.pushState({}, '', url.toString());
     } else if (newView === 'super_admin') {
@@ -200,21 +238,25 @@ export const App: React.FC = () => {
           }
           setStorefrontStore(store); setStorefrontProducts(products); setStorefrontPreview(false); setView('storefront'); setIsLoading(false); return;
         }
-        const domainResponse = await fetch('/api/store/domain-store', { cache: 'no-store' });
-        if (domainResponse.ok) {
-          const mapping = await domainResponse.json();
-          if (mapping.store_id) {
-            const [store, products, session] = await Promise.all([
-              api.getStore(mapping.store_id),
-              api.getProducts(mapping.store_id),
-              api.session().catch(() => null),
-            ]);
-            if (session) {
-              setCurrentUser(session.user);
-              setCurrentStore(session.store);
-              setCurrentSubscription(session.subscription);
+        const isHubStoresPath = /^\/(?:ar|en)\/hub\/stores\/?$/.test(window.location.pathname);
+        const isLocalHost = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+        if (!isHubStoresPath && !isLocalHost) {
+          const domainResponse = await fetch('/api/store/domain-store', { cache: 'no-store' }).catch(() => null);
+          if (domainResponse?.ok) {
+            const mapping = await domainResponse.json().catch(() => null);
+            if (mapping?.store_id) {
+              const [store, products, session] = await Promise.all([
+                api.getStore(mapping.store_id),
+                api.getProducts(mapping.store_id),
+                api.session().catch(() => null),
+              ]);
+              if (session) {
+                setCurrentUser(session.user);
+                setCurrentStore(session.store);
+                setCurrentSubscription(session.subscription);
+              }
+              setStorefrontStore(store); setStorefrontProducts(products); setStorefrontPreview(false); setView('storefront'); setIsLoading(false); return;
             }
-            setStorefrontStore(store); setStorefrontProducts(products); setStorefrontPreview(false); setView('storefront'); setIsLoading(false); return;
           }
         }
         const params = new URLSearchParams(window.location.search);
@@ -227,7 +269,7 @@ export const App: React.FC = () => {
         const urlView = explicitView || (linkedStoreId ? 'storefront' : null);
         const urlStoreId = params.get('store_id') || linkedStoreId;
         const kashierOrder = params.get('kashier_order');
-        const urlTab = params.get('tab') === 'subscription' || Boolean(kashierOrder) ? 'subscription' : 'overview';
+        const urlTab = resolveOwnerTab(params.get('tab'), Boolean(kashierOrder));
         setStoreOwnerTab(urlTab);
 
         if (integratedWithHub && urlView === 'demo-qr') {
@@ -248,21 +290,29 @@ export const App: React.FC = () => {
           return;
         }
 
+        // 0. Public Landing Page View (?view=landing or default marketing root): render IMMEDIATELY without blocking on session check!
+        if (urlView === 'landing' || (!urlView && !urlStoreId && !params.get('ecosystem_resume'))) {
+          try { localStorage.removeItem('my_store_user'); } catch {}
+          setView('landing');
+          setIsLoading(false);
+          void api.session().then((bgSession) => {
+            if (bgSession) {
+              setCurrentUser(bgSession.user);
+              setCurrentStore(bgSession.store);
+              setCurrentSubscription(bgSession.subscription);
+            }
+          }).catch(() => {});
+          return;
+        }
+
         // Restore identity only from the server's HttpOnly session cookie.
         try { localStorage.removeItem('my_store_user'); } catch {}
-        const session = await api.session();
+        const session = await api.session().catch(() => null);
         if (session && params.get('ecosystem_resume')) { window.location.assign('/api/store/ecosystem/continue'); return }
         if (session) {
           setCurrentUser(session.user);
           setCurrentStore(session.store);
           setCurrentSubscription(session.subscription);
-        }
-
-        // 0. Explicit Landing Page View (?view=landing)
-        if (urlView === 'landing') {
-          setView('landing');
-          setIsLoading(false);
-          return;
         }
 
         // 1. Direct Public Storefront View (?view=storefront&store_id=...)
@@ -354,7 +404,7 @@ export const App: React.FC = () => {
             setView('store_owner');
           } else if (integratedWithHub) {
             const kashierSuffix = kashierOrder ? `&kashier_order=${encodeURIComponent(kashierOrder)}` : '';
-            const returnTo = storeOwnerUrl + (onboarding ? '&onboarding=1' : urlTab === 'subscription' ? '&tab=subscription' + kashierSuffix : '');
+            const returnTo = storeOwnerUrl + (onboarding ? '&onboarding=1' : urlTab !== 'overview' ? `&tab=${encodeURIComponent(urlTab)}` + kashierSuffix : '');
             const authQuery = new URLSearchParams({via:'hub', locale:urlLang, return_to:returnTo});
             if (onboarding) authQuery.set('mode', 'signup');
             window.location.assign('/api/store/ecosystem/login?' + authQuery);

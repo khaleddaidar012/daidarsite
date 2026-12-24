@@ -53,43 +53,113 @@ export function LandingFeatures({ text }: { text: Text }) {
 }
 
 export function LandingPricing({ text, onStart, signedIn }: { text: Text; onStart: () => void; signedIn: boolean }) {
-  const basic = STORE_PLANS.basic;
-  const benefitLines = [
-    text(basic.themeLimit + ' تصميمات احترافية جاهزة', basic.themeLimit + ' ready storefront themes'),
-    text('إدارة المنتجات والطلبات من لوحة واحدة', 'Manage products and orders in one place'),
-    text('رابط قصير وQR لمشاركة متجرك', 'A short link and QR code for sharing'),
-  ];
+  const orderedPlans = [STORE_PLANS.basic, STORE_PLANS.silver, STORE_PLANS.gold] as const;
+
   return (
     <section className="ml-wrap ml-section" id="pricing">
-      <SectionTitle kicker={text('الأسعار', 'Pricing')}>{text('باقات واضحة وبدون عمولة على الطلبات', 'Clear pricing with no order commission')}</SectionTitle>
-      <div className="ml-price-grid">
-        <article className="ml-plan">
+      <SectionTitle kicker={text('الأسعار والباقات', 'Plans & Pricing')}>
+        {text('باقات واضحة وبدون أي عمولة على مبيعاتك', 'Transparent plans with 0% commission on sales')}
+      </SectionTitle>
+      <p className="text-center text-sm text-slate-600 max-w-2xl mx-auto -mt-4 mb-6">
+        {text(
+          `ابدأ بتجربة مجانية لمدة ${TRIAL_DURATION_DAYS} يومًا بدون دفع مقدم أو تجديد تلقائي، واختر الباقة الأنسب لحجم متجرك.`,
+          `Start with a ${TRIAL_DURATION_DAYS}-day free trial with no upfront payment or auto-renewal, then choose the plan that fits your store.`
+        )}
+      </p>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {orderedPlans.map((plan) => {
+          const isFeatured = plan.id === 'silver';
+          const lines = [
+            text(`حتى ${plan.activeProductLimit} منتج نشط`, `Up to ${plan.activeProductLimit} active products`),
+            text(`${plan.themeLimit} تصميمات احترافية + PWA وQR`, `${plan.themeLimit} themes + PWA & QR code`),
+            plan.nonOwnerStaffLimit > 0
+              ? text(`${plan.nonOwnerStaffLimit} مقعد موظف بصلاحيات`, `${plan.nonOwnerStaffLimit} staff seat(s) with RBAC`)
+              : text('إدارة كاملة لمالك المتجر', 'Full owner dashboard access'),
+            ...(plan.csvImport ? [text('استيراد المنتجات من CSV', 'Bulk CSV product import')] : []),
+            ...(plan.salesReports ? [text('تقارير المبيعات وتصدير الطلبات CSV', 'Sales reports & CSV order export')] : []),
+            ...(plan.removeBranding ? [text('إخفاء علامة دعيدر من واجهة المشتري', 'Remove Daidar branding from storefront')] : []),
+          ];
+
+          return (
+            <article
+              key={plan.id}
+              className={`rounded-2xl border p-6 flex flex-col justify-between gap-5 bg-white shadow-xs transition-shadow hover:shadow-md ${
+                isFeatured ? 'border-[#08BCD4] ring-2 ring-[#08BCD4]/20' : 'border-slate-200'
+              }`}
+            >
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#081525]">
+                    <StoreIcon size={18} className="text-[#08BCD4]" aria-hidden="true" />
+                    <span>
+                      {text(
+                        plan.id === 'basic'
+                          ? 'الباقة الأساسية'
+                          : plan.id === 'silver'
+                          ? 'الباقة الفضية'
+                          : 'الباقة الذهبية',
+                        `${plan.nameEn} Plan`
+                      )}
+                    </span>
+                  </span>
+                  {isFeatured && (
+                    <span className="rounded-full bg-cyan-50 border border-cyan-200 px-2.5 py-0.5 text-[11px] font-bold text-[#066C7F]">
+                      {text('الأكثر اختيارًا', 'Most Popular')}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-baseline gap-1.5">
+                  <strong className="text-3xl font-extrabold text-[#081525]">{plan.monthlyPrice}</strong>
+                  <span className="text-sm font-semibold text-slate-600">{text('ج.م / شهريًا', `${plan.currency} / mo`)}</span>
+                </div>
+
+                <ul className="space-y-2.5 text-xs sm:text-sm text-slate-700 border-t border-slate-100 pt-4">
+                  {lines.map((line) => (
+                    <li key={line} className="flex items-start gap-2">
+                      <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <button
+                type="button"
+                onClick={onStart}
+                className={`w-full min-h-[44px] rounded-xl font-bold text-sm transition-colors cursor-pointer ${
+                  isFeatured
+                    ? 'bg-[#08BCD4] hover:bg-[#4DD8E8] text-[#081525]'
+                    : 'bg-[#081525] hover:bg-[#102A40] text-white'
+                }`}
+              >
+                {signedIn ? text('افتح مساحة متجري', 'Open workspace') : text('ابدأ مجانًا 14 يومًا', 'Start 14-day free trial')}
+              </button>
+            </article>
+          );
+        })}
+      </div>
+
+      <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-white border border-slate-200 text-[#066C7F] shrink-0">
+            <Headphones size={20} aria-hidden="true" />
+          </span>
           <div>
-            <span className="ml-eyebrow">{text('الباقة الأساسية', 'Basic plan')}</span>
-            <h3><StoreIcon size={23} aria-hidden="true" />{text('متجر إلكتروني متكامل', 'A complete online store')}</h3>
-            <ul className="ml-check-list">
-              {benefitLines.map(line => <li key={line}><Check size={16} aria-hidden="true" /><span>{line}</span></li>)}
-            </ul>
+            <p className="text-sm font-bold text-[#081525]">{text('تحتاج مساعدة في اختيار الباقة الأنسب؟', 'Need help choosing the right plan?')}</p>
+            <p className="text-xs text-slate-600">{text('فريق دعيدر يجاوبك على واتساب ويساعدك في الإعداد.', 'Daidar support is ready on WhatsApp to help you get started.')}</p>
           </div>
-          <div className="ml-plan-price">
-            <p><strong>{basic.monthlyPrice}</strong> {text('ج.م', basic.currency)}</p>
-            <span>{text('شهريًا', 'per month')}</span>
-            <button type="button" className="ml-button ml-button-quiet" onClick={onStart}>
-              {signedIn ? text('افتح مساحة متجري', 'Open workspace') : text('ابدأ مجانًا', 'Start free')}
-            </button>
-          </div>
-        </article>
-        <aside className="ml-support">
-          <h3><span className="ml-icon-round"><Headphones size={22} aria-hidden="true" /></span>{text('الدعم والباقات الأعلى', 'Support and more plans')}</h3>
-          <p>{text('تواصل مع دعم دعيدر على واتساب لو محتاج مساعدة تختار الباقة.', 'Message Daidar support on WhatsApp for help choosing a plan.')}</p>
-          <ul className="ml-check-list">
-            <li><Check size={16} aria-hidden="true" />{text('الفضية', 'Silver')} <bdi>{STORE_PLANS.silver.monthlyPrice} {text('ج.م', 'EGP')}</bdi> {text('شهريًا', '/ month')}</li>
-            <li><Check size={16} aria-hidden="true" />{text('الذهبية', 'Gold')} <bdi>{STORE_PLANS.gold.monthlyPrice} {text('ج.م', 'EGP')}</bdi> {text('شهريًا', '/ month')}</li>
-          </ul>
-          <a className="ml-support-link" href={buildDaidarSupportWhatsAppUrl(text('مرحبًا، أريد الاستفسار عن باقات متجري.', 'Hello, I would like help with Matjari plans.'))} target="_blank" rel="noreferrer">
-            <MessageCircle size={16} aria-hidden="true" />{text('تواصل مع الدعم', 'Contact support')}
-          </a>
-        </aside>
+        </div>
+        <a
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#08BCD4] px-4 text-xs font-bold text-[#081525]"
+          href={buildDaidarSupportWhatsAppUrl(text('مرحبًا، أريد الاستفسار عن باقات متجري.', 'Hello, I would like help with Matjari plans.'))}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <MessageCircle size={16} aria-hidden="true" />
+          <span>{text('تواصل مع الدعم', 'Contact support')}</span>
+        </a>
       </div>
     </section>
   );
@@ -159,7 +229,7 @@ export function LandingFinalCall({ text, signedIn, onStart, onDemo }: { text: Te
 
 interface Review { id:string; client_name:string; client_role:string; comment:string; rating:number }
 
-export function LandingProof({ text }: { text: Text }) {
+export function LandingProof({ text, onDemo }: { text: Text; onDemo?: () => void }) {
   const [reviews,setReviews] = useState<Review[]>([]);
   useEffect(() => {
     const controller = new AbortController();
@@ -172,7 +242,19 @@ export function LandingProof({ text }: { text: Text }) {
     return () => controller.abort();
   }, []);
   return <section className="ml-wrap ml-section" aria-label={text('تصميمات متجري','Matjari designs')}>
-    <h2 className="ml-proof-title">{text('خمسة تصميمات لمتجرك','Five designs for your store')}</h2>
+    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <h2 className="ml-proof-title m-0">{text('خمسة تصميمات احترافية لمتجرك','Five professional designs for your store')}</h2>
+      {onDemo && (
+        <button
+          type="button"
+          onClick={onDemo}
+          className="inline-flex items-center gap-1.5 min-h-[38px] rounded-xl border border-slate-200 bg-white hover:border-[#08BCD4] px-3.5 text-xs font-bold text-[#081525] cursor-pointer"
+        >
+          <Eye size={15} aria-hidden="true" />
+          <span>{text('افتح معاينة حية لمتجر تجريبي', 'Open live demo storefront')}</span>
+        </button>
+      )}
+    </div>
     <ul className="ml-theme-list">
       {STORE_THEMES.map(theme => <li key={theme.id}>
         <div className="ml-swatches" aria-hidden="true">{theme.swatches.map(color => <i key={color} style={{backgroundColor:color}} />)}</div>

@@ -3,9 +3,10 @@ import type { User } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { TRIAL_DURATION_DAYS } from '../../lib/store-status';
 import { startMatjariBehaviorSession, trackMatjariEvent, type BehaviorTrackerHandle } from '../services/analytics';
-import { captureGrowthContext, growthConsent, setGrowthConsent, type GrowthConsent } from '../../../shared/growth-context';
+import { captureGrowthContext, growthConsent, type GrowthConsent } from '../../../shared/growth-context';
 import { partnerReferralCode } from '../../../shared/partner-referral';
 import { StoreDraftModal } from './StoreDraftModal';
+import { CookieConsentBanner } from './CookieConsentBanner';
 import { LandingHeader, LandingHero } from './LandingMasthead';
 import { LandingFaq, LandingFeatures, LandingFinalCall, LandingLaunchSteps, LandingPricing, LandingProof } from './LandingContent';
 import './matjari-landing.css';
@@ -30,13 +31,11 @@ export function HeroLandingView({
   currentUser, hasStore, signInFirst, onOpenDashboard, onOpenDemo, onOpenSetup, onOpenMerchantLogin, onLogout, pwaInstall,
 }: HeroLandingViewProps) {
   const [draftOpen, setDraftOpen] = useState(false);
-  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [consent, setConsent] = useState<GrowthConsent>();
   const [referral] = useState(() => partnerReferralCode(new URLSearchParams(window.location.search).get('ref')));
   useEffect(() => {
     const previous = growthConsent(document.cookie);
     setConsent(previous);
-    if (!previous) setPrivacyOpen(true);
   }, []);
   const { toggleLang, isArabic } = useLanguage();
   const locale = isArabic ? 'ar' : 'en';
@@ -92,31 +91,13 @@ export function HeroLandingView({
         onLogout={onLogout}
       />
       <LandingHero isArabic={isArabic} signedIn={signedIn} trialDays={TRIAL_DURATION_DAYS} onStart={() => start('hero_primary')} onDemo={demo && (() => demo('hero_demo'))} />
-      <section className="ml-wrap ml-privacy" aria-label={text('خصوصية القياس', 'Measurement privacy')}>
-        <button type="button" onClick={() => setPrivacyOpen(!privacyOpen)} aria-expanded={privacyOpen}>
-          {text('خيارات الخصوصية', 'Privacy choices')}
-        </button>
-        {privacyOpen && <div>
-          <p>{text('اختار هل تسمح بقياس رحلة التسجيل، وهل تسمح بقياس الإعلانات مع Meta.', 'Choose whether to allow signup analytics and Meta ad measurement.')}</p>
-          {([
-            ['essential', text('الأساسية فقط', 'Essential only')],
-            ['analytics', text('قياس المنصة', 'Platform analytics')],
-            ['marketing', text('قياس المنصة والإعلانات', 'Analytics and ad measurement')],
-          ] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={consent === value} onClick={() => {
-            setGrowthConsent(value);
-            setConsent(value);
-            const context = captureGrowthContext();
-            if (context) trackMatjariEvent('campaign_visit', { meta: { locale } });
-            setPrivacyOpen(false);
-          }}>{label}</button>)}
-        </div>}
-      </section>
       <LandingFeatures text={text} />
-      <LandingProof text={text} />
+      <LandingProof text={text} onDemo={demo && (() => demo('themes_demo'))} />
       <LandingPricing text={text} signedIn={signedIn} onStart={() => start('pricing_primary')} />
       <LandingLaunchSteps text={text} />
       <LandingFaq text={text} />
       <LandingFinalCall text={text} signedIn={signedIn} onStart={() => start('footer_primary')} onDemo={demo && (() => demo('footer_demo'))} />
+      <CookieConsentBanner isArabic={isArabic} onConsentChange={setConsent} />
       <StoreDraftModal
         isOpen={draftOpen}
         isArabic={isArabic}
