@@ -54,6 +54,7 @@ import { HubCommunityWorkspace } from './HubCommunityWorkspace';
 import { HubSocialWorkspace } from './HubSocialWorkspace';
 import { HubAdsWorkspace } from './HubAdsWorkspace';
 import { HubAcademyWorkspace } from './HubAcademyWorkspace';
+import { HubInboxWorkspace } from './HubInboxWorkspace';
 
 const LABELS: Record<string, [string, string]> = {
   free: ['مجاني', 'Free'],
@@ -93,6 +94,7 @@ const DEDICATED_EXISTING_SECTIONS = new Set<string>([
   'social',
   'ads',
   'academy',
+  'inbox',
 ]);
 
 export default function HubWorkspace({
@@ -302,6 +304,12 @@ export default function HubWorkspace({
       en: 'D Academy',
       subAr: 'مسارات عملية لتشغيل متجري ودعيدر فلو وتنمية المبيعات',
       subEn: 'Practical tracks to run Matjari & D Flow and grow sales',
+    },
+    inbox: {
+      ar: 'صندوق المحادثات الموحد (D Inbox)',
+      en: 'D Inbox',
+      subAr: 'محادثات المتجر الداخلية، الردود السريعة، وتكامل قنوات التواصل',
+      subEn: 'Store messaging, quick replies & multi-channel adapters',
     },
   };
 
@@ -681,6 +689,15 @@ export default function HubWorkspace({
             locale={locale}
             authStatus={authStatus}
             loginHref={loginHref('academy')}
+          />
+        )}
+
+        {section === 'inbox' && (
+          <HubInboxWorkspace
+            locale={locale}
+            authStatus={authStatus}
+            loginHref={loginHref('inbox')}
+            servicesHref={href('services')}
           />
         )}
 
