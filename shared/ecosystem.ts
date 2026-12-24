@@ -4,6 +4,8 @@ import {subscriptionChange} from './ecosystem-subscriptions';
 import {customerOverview} from './ecosystem-customer';
 import {safeHubReturn} from './hub-navigation';
 import {createServiceRequest} from './ecosystem-requests';
+import { canAccessHubService, resolveUserHubCatalog } from './hub-service-registry';
+import { consumeWorkspaceQuota, HUB_PLAN_CATALOG, resolveRenewalQuote, type QuotaMetric } from './hub-entitlements';
 // Shared server-only identity and subscription registry. No email-based merges.
 export interface EcoDB { prepare(sql:string):any; batch(statements:any[]):Promise<any> }
 export interface EcoEnv {
@@ -110,6 +112,57 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
     if(path==='customer'&&request.method==='GET'){
       if(!user)reject('سجل الدخول أولاً',401);
       return response(await customerOverview(e,user));
+    }
+    if(path==='catalog'&&request.method==='GET'){
+      const loc:'ar'|'en'=url.searchParams.get('locale')==='en'?'en':'ar';
+      const country=url.searchParams.get('country')||'EG';
+      const entitlements=user?(await db.prepare('SELECT system,resource_id,status,plan,starts_at,expires_at FROM ec_entitlements WHERE user_id=?').bind(user.id).all()).results:[];
+      const hasStore=entitlements.some((ent:any)=>ent.system==='store');
+      return response({
+        success:true,
+        ...resolveUserHubCatalog({authenticated:!!user,platformAdmin:!!user?.platform_admin,country,hasStore,entitlements},loc),
+      });
+    }
+    const svcAccessMatch=path.match(/^services\/([a-z0-9_]+)\/access$/);
+    if(svcAccessMatch&&request.method==='GET'){
+      const entitlements=user?(await db.prepare('SELECT system,resource_id,status,plan,starts_at,expires_at FROM ec_entitlements WHERE user_id=?').bind(user.id).all()).results:[];
+      const hasStore=entitlements.some((ent:any)=>ent.system==='store');
+      const decision=canAccessHubService(svcAccessMatch[1],{authenticated:!!user,platformAdmin:!!user?.platform_admin,country:url.searchParams.get('country')||'EG',hasStore,entitlements});
+      return response({success:decision.allowed,...decision},decision.allowed?200:403);
+    }
+    if(path==='entitlements/summary'&&request.method==='GET'){
+      if(!user)reject('سجل الدخول أولاً',401);
+      const rawPlan=url.searchParams.get('plan_id')||'basic';
+      const planId=(['free','basic','silver','gold'].includes(rawPlan)?rawPlan:'basic') as 'free'|'basic'|'silver'|'gold';
+      const plan=HUB_PLAN_CATALOG[planId];
+      const existingPrice=url.searchParams.get('contract_price')?Number(url.searchParams.get('contract_price')):null;
+      return response({
+        success:true,
+        plan,
+        renewal_quote:resolveRenewalQuote({planId,existingContractPrice:existingPrice,isExistingAccount:existingPrice!==null}),
+      });
+    }
+    if(path==='entitlements/consume'&&request.method==='POST'){
+      if(!user)reject('سجل الدخول أولاً',401);
+      const body=await request.json() as any;
+      const metric=body?.metric as QuotaMetric;
+      const validMetrics=['stores','products','social_posts','ad_campaigns','staff_seats','crm_contacts'];
+      if(!validMetrics.includes(metric)||typeof body?.workspace_id!=='string'||!body.workspace_id.trim()||typeof body?.idempotency_key!=='string'||!body.idempotency_key.trim()){
+        reject('راجع بيانات استهلاك الحصة',400);
+      }
+      const planId=(['free','basic','silver','gold'].includes(body?.plan_id)?body.plan_id:'basic') as 'free'|'basic'|'silver'|'gold';
+      const limitCount=HUB_PLAN_CATALOG[planId].quotas[metric];
+      const periodKey=typeof body?.period_key==='string'&&/^\d{4}-\d{2}$/.test(body.period_key)?body.period_key:new Date().toISOString().slice(0,7);
+      const res=await consumeWorkspaceQuota(db,{
+        workspaceId:body.workspace_id.trim(),
+        periodKey,
+        metric,
+        limitCount,
+        amount:Number(body.amount||1),
+        idempotencyKey:body.idempotency_key.trim(),
+        actorId:user.id,
+      });
+      return response({success:res.allowed,...res},res.allowed?200:429);
     }
     if(path==='config')return response({enabled:true,google:!!(e.HUB_GOOGLE_CLIENT_ID&&e.HUB_GOOGLE_CLIENT_SECRET),google_missing:[!e.HUB_GOOGLE_CLIENT_ID?'client_id':null,!e.HUB_GOOGLE_CLIENT_SECRET?'client_secret':null].filter(Boolean),hub:allowed.hub,store:allowed.store});
     if(path==='session'&&request.method==='GET'){

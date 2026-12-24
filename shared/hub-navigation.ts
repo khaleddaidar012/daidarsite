@@ -36,6 +36,8 @@ export function safeHubReturn(value: unknown, locale='ar') {
   if (!/^\/(ar|en)\/hub\/stores$/.test(cleanPath)) return null;
   const view = parsed.searchParams.get('view');
   if (view && !['store_owner', 'landing', 'storefront'].includes(view)) return null;
+  const tab = parsed.searchParams.get('tab');
+  if (tab && !['overview', 'products', 'orders', 'reviews', 'promotions', 'settings', 'subscription', 'domains'].includes(tab)) return null;
   for (const key of parsed.searchParams.keys()) {
     if (!SAFE_STORE_QUERY_KEYS.has(key)) return null;
   }
