@@ -185,3 +185,45 @@ export interface CustomerOrder {
   is_test?: boolean;
   utm?: Record<string, string>;
 }
+
+export type ReviewHideReasonCategory = 'spam' | 'abusive' | 'unrelated' | 'privacy' | 'fraud';
+
+export interface ProductReviewSummary {
+  average_rating: number;
+  published_count: number;
+  distribution?: Record<1 | 2 | 3 | 4 | 5, number>;
+}
+
+export interface PublicProductReview {
+  id: string;
+  product_id: string;
+  rating: number;
+  comment: string;
+  reviewer_label: string;
+  verified_purchase: true;
+  merchant_reply: string;
+  merchant_replied_at: string | null;
+  created_at: string;
+}
+
+export interface MerchantProductReview extends PublicProductReview {
+  store_id: string;
+  product_name?: string;
+  status: 'published' | 'hidden';
+  is_reported: number;
+  report_reason: string;
+  hide_reason_category: string;
+  hide_reason_note: string;
+  updated_at?: string;
+}
+
+export interface ReviewAuditLog {
+  id: string;
+  review_id: string;
+  actor_id: string;
+  actor_role: string;
+  action: string;
+  reason_category: string;
+  note: string;
+  created_at: string;
+}

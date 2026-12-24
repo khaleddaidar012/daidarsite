@@ -20,6 +20,7 @@ import { StoreLogoUploader } from './StoreLogoUploader';
 import { PwaInstallButton } from './PwaInstallSheet';
 import { StoreQrPrintModal } from './StoreQrPrintModal';
 import { StoreReferralCard } from './StoreReferralCard';
+import { ReviewsManagementView } from './ReviewsManagementView';
 import { DEFAULT_STORE_THEME, resolveStoreThemeId } from '../../../shared/store-themes';
 import { useLanguage } from '../context/LanguageContext';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
@@ -76,6 +77,7 @@ import {
   Clock,
   ShieldCheck,
   ChevronDown,
+  Star,
 } from 'lucide-react';
 
 interface PwaInstallControls {
@@ -96,7 +98,7 @@ interface Props {
   pwaInstall?: PwaInstallControls;
 }
 
-type Tab = 'overview' | 'products' | 'orders' | 'settings' | 'subscription' | 'domains';
+type Tab = 'overview' | 'products' | 'orders' | 'reviews' | 'settings' | 'subscription' | 'domains';
 type SeenOrders = { latestCreatedAt: string | null; idsAtLatest: string[] };
 
 function ordersSnapshot(orders: StoreOrder[]): SeenOrders {
@@ -482,6 +484,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     { id: 'overview', label: text('الرئيسية', 'Overview'), Icon: Home },
     { id: 'products', label: text('المنتجات', 'Products'), Icon: Package },
     { id: 'orders', label: text('الطلبات', 'Orders'), Icon: ShoppingBag },
+    { id: 'reviews', label: text('التقييمات', 'Reviews'), Icon: Star },
     { id: 'settings', label: text('بيانات المتجر', 'Store details'), Icon: Settings },
     { id: 'subscription', label: text('الاشتراك والدعم', 'Subscription'), Icon: CreditCard },
     { id: 'domains', label: text('الدومين', 'Domain'), Icon: Globe },
@@ -1750,6 +1753,11 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   {text('تعديل المنتجات متاح بعد تجديد الاشتراك، بينما يمكنك مراجعة الطلبات السابقة في أي وقت.', 'Product editing requires an active subscription; past orders remain viewable.')}
                 </div>
               ))}
+
+            {/* ── TAB 3.5: VERIFIED PRODUCT REVIEWS & MODERATION (TASK 304) ── */}
+            {tab === 'reviews' && (
+              <ReviewsManagementView storeId={store.id} isArabic={text('ar', 'en') === 'ar'} />
+            )}
 
             {/* ── TAB 3: MOBILE-FIRST ORDERS MANAGEMENT ── */}
             {tab === 'orders' && (

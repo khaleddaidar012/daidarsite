@@ -30,6 +30,7 @@ import { DesktopStoreHeader } from './DesktopStoreHeader';
 import { DesktopStoreHero } from './DesktopStoreHero';
 import { DesktopCatalogTools } from './DesktopCatalogTools';
 import { CatalogProductCard } from './CatalogProductCard';
+import { ProductReviewsSection } from './ProductReviewsSection';
 import { useStoreDialog } from '../hooks/useStoreDialog';
 import FloatingWhatsAppButton from '../../../shared/FloatingWhatsAppButton';
 import { buildStoreWhatsAppUrl } from '../../../shared/whatsapp';
@@ -109,6 +110,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const [cartToast, setCartToast] = useState<string>('');
   const [cartPopKey, setCartPopKey] = useState(0);
   const [addedAnimationId, setAddedAnimationId] = useState<string | null>(null);
+  const [reviewSummaries, setReviewSummaries] = useState<
+    Record<string, { average_rating: number; published_count: number }>
+  >({});
 
   const selectedProductImages = useMemo(
     () => (selectedProduct ? resolveProductImages(selectedProduct) : []),
@@ -132,6 +136,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   useEffect(() => {
     if (store?.id && !embeddedPreview && !isDemo) {
       api.recordVisit('متصفح واجهة المتجر', store.id);
+    }
+    if (store?.id && !isDemo) {
+      api.getStoreReviewSummaries(store.id).then(setReviewSummaries).catch(() => {});
     }
   }, [store?.id, embeddedPreview, isDemo]);
 
@@ -2032,6 +2039,11 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                     >
                       {selectedProduct.is_available === 0 ? t('unavailable') : t('available')}
                     </span>
+                    {reviewSummaries[selectedProduct.id]?.published_count > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+                        ★ {reviewSummaries[selectedProduct.id].average_rating.toFixed(1)} ({reviewSummaries[selectedProduct.id].published_count})
+                      </span>
+                    )}
                     {(() => {
                       const effBadge = getEffectiveBadge(selectedProduct);
                       if (!effBadge) return null;
@@ -2097,6 +2109,20 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                       </button>
                     </div>
                   </div>
+                )}
+
+                {/* Verified Customer Reviews (Task 304) */}
+                {store?.id && (
+                  <ProductReviewsSection
+                    storeId={store.id}
+                    productId={selectedProduct.id}
+                    isArabic={isArabic}
+                    theme={activeTheme}
+                    isDemo={isDemo}
+                    onSummaryChange={(pid, nextSummary) => {
+                      setReviewSummaries((prev) => ({ ...prev, [pid]: nextSummary }));
+                    }}
+                  />
                 )}
 
                 {/* Related Products Horizontal Carousel */}
