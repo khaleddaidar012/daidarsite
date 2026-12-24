@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   ArrowLeft,
   ArrowRight,
@@ -108,13 +109,13 @@ export function HubGuestHome({
                 <span>{text('ابدأ مجانًا (تجربة 14 يومًا)', 'Start Free (14-Day Trial)')}</span>
                 <Arrow className="w-4 h-4" />
               </a>
-              <a
+              <Link
                 href={servicesHref}
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] px-5 text-sm font-semibold text-white transition-colors"
               >
                 <Compass className="w-4 h-4 text-[#4DD8E8]" />
                 <span>{text('استكشف الخدمات', 'Explore Services')}</span>
-              </a>
+              </Link>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-slate-300">
@@ -230,13 +231,13 @@ export function HubGuestHome({
             'Start with the right product for your business stage and expand seamlessly from the same account.'
           )}
           action={
-            <a
+            <Link
               href={servicesHref}
               className="inline-flex items-center gap-1.5 text-sm font-bold text-[#066C7F] dark:text-[#4DD8E8] hover:underline"
             >
               <span>{text('عرض كل الخدمات (16)', 'View all 16 services')}</span>
               <Arrow className="w-4 h-4" />
-            </a>
+            </Link>
           }
         />
 
@@ -357,13 +358,13 @@ export function HubGuestHome({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1E3A5F]">
-              <a
+              <Link
                 href={systemsHref}
                 className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#081525] dark:bg-[#132945] hover:bg-[#102A40] dark:hover:bg-[#1A3558] px-4 text-sm font-bold text-white transition-colors"
               >
                 <span>{text('استكشف دعيدر فلو', 'Explore D Flow')}</span>
                 <Arrow className="w-4 h-4" />
-              </a>
+              </Link>
             </div>
           </article>
 
@@ -416,13 +417,13 @@ export function HubGuestHome({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1E3A5F]">
-              <a
+              <Link
                 href={customHref}
                 className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#B8892D] hover:bg-[#CCA043] px-4 text-sm font-bold text-[#081525] transition-colors"
               >
                 <span>{text('اطلب خدمة أو استشارة', 'Request Consultation')}</span>
                 <Arrow className="w-4 h-4" />
-              </a>
+              </Link>
             </div>
           </article>
         </div>
@@ -437,13 +438,13 @@ export function HubGuestHome({
             'Transparent readiness across every module in Daidar Ecosystem: live today, in beta, or pending provider integration.'
           )}
           action={
-            <a
+            <Link
               href={servicesHref}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] hover:border-[#08BCD4] px-3.5 text-xs font-bold text-[#081525] dark:text-slate-100"
             >
               <span>{text('دليل الخدمات الكامل', 'Full Service Catalog')}</span>
               <Arrow className="w-3.5 h-3.5" />
-            </a>
+            </Link>
           }
         />
 
@@ -453,9 +454,9 @@ export function HubGuestHome({
             const Icon = ui.icon;
             const badge = getDisplayStatusMeta(ui.displayStatus, ar);
             return (
-              <a
+              <Link
                 key={svc.key}
-                href={servicesHref + `?highlight=${svc.key}`}
+                href={svc.publicDetailsRoute(locale)}
                 className="group rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 flex flex-col justify-between gap-3 hover:border-[#08BCD4] hover:shadow-sm transition-all"
               >
                 <div className="space-y-3">
@@ -475,10 +476,14 @@ export function HubGuestHome({
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-[#066C7F] dark:text-[#4DD8E8]">
-                  <span>{text('التفاصيل', 'View details')}</span>
+                  <span>
+                    {svc.availabilityStatus === 'available' || svc.availabilityStatus === 'beta'
+                      ? text('استكشف الخدمة', 'Explore service')
+                      : text('عرض التفاصيل', 'View details')}
+                  </span>
                   <Arrow className="w-3.5 h-3.5" />
                 </span>
-              </a>
+              </Link>
             );
           })}
         </div>

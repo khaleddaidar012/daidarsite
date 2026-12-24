@@ -85,7 +85,9 @@ export interface DaidarAppShellProps {
   unreadCount?: number;
   onNotificationsClick?: () => void;
   user?: { name: string; email?: string; roleLabel?: string } | null;
+  authStatus?: 'loading' | 'authenticated' | 'unauthenticated';
   authLoading?: boolean;
+  onNavigate?: (href: string) => void;
   onLogout?: () => void;
   accountMenuActions?: Array<{ label: string; href?: string; onClick?: () => void }>;
   headerAction?: React.ReactNode;
@@ -118,7 +120,9 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
   unreadCount = 0,
   onNotificationsClick,
   user,
+  authStatus,
   authLoading = false,
+  onNavigate,
   onLogout,
   accountMenuActions = [],
   headerAction,
@@ -163,6 +167,38 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [drawerOpen]);
+
+  const resolvedAuthStatus: 'loading' | 'authenticated' | 'unauthenticated' =
+    authStatus ?? (authLoading ? 'loading' : user ? 'authenticated' : 'unauthenticated');
+  const isAuthLoading = resolvedAuthStatus === 'loading';
+  const isAuthenticated = resolvedAuthStatus === 'authenticated' && Boolean(user);
+
+  const handleLinkClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    targetHref?: string,
+    external?: boolean
+  ) => {
+    setDrawerOpen(false);
+    setWorkspaceMenuOpen(false);
+    setAccountOpen(false);
+    if (
+      !onNavigate ||
+      !targetHref ||
+      external ||
+      !targetHref.startsWith('/') ||
+      targetHref.startsWith('//') ||
+      targetHref.startsWith('/api/') ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey ||
+      e.button !== 0
+    ) {
+      return;
+    }
+    e.preventDefault();
+    onNavigate(targetHref);
+  };
 
   const text = (a: string, e: string) => (ar ? a : e);
   const BackIcon = ar ? ArrowRight : ArrowLeft;
@@ -216,6 +252,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
           <div className="flex items-center justify-between gap-2 px-4 h-16 border-b border-white/10 shrink-0">
             <a
               href={brandHref}
+              onClick={(e) => handleLinkClick(e, brandHref, false)}
               className="flex items-center gap-3 min-w-0 group focus:outline-none"
             >
               <div className="h-9 w-9 rounded-xl bg-white p-1.5 shadow-sm flex items-center justify-center shrink-0">
@@ -264,10 +301,10 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
             </button>
           </div>
 
-          {/* Workspace / Store Switcher */}
-          {(currentWorkspaceName || authLoading) && (
+          {/* Workspace / Store Switcher — Fixed 52px height across all 3 auth states */}
+          {(currentWorkspaceName || isAuthLoading) && (
             <div className={`px-3 pt-3 pb-2 shrink-0 ${collapsed ? 'lg:px-2' : ''}`}>
-              {authLoading && !currentWorkspaceName ? (
+              {isAuthLoading ? (
                 <div className="h-[52px] rounded-xl bg-white/[0.06] animate-pulse" aria-hidden="true" />
               ) : (
                 <div className="relative">
@@ -321,10 +358,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
                           <a
                             key={ws.id}
                             href={ws.href}
-                            onClick={() => {
-                              setWorkspaceMenuOpen(false);
-                              setDrawerOpen(false);
-                            }}
+                            onClick={(e) => handleLinkClick(e, ws.href, false)}
                             className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
                               ws.active
                                 ? 'bg-[#08BCD4]/20 text-[#4DD8E8]'
@@ -427,7 +461,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
                         rel={item.external ? 'noopener noreferrer' : undefined}
                         title={collapsed ? item.label : undefined}
                         aria-current={item.active ? 'page' : undefined}
-                        onClick={() => setDrawerOpen(false)}
+                        onClick={(e) => handleLinkClick(e, item.href, item.external)}
                         className={baseCls}
                       >
                         {inner}
@@ -455,12 +489,12 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
             ))}
           </nav>
 
-          {/* Pinned Account Footer */}
-          {authLoading && !user ? (
+          {/* Pinned Account Footer — Strict 3-State Rendering */}
+          {isAuthLoading ? (
             <div className="border-t border-white/10 p-3 shrink-0">
-              <div className="h-11 rounded-xl bg-white/[0.06] animate-pulse" aria-hidden="true" />
+              <div className="h-[52px] rounded-xl bg-white/[0.06] animate-pulse" aria-hidden="true" />
             </div>
-          ) : user ? (
+          ) : isAuthenticated && user ? (
             <div className="border-t border-white/10 p-3 shrink-0">
               <div className={`flex items-center gap-2.5 rounded-xl bg-white/[0.05] p-2 ${collapsed ? 'lg:justify-center lg:bg-transparent lg:p-0' : ''}`}>
                 <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#08BCD4] text-[#081525] text-xs font-bold shrink-0">
@@ -534,6 +568,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
                           {crumb.href && !isLast ? (
                             <a
                               href={crumb.href}
+                              onClick={(e) => handleLinkClick(e, crumb.href, false)}
                               className={`${onBack ? 'hidden lg:inline ' : ''}font-medium text-slate-500 dark:text-slate-400 hover:text-[#081525] dark:hover:text-white truncate`}
                             >
                               {crumb.label}
@@ -696,14 +731,15 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
               {/* Contextual Primary Action */}
               {headerAction && <div className="hidden sm:flex items-center">{headerAction}</div>}
 
-              {/* Inline Fixed-Dimension Auth Skeleton OR Account Dropdown (prevents CLS) */}
-              {authLoading && !user ? (
+              {/* Strict 3-State Auth Slot (Fixed h-10 w-[104px] skeleton during loading -> Zero Header Shift) */}
+              {isAuthLoading ? (
                 <div
+                  data-auth-slot="loading"
                   aria-label={text('جارٍ التحقق من الجلسة', 'Checking session')}
-                  className="hidden sm:block h-10 w-24 rounded-xl bg-slate-100 dark:bg-[#132945] animate-pulse"
+                  className="hidden sm:block h-10 w-[104px] rounded-xl bg-slate-100 dark:bg-[#132945] animate-pulse shrink-0"
                 />
-              ) : user ? (
-                <div className="relative hidden sm:block">
+              ) : isAuthenticated && user ? (
+                <div data-auth-slot="authenticated" className="relative hidden sm:block">
                   <button
                     type="button"
                     onClick={() => {
@@ -740,7 +776,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
                           <a
                             key={idx}
                             href={act.href}
-                            onClick={() => setAccountOpen(false)}
+                            onClick={(e) => handleLinkClick(e, act.href, false)}
                             className="block rounded-xl px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132945]"
                           >
                             {act.label}

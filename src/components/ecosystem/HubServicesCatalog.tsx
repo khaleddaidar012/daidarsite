@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,7 +12,11 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { HUB_SERVICE_REGISTRY, type HubServiceDefinition } from '../../../shared/hub-service-registry';
+import {
+  HUB_SERVICE_REGISTRY,
+  resolveSmartServiceAction,
+  type HubServiceDefinition,
+} from '../../../shared/hub-service-registry';
 import { EmptyStateCard, FilterPills, StatusBadge } from '../../../shared/DaidarPrimitives';
 import {
   CATALOG_CATEGORIES,
@@ -24,13 +29,10 @@ import {
 interface HubServicesCatalogProps {
   locale: 'ar' | 'en';
   authenticated: boolean;
+  platformAdmin?: boolean;
+  storeCount: number;
   subscribedServiceKeys: string[];
-  storeAccessHref: string;
-  storesHref: string;
-  systemsHref: string;
-  partnersHref: string;
   dashboardHref: string;
-  otherServicesHref: string;
   searchQuery: string;
   onSearchChange: (q: string) => void;
 }
@@ -40,13 +42,10 @@ type StatusFilter = 'all' | 'available' | 'beta' | 'upcoming';
 export function HubServicesCatalog({
   locale,
   authenticated,
+  platformAdmin = false,
+  storeCount,
   subscribedServiceKeys,
-  storeAccessHref,
-  storesHref,
-  systemsHref,
-  partnersHref,
   dashboardHref,
-  otherServicesHref,
   searchQuery,
   onSearchChange,
 }: HubServicesCatalogProps) {
@@ -64,16 +63,15 @@ export function HubServicesCatalog({
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return HUB_SERVICE_REGISTRY.filter((svc) => {
-      const ui = HUB_SERVICE_UI_META[svc.key];
       const isSub = subscribedSet.has(svc.key);
       if (hideSubscribed && isSub) return false;
-      if (category !== 'all' && ui.category !== category) return false;
-      if (statusFilter === 'available' && ui.displayStatus !== 'available') return false;
-      if (statusFilter === 'beta' && ui.displayStatus !== 'beta') return false;
+      if (category !== 'all' && svc.category !== category) return false;
+      if (statusFilter === 'available' && svc.availabilityStatus !== 'available') return false;
+      if (statusFilter === 'beta' && svc.availabilityStatus !== 'beta') return false;
       if (
         statusFilter === 'upcoming' &&
-        ui.displayStatus !== 'coming_soon' &&
-        ui.displayStatus !== 'integration_pending'
+        svc.availabilityStatus !== 'coming_soon' &&
+        svc.availabilityStatus !== 'integration_pending'
       ) {
         return false;
       }
@@ -88,33 +86,38 @@ export function HubServicesCatalog({
   }, [category, statusFilter, hideSubscribed, subscribedSet, searchQuery]);
 
   const availableList = filtered.filter((s) =>
-    isServiceOperational(s.readiness, HUB_SERVICE_UI_META[s.key].displayStatus)
+    isServiceOperational(s.readiness, s.availabilityStatus)
   );
   const upcomingList = filtered.filter(
-    (s) => !isServiceOperational(s.readiness, HUB_SERVICE_UI_META[s.key].displayStatus)
+    (s) => !isServiceOperational(s.readiness, s.availabilityStatus)
   );
-
-  function resolveActionHref(svc: HubServiceDefinition) {
-    if (svc.key === 'd_store') return authenticated ? storeAccessHref : storesHref;
-    if (svc.key === 'd_flow') return systemsHref;
-    if (svc.key === 'd_partners' || svc.key === 'd_academy') return partnersHref;
-    if (svc.key === 'd_tools') return `/${locale}/tools`;
-    if (svc.key === 'd_marketing' || svc.key === 'd_analytics') return authenticated ? storeAccessHref : storesHref;
-    if (svc.key === 'd_crm' || svc.key === 'd_booking') return authenticated ? storeAccessHref : storesHref;
-    return otherServicesHref;
-  }
 
   function renderCard(svc: HubServiceDefinition) {
     const ui = HUB_SERVICE_UI_META[svc.key];
     const Icon = ui.icon;
     const isSub = subscribedSet.has(svc.key);
-    const operational = isServiceOperational(svc.readiness, ui.displayStatus);
-    const badge = getDisplayStatusMeta(ui.displayStatus, ar, isSub);
-    const highlights = ar ? ui.highlightsAr : ui.highlightsEn;
+    const operational = isServiceOperational(svc.readiness, svc.availabilityStatus);
+    const badge = getDisplayStatusMeta(svc.availabilityStatus, ar, isSub);
+    const highlights = ar ? svc.highlightsAr : svc.highlightsEn;
+
+    // Single Source of Truth: Independent Route + Contextual Button Label (NEVER defaults to /hub/stores!)
+    const action = resolveSmartServiceAction(
+      svc,
+      {
+        authenticated,
+        storeCount,
+        subscribedKeys: subscribedSet,
+        platformAdmin,
+      },
+      locale
+    );
+
+    const isStoreLanding = action.href.includes('/hub/stores');
 
     return (
       <article
         key={svc.key}
+        data-catalog-service={svc.key}
         className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${
           operational
             ? 'border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] shadow-xs hover:border-[#08BCD4] hover:shadow-md'
@@ -159,35 +162,37 @@ export function HubServicesCatalog({
         </div>
 
         <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-[#1E3A5F]">
-          {operational ? (
+          {isStoreLanding ? (
             <a
-              href={resolveActionHref(svc)}
+              href={action.href}
               className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-3.5 text-xs sm:text-sm font-bold text-[#081525] transition-colors"
             >
-              <span>
-                {isSub
-                  ? text('إدارة الخدمة', 'Open Service')
-                  : svc.key === 'd_tools'
-                  ? text('فتح مجانًا', 'Open Free')
-                  : text('تفعيل / ابدأ', 'Get Started')}
-              </span>
+              <span>{ar ? action.labelAr : action.labelEn}</span>
               <Arrow className="w-3.5 h-3.5" />
             </a>
+          ) : action.isPrimary ? (
+            <Link
+              href={action.href}
+              className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-3.5 text-xs sm:text-sm font-bold text-[#081525] transition-colors"
+            >
+              <span>{ar ? action.labelAr : action.labelEn}</span>
+              <Arrow className="w-3.5 h-3.5" />
+            </Link>
           ) : (
-            <a
-              href={`${otherServicesHref}?interest=${svc.key}`}
+            <Link
+              href={action.href}
               className="flex-1 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#132945] hover:border-[#08BCD4] px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>{text('اطلب إشعار الإطلاق', 'Notify Me')}</span>
-            </a>
+              <span>{ar ? action.labelAr : action.labelEn}</span>
+            </Link>
           )}
           <button
             type="button"
             onClick={() => setSelectedSvc(svc)}
             className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#132945] hover:bg-slate-50 dark:hover:bg-[#1A3558] px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
           >
-            {text('التفاصيل', 'Details')}
+            {text('نبذة', 'Info')}
           </button>
         </div>
       </article>
@@ -204,8 +209,8 @@ export function HubServicesCatalog({
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
             {text(
-              'دليل وحدات منظومة دعيدر الـ 16 مصنفة بوضوح حسب نوع النشاط مع تمييز صريح بين الخدمات المتاحة الآن والخدمات القادمة.',
-              'All 16 Daidar Ecosystem modules organized by category with transparent live, beta, and upcoming status.'
+              'دليل وحدات منظومة دعيدر الـ 16 مصنفة بوضوح حسب نوع النشاط مع مسار مستقل وحالة حقيقية لكل خدمة.',
+              'All 16 Daidar Ecosystem modules organized by category with dedicated routes and transparent status.'
             )}
           </p>
         </div>
@@ -241,13 +246,13 @@ export function HubServicesCatalog({
               />
               <span>{text(`إخفاء خدماتي النشطة (${subscribedServiceKeys.length})`, `Hide active (${subscribedServiceKeys.length})`)}</span>
             </label>
-            <a
+            <Link
               href={dashboardHref}
               className="inline-flex items-center gap-1 font-bold text-[#066C7F] dark:text-[#4DD8E8] hover:underline"
             >
               <span>{text('افتح خدماتي', 'Open My Services')}</span>
               <Arrow className="w-3.5 h-3.5" />
-            </a>
+            </Link>
           </div>
         </div>
       )}
@@ -363,8 +368,9 @@ export function HubServicesCatalog({
             {(() => {
               const ui = HUB_SERVICE_UI_META[selectedSvc.key];
               const Icon = ui.icon;
-              const badge = getDisplayStatusMeta(ui.displayStatus, ar, subscribedSet.has(selectedSvc.key));
-              const operational = isServiceOperational(selectedSvc.readiness, ui.displayStatus);
+              const badge = getDisplayStatusMeta(selectedSvc.availabilityStatus, ar, subscribedSet.has(selectedSvc.key));
+              const operational = isServiceOperational(selectedSvc.readiness, selectedSvc.availabilityStatus);
+              const detailRoute = selectedSvc.publicDetailsRoute(locale);
               return (
                 <>
                   <div className="flex items-start justify-between gap-3">
@@ -390,7 +396,7 @@ export function HubServicesCatalog({
                   </div>
 
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {ar ? selectedSvc.taglineAr : selectedSvc.taglineEn}
+                    {ar ? selectedSvc.purposeAr : selectedSvc.purposeEn}
                   </p>
 
                   <div className="rounded-xl border border-slate-200/80 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] p-4 space-y-2">
@@ -398,7 +404,7 @@ export function HubServicesCatalog({
                       {text('أبرز الإمكانات:', 'Key capabilities:')}
                     </p>
                     <ul className="space-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-                      {(ar ? ui.highlightsAr : ui.highlightsEn).map((h, i) => (
+                      {(ar ? selectedSvc.highlightsAr : selectedSvc.highlightsEn).map((h, i) => (
                         <li key={i} className="flex items-start gap-2">
                           <CheckCircle2 className="w-4 h-4 text-[#08BCD4] mt-0.5 shrink-0" />
                           <span>{h}</span>
@@ -411,10 +417,9 @@ export function HubServicesCatalog({
                     <div className="flex items-start gap-2 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200">
                       <Info className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>
-                        {text(
-                          'هذه الوحدة ليست مفعّلة للتشغيل الحي بعد؛ يتم تجهيز البنية الداخلية والتكامل الرسمي قبل إتاحتها.',
-                          'This module is not yet active for live use; internal architecture and official provider integration are scheduled.'
-                        )}
+                        {ar
+                          ? selectedSvc.integrationRequirements.providersAr
+                          : selectedSvc.integrationRequirements.providersEn}
                       </span>
                     </div>
                   )}
@@ -427,13 +432,24 @@ export function HubServicesCatalog({
                     >
                       {text('إغلاق', 'Close')}
                     </button>
-                    <a
-                      href={resolveActionHref(selectedSvc)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-5 text-xs sm:text-sm font-bold text-[#081525]"
-                    >
-                      <span>{operational ? text('الانتقال إلى الخدمة', 'Open Service') : text('سجّل اهتمامك', 'Request Early Access')}</span>
-                      <Arrow className="w-4 h-4" />
-                    </a>
+                    {detailRoute.includes('/hub/stores') ? (
+                      <a
+                        href={detailRoute}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-5 text-xs sm:text-sm font-bold text-[#081525]"
+                      >
+                        <span>{text('فتح صفحة الخدمة', 'Open Service Page')}</span>
+                        <Arrow className="w-4 h-4" />
+                      </a>
+                    ) : (
+                      <Link
+                        href={detailRoute}
+                        onClick={() => setSelectedSvc(null)}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-5 text-xs sm:text-sm font-bold text-[#081525]"
+                      >
+                        <span>{text('فتح صفحة الخدمة', 'Open Service Page')}</span>
+                        <Arrow className="w-4 h-4" />
+                      </Link>
+                    )}
                   </div>
                 </>
               );

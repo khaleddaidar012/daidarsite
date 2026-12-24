@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,7 +16,7 @@ import {
   Store,
   Wrench,
 } from 'lucide-react';
-import { HUB_SERVICE_REGISTRY } from '../../../shared/hub-service-registry';
+import { HUB_SERVICE_REGISTRY, resolveSmartServiceAction } from '../../../shared/hub-service-registry';
 import {
   EmptyStateCard,
   FilterPills,
@@ -362,24 +363,15 @@ export function HubAuthHome({
             const ui = HUB_SERVICE_UI_META[svc.key];
             const Icon = ui.icon;
             const isSub = subscribedSystems.has(svc.key);
-            const badge = getDisplayStatusMeta(ui.displayStatus, ar, isSub);
-            const targetHref =
-              svc.key === 'd_store'
-                ? storeAccessHref
-                : svc.key === 'd_flow'
-                ? systemsHref
-                : svc.key === 'd_partners' || svc.key === 'd_academy'
-                ? partnersHref
-                : svc.key === 'd_tools'
-                ? `/${locale}/tools`
-                : servicesHref + `?highlight=${svc.key}`;
-
-            return (
-              <a
-                key={svc.key}
-                href={targetHref}
-                className="group rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 flex flex-col justify-between gap-3 hover:border-[#08BCD4] hover:shadow-sm transition-all"
-              >
+            const badge = getDisplayStatusMeta(svc.availabilityStatus, ar, isSub);
+            const storeCount = services.filter((s) => s.system === 'store' && ['active', 'trial'].includes(s.status)).length;
+            const smartAction = resolveSmartServiceAction(
+              svc,
+              { authenticated: true, storeCount, subscribedKeys: subscribedSystems },
+              locale
+            );
+            const cardInner = (
+              <>
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 dark:bg-[#132945] text-[#081525] dark:text-[#4DD8E8]">
@@ -397,16 +389,22 @@ export function HubAuthHome({
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-[#066C7F] dark:text-[#4DD8E8]">
-                  <span>
-                    {isSub
-                      ? text('افتح الخدمة', 'Open service')
-                      : ui.displayStatus === 'available' || ui.displayStatus === 'beta'
-                      ? text('استكشف', 'Explore')
-                      : text('التفاصيل', 'Details')}
-                  </span>
+                  <span>{ar ? smartAction.labelAr : smartAction.labelEn}</span>
                   <Arrow className="w-3.5 h-3.5" />
                 </span>
+              </>
+            );
+            const cardCls =
+              'group rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 flex flex-col justify-between gap-3 hover:border-[#08BCD4] hover:shadow-sm transition-all';
+
+            return smartAction.href.includes('/hub/stores') ? (
+              <a key={svc.key} href={smartAction.href} className={cardCls}>
+                {cardInner}
               </a>
+            ) : (
+              <Link key={svc.key} href={smartAction.href} className={cardCls}>
+                {cardInner}
+              </Link>
             );
           })}
         </div>

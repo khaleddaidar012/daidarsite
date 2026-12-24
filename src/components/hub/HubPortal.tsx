@@ -8,6 +8,7 @@ import { buildAndroidChromeIntentUrl, detectInAppBrowser } from '../../../matjar
 import BasicOrderFlow from './BasicOrderFlow'
 import EcosystemPanel from '../../../shared/EcosystemPanel'
 import {safeHubReturn} from '../../../shared/hub-navigation'
+import { clearHubAuthCache } from '@/components/providers/HubAuthProvider'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Activity, ArrowLeft, ArrowRight, BadgeCheck, Blocks, Check, ChevronLeft, ChevronRight, CircleUserRound, Clock3, CreditCard, Eye, EyeOff, Globe2, KeyRound, Layers3, LogIn, LogOut, Mail, Monitor, Package, RotateCcw, ShieldCheck, Sparkles, Store, ShoppingCart, Utensils, Shirt, Refrigerator, Scale, CalendarDays } from 'lucide-react'
 
@@ -128,6 +129,7 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
         })
         if (authResult.requiresStorePassword) return 'store-password'
         if (authResult.loginSystem === 'store' || entry === 'login') {
+          clearHubAuthCache()
           const q = new URLSearchParams(location.search)
           const fallback = authResult.loginSystem === 'store' ? `/${locale}/hub/stores?view=store_owner` : `/${locale}/hub/dashboard`
           location.assign(q.has('ecosystem_resume') ? '/api/ecosystem/continue' : safeHubReturn(q.get('return_to')) || fallback)
