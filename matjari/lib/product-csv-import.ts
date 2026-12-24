@@ -376,8 +376,8 @@ export async function analyzeProductCsv(
       if (!parsedImg.ok) {
         errors.push(parsedImg.error || 'رابط أو بيانات الصورة غير صالحة.');
       } else {
-        primaryImage = parsedImg.primaryImage;
-        imagesJson = parsedImg.imagesJson;
+        primaryImage = parsedImg.primaryImage || NEUTRAL_CSV_PLACEHOLDER_IMAGE;
+        imagesJson = parsedImg.imagesJson || JSON.stringify([NEUTRAL_CSV_PLACEHOLDER_IMAGE]);
       }
     }
 
