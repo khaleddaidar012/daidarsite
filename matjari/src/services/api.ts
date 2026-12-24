@@ -1,4 +1,4 @@
-import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId } from '../types';
+import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId, BookingAppointment, BookingAuditLog, BookingService, BookingStatus } from '../types';
 import type { StorePlanId } from '../../lib/subscription-plans';
 
 
@@ -541,6 +541,63 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // 7. D Booking Services & Appointments (Tasks 295-296)
+    async getBookingServices(storeId: string): Promise<{ services: BookingService[]; holidays: Array<{ holiday_date: string; reason: string }> }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/services`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل خدمات الحجز');
+      return { services: data.services || [], holidays: data.holidays || [] };
+    },
+
+    async createBookingService(
+      storeId: string,
+      payload: { title: string; duration_minutes: number; buffer_minutes?: number; price?: number; staff_name?: string; branch_name?: string; timezone?: string }
+    ): Promise<BookingService> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/services`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.service) throw new Error(data.error || 'تعذر إنشاء خدمة الحجز');
+      return data.service;
+    },
+
+    async getBookingAppointments(storeId: string): Promise<BookingAppointment[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/appointments`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل الحجوزات');
+      return data.appointments || [];
+    },
+
+    async updateBookingAppointment(
+      storeId: string,
+      appointmentId: string,
+      payload: { status?: BookingStatus; date?: string; start_time?: string; note?: string }
+    ): Promise<BookingAppointment> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/appointments/${encodeURIComponent(appointmentId)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.appointment) throw new Error(data.error || 'تعذر تحديث الحجز');
+      return data.appointment;
+    },
+
+    async getBookingAppointmentLogs(storeId: string, appointmentId: string): Promise<BookingAuditLog[]> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/booking/appointments/${encodeURIComponent(appointmentId)}/logs`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل سجل التغييرات');
+      return data.logs || [];
     }
   };
 }

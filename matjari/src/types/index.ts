@@ -185,3 +185,51 @@ export interface CustomerOrder {
   is_test?: boolean;
   utm?: Record<string, string>;
 }
+
+export type BookingStatus = 'pending' | 'confirmed' | 'cancelled' | 'attended' | 'no_show';
+
+export interface BookingService {
+  id: string;
+  store_id: string;
+  title: string;
+  description: string;
+  duration_minutes: number;
+  buffer_minutes: number;
+  price: number;
+  staff_name: string;
+  branch_name: string;
+  timezone: string;
+  is_active: number;
+}
+
+export interface BookingAppointment {
+  id: string;
+  store_id: string;
+  service_id: string;
+  service_title?: string;
+  staff_name: string;
+  branch_name: string;
+  timezone: string;
+  slot_date: string;
+  start_time_local: string;
+  end_time_local: string;
+  start_utc_ms: number;
+  end_utc_ms: number;
+  customer_name: string;
+  customer_phone: string;
+  notes: string;
+  status: BookingStatus;
+  crm_linked_contact_id?: string | null;
+  created_at: string;
+}
+
+export interface BookingAuditLog {
+  id: string;
+  appointment_id: string;
+  action: string;
+  from_status: string;
+  to_status: string;
+  actor_type: string;
+  note: string;
+  created_at: string;
+}
