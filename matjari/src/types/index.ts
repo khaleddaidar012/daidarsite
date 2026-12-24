@@ -185,3 +185,45 @@ export interface CustomerOrder {
   is_test?: boolean;
   utm?: Record<string, string>;
 }
+
+export interface StoreSalesReport {
+  plan_id: string;
+  currency: string;
+  range: {
+    from: string;
+    to: string;
+    timezone: string;
+    status: string;
+  };
+  methodology: {
+    timezone: string;
+    included_in_gross_sales: string[];
+    included_in_delivered_revenue: string[];
+    excluded_from_sales: string[];
+  };
+  metrics: {
+    total_orders: number;
+    non_cancelled_orders: number;
+    delivered_orders: number;
+    cancelled_orders: number;
+    gross_sales: number;
+    delivered_revenue: number;
+    cancelled_value: number;
+    average_order_value: number;
+    total_items_sold: number;
+  };
+  status_breakdown: Record<OrderStatus, { count: number; total_value: number }>;
+  daily_series: Array<{
+    date: string;
+    orders_count: number;
+    gross_sales: number;
+    delivered_revenue: number;
+    cancelled_count: number;
+  }>;
+  top_products: Array<{
+    product_id: string;
+    name: string;
+    units_sold: number;
+    revenue: number;
+  }>;
+}

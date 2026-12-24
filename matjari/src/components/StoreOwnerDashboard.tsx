@@ -20,6 +20,7 @@ import { StoreLogoUploader } from './StoreLogoUploader';
 import { PwaInstallButton } from './PwaInstallSheet';
 import { StoreQrPrintModal } from './StoreQrPrintModal';
 import { StoreReferralCard } from './StoreReferralCard';
+import { SalesReportsView } from './SalesReportsView';
 import { DEFAULT_STORE_THEME, resolveStoreThemeId } from '../../../shared/store-themes';
 import { useLanguage } from '../context/LanguageContext';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
@@ -96,7 +97,7 @@ interface Props {
   pwaInstall?: PwaInstallControls;
 }
 
-type Tab = 'overview' | 'products' | 'orders' | 'settings' | 'subscription' | 'domains';
+type Tab = 'overview' | 'products' | 'orders' | 'reports' | 'settings' | 'subscription' | 'domains';
 type SeenOrders = { latestCreatedAt: string | null; idsAtLatest: string[] };
 
 function ordersSnapshot(orders: StoreOrder[]): SeenOrders {
@@ -482,6 +483,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     { id: 'overview', label: text('الرئيسية', 'Overview'), Icon: Home },
     { id: 'products', label: text('المنتجات', 'Products'), Icon: Package },
     { id: 'orders', label: text('الطلبات', 'Orders'), Icon: ShoppingBag },
+    { id: 'reports', label: text('تقارير المبيعات', 'Reports'), Icon: TrendingUp },
     { id: 'settings', label: text('بيانات المتجر', 'Store details'), Icon: Settings },
     { id: 'subscription', label: text('الاشتراك والدعم', 'Subscription'), Icon: CreditCard },
     { id: 'domains', label: text('الدومين', 'Domain'), Icon: Globe },
@@ -790,7 +792,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
         ? 'bg-rose-500'
         : 'bg-amber-500';
 
-  const isMoreTabActive = ['settings', 'domains'].includes(tab);
+  const isMoreTabActive = ['reports', 'settings', 'domains'].includes(tab);
 
   return (
     <div dir={ar ? 'rtl' : 'ltr'} className="min-h-screen bg-[#f4f8fc] text-slate-900 pb-bottom-nav font-cairo">
@@ -1764,14 +1766,46 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                         {text('عرض', 'Showing')} {filteredOrders.length} {text('من', 'of')} {orders.length}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void load()}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-extrabold text-slate-700 cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                      <span>{text('تحديث', 'Refresh')}</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!store) return;
+                          try {
+                            const { blob, filename } = await api.exportStoreOrdersCsv(store.id, {
+                              status: orderFilter || undefined,
+                              q: orderSearch.trim() || undefined,
+                            });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = filename;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                            showToast(text('تم تصدير الطلبات بنجاح.', 'Orders CSV exported.'));
+                          } catch (e: any) {
+                            if (e?.code === 'GOLD_PLAN_REQUIRED') {
+                              showToast(text('تصدير الطلبات CSV متاح للباقة الذهبية (Gold) فقط.', 'Order CSV export requires Gold plan.'));
+                              goToUpgrade();
+                            } else {
+                              setError(e instanceof Error ? e.message : text('تعذر تصدير الطلبات', 'Could not export orders'));
+                            }
+                          }
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-3 text-xs font-extrabold text-sky-900 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{text('تصدير CSV', 'Export CSV')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void load()}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-extrabold text-slate-700 cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                        <span>{text('تحديث', 'Refresh')}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Search Input */}
@@ -2089,6 +2123,16 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
             {/* ── TAB 6: DOMAINS ── */}
             {tab === 'domains' && <DomainManager allowNewRequest={hasDomain} />}
+
+            {/* ── TAB 7: GOLD SALES REPORTS & CSV EXPORT (Tasks 165-166) ── */}
+            {tab === 'reports' && store && (
+              <SalesReportsView
+                storeId={store.id}
+                isArabic={ar}
+                onUpgrade={goToUpgrade}
+                onToast={showToast}
+              />
+            )}
           </>
         )}
       </main>
@@ -2213,6 +2257,19 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
             <div className="flex-1 overflow-y-auto p-4 space-y-1.5">
               {store && (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => openTab('reports')}
+                    className="w-full min-h-[50px] rounded-2xl px-4 py-3 flex items-center gap-3 text-start hover:bg-slate-50 active:bg-slate-100"
+                  >
+                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-50 text-amber-700 shrink-0">
+                      <TrendingUp className="w-5 h-5" />
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <span className="block text-sm font-black text-slate-900">{text('تقارير المبيعات وتصدير الطلبات', 'Sales reports & CSV export')}</span>
+                    </div>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => openTab('settings')}

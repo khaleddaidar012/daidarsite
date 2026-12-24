@@ -1,4 +1,4 @@
-import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId } from '../types';
+import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId, StoreSalesReport } from '../types';
 import type { StorePlanId } from '../../lib/subscription-plans';
 
 
@@ -541,6 +541,49 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // 7. Store Sales Reports & Order CSV Export (Tasks 165-166 - Gold Plan)
+    async getStoreSalesReport(
+      storeId: string,
+      params?: { from?: string; to?: string; status?: string }
+    ): Promise<StoreSalesReport> {
+      const qs = new URLSearchParams();
+      if (params?.from) qs.set('from', params.from);
+      if (params?.to) qs.set('to', params.to);
+      if (params?.status) qs.set('status', params.status);
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/reports/sales${query}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        const err = new Error(data.error || 'تعذر تحميل تقرير المبيعات') as Error & { code?: string };
+        err.code = data.code;
+        throw err;
+      }
+      return data as StoreSalesReport;
+    },
+
+    async exportStoreOrdersCsv(
+      storeId: string,
+      params?: { from?: string; to?: string; status?: string; q?: string }
+    ): Promise<{ blob: Blob; filename: string }> {
+      const qs = new URLSearchParams();
+      if (params?.from) qs.set('from', params.from);
+      if (params?.to) qs.set('to', params.to);
+      if (params?.status) qs.set('status', params.status);
+      if (params?.q) qs.set('q', params.q);
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/orders/export.csv${query}`, { cache: 'no-store' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const err = new Error(data.error || 'تعذر تصدير الطلبات إلى CSV') as Error & { code?: string };
+        err.code = data.code;
+        throw err;
+      }
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="([^"]+)"/);
+      const filename = match?.[1] || `orders-${storeId}.csv`;
+      return { blob: await res.blob(), filename };
     }
   };
 }
