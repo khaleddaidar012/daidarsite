@@ -1,4 +1,4 @@
-import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId } from '../types';
+import { Store, Product, TrafficStats, CustomerOrder, OrderStatus, StoreOrder, User, Subscription, MerchantDetail, SubscriptionPaymentRequest, EmployeeStoreRenewalRequest, StoreThemeId, MerchantCrmContact, MerchantCrmDeal, MerchantCrmDealsSummary, MerchantCrmStage, MerchantCrmStageLog, MerchantCrmFollowup, MerchantCrmDuplicateSuggestion } from '../types';
 import type { StorePlanId } from '../../lib/subscription-plans';
 
 
@@ -541,6 +541,138 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // 7. Merchant D CRM (Tasks 293 + 294)
+    async getCrmContacts(storeId: string): Promise<MerchantCrmContact[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/contacts`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل عملاء النشاط');
+      return data.contacts || [];
+    },
+
+    async createCrmContact(
+      storeId: string,
+      payload: {
+        full_name: string;
+        phone: string;
+        email?: string;
+        source?: string;
+        consent_contact?: boolean;
+        assigned_to?: string;
+        notes?: string;
+        confirm_separate_record?: boolean;
+      }
+    ): Promise<{ contact?: MerchantCrmContact; duplicate_suggestion?: MerchantCrmDuplicateSuggestion; requires_manual_merge?: boolean; error?: string }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/contacts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.code === 'DUPLICATE_CONTACT_SUGGESTION') {
+        return {
+          duplicate_suggestion: data.duplicate_suggestion,
+          requires_manual_merge: true,
+          error: data.error,
+        };
+      }
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر حفظ بيانات العميل');
+      return { contact: data.contact };
+    },
+
+    async exportCrmContacts(storeId: string): Promise<{ count: number; rows: Array<Record<string, unknown>> }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/contacts/export`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'ليس لديك صلاحية تصدير بيانات العملاء');
+      return { count: Number(data.count || 0), rows: data.rows || [] };
+    },
+
+    async getCrmDeals(storeId: string): Promise<{ summary: MerchantCrmDealsSummary; deals: MerchantCrmDeal[] }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/deals`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل مراحل البيع');
+      return {
+        summary: data.summary || { total_deals: 0, pipeline_expected_value: 0, confirmed_paid_revenue: 0 },
+        deals: data.deals || [],
+      };
+    },
+
+    async createCrmDeal(
+      storeId: string,
+      payload: {
+        contact_id: string;
+        title: string;
+        stage?: MerchantCrmStage;
+        expected_value?: number;
+        owner_id?: string;
+        next_action?: string;
+        due_at?: string | null;
+        linked_order_id?: string;
+      }
+    ): Promise<MerchantCrmDeal> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/deals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.deal) throw new Error(data.error || 'تعذر إنشاء فرصة البيع');
+      return data.deal;
+    },
+
+    async updateCrmDeal(
+      storeId: string,
+      dealId: string,
+      payload: {
+        stage?: MerchantCrmStage;
+        owner_id?: string;
+        next_action?: string;
+        due_at?: string | null;
+        loss_reason?: string;
+        paid_revenue?: number;
+        note?: string;
+      }
+    ): Promise<{ deal: MerchantCrmDeal; cancelled_reminders: number }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/deals/${encodeURIComponent(dealId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.deal) throw new Error(data.error || 'تعذر تحديث فرصة البيع');
+      return { deal: data.deal, cancelled_reminders: Number(data.cancelled_reminders || 0) };
+    },
+
+    async getCrmDealLogs(storeId: string, dealId: string): Promise<MerchantCrmStageLog[]> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/deals/${encodeURIComponent(dealId)}/logs`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل سجل التغييرات');
+      return data.logs || [];
+    },
+
+    async getCrmFollowups(storeId: string): Promise<MerchantCrmFollowup[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/followups`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل مواعيد المتابعة');
+      return data.followups || [];
+    },
+
+    async createCrmFollowup(
+      storeId: string,
+      payload: { deal_id: string; title: string; due_at: string; idempotency_key?: string }
+    ): Promise<{ followup: MerchantCrmFollowup; deduplicated?: boolean }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/crm/followups`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.followup) throw new Error(data.error || 'تعذر إضافة موعد المتابعة');
+      return { followup: data.followup, deduplicated: Boolean(data.deduplicated) };
     }
   };
 }

@@ -185,3 +185,77 @@ export interface CustomerOrder {
   is_test?: boolean;
   utm?: Record<string, string>;
 }
+
+export interface MerchantCrmContact {
+  id: string;
+  store_id: string;
+  full_name: string;
+  phone: string;
+  phone_normalized: string;
+  email: string;
+  source: string;
+  consent_contact: number;
+  assigned_to: string;
+  notes: string;
+  created_at: string;
+}
+
+export type MerchantCrmStage = 'lead' | 'contacted' | 'qualified' | 'proposal' | 'won' | 'lost';
+
+export interface MerchantCrmDeal {
+  id: string;
+  store_id: string;
+  contact_id: string;
+  contact_name?: string;
+  contact_phone?: string;
+  contact_consent?: number;
+  linked_order_id?: string | null;
+  title: string;
+  stage: MerchantCrmStage;
+  expected_value: number;
+  paid_revenue: number;
+  owner_id: string;
+  next_action: string;
+  due_at: string | null;
+  loss_reason: string;
+  closed_at: string | null;
+  created_at: string;
+}
+
+export interface MerchantCrmDealsSummary {
+  total_deals: number;
+  pipeline_expected_value: number;
+  confirmed_paid_revenue: number;
+}
+
+export interface MerchantCrmStageLog {
+  id: string;
+  store_id: string;
+  deal_id: string;
+  event_type: string;
+  from_value: string;
+  to_value: string;
+  actor_id: string;
+  note: string;
+  created_at: string;
+}
+
+export interface MerchantCrmFollowup {
+  id: string;
+  store_id: string;
+  deal_id: string;
+  contact_id: string;
+  owner_id: string;
+  title: string;
+  due_at: string;
+  status: 'pending' | 'completed' | 'cancelled' | string;
+  idempotency_key?: string | null;
+  created_at: string;
+}
+
+export interface MerchantCrmDuplicateSuggestion {
+  existing_contact_id: string;
+  full_name: string;
+  phone: string;
+  source: string;
+}
