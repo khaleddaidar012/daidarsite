@@ -24,7 +24,7 @@ import {
   ZoomIn,
   CheckCircle2,
 } from 'lucide-react';
-import { Store, Product, CartItem, StoreThemeId } from '../types';
+import { Store, Product, CartItem, StoreThemeId, StoreBrandingSettings } from '../types';
 import { UpgradeBanner } from './UpgradeBanner';
 import { DesktopStoreHeader } from './DesktopStoreHeader';
 import { DesktopStoreHero } from './DesktopStoreHero';
@@ -109,6 +109,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   const [cartToast, setCartToast] = useState<string>('');
   const [cartPopKey, setCartPopKey] = useState(0);
   const [addedAnimationId, setAddedAnimationId] = useState<string | null>(null);
+  const [storeBranding, setStoreBranding] = useState<StoreBrandingSettings | null>(null);
 
   const selectedProductImages = useMemo(
     () => (selectedProduct ? resolveProductImages(selectedProduct) : []),
@@ -132,6 +133,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   useEffect(() => {
     if (store?.id && !embeddedPreview && !isDemo) {
       api.recordVisit('متصفح واجهة المتجر', store.id);
+    }
+    if (store?.id && !isDemo) {
+      api.getStoreBranding(store.id).then(setStoreBranding).catch(() => {});
     }
   }, [store?.id, embeddedPreview, isDemo]);
 
@@ -2581,14 +2585,20 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
           className={`border-t py-2 px-4 text-center text-[11px] ${isMinimal ? 'border-zinc-200 text-zinc-500' : 'border-white/10 text-white/60'
             }`}
         >
-          developed by{' '}
-          <a
-            href="https://daidarsoluations.com/ar"
-            className={`font-bold underline underline-offset-4 ${isMinimal ? 'text-zinc-900 hover:text-zinc-600' : 'text-white/90 hover:text-white'
-              }`}
-          >
-            daidarsoluations
-          </a>
+          {storeBranding?.hide_daidar_branding_effective ? (
+            <span>{storeBranding.custom_footer_text || `© ${store?.name || ''}`}</span>
+          ) : (
+            <>
+              developed by{' '}
+              <a
+                href="https://daidarsoluations.com/ar"
+                className={`font-bold underline underline-offset-4 ${isMinimal ? 'text-zinc-900 hover:text-zinc-600' : 'text-white/90 hover:text-white'
+                  }`}
+              >
+                daidarsoluations
+              </a>
+            </>
+          )}
         </div>
       </footer>
     </div>

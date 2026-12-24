@@ -13,6 +13,7 @@ export const STORE_PLANS = {
     salesReports: false,
     orderExport: false,
     prioritySupport: false,
+    removeBranding: false,
   },
   silver: {
     id: 'silver',
@@ -28,6 +29,7 @@ export const STORE_PLANS = {
     salesReports: false,
     orderExport: false,
     prioritySupport: false,
+    removeBranding: false,
   },
   gold: {
     id: 'gold',
@@ -43,6 +45,7 @@ export const STORE_PLANS = {
     salesReports: true,
     orderExport: true,
     prioritySupport: true,
+    removeBranding: true,
   },
 } as const;
 

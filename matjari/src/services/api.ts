@@ -541,6 +541,32 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // Merchant Branding Entitlement (Task 305)
+    async getStoreBranding(storeId: string): Promise<import('../types').StoreBrandingSettings | null> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/branding`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      return data.branding || null;
+    },
+
+    async updateStoreBranding(
+      storeId: string,
+      payload: { hide_daidar_branding: boolean; custom_footer_text?: string }
+    ): Promise<import('../types').StoreBrandingSettings> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/branding`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر حفظ إعدادات العلامة التجارية');
+      }
+      return data.branding;
     }
   };
 }

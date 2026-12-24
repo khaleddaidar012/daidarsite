@@ -185,3 +185,12 @@ export interface CustomerOrder {
   is_test?: boolean;
   utm?: Record<string, string>;
 }
+
+export interface StoreBrandingSettings {
+  eligible: boolean;
+  hide_daidar_branding_requested: boolean;
+  hide_daidar_branding_effective: boolean;
+  fallback_active: boolean;
+  custom_footer_text: string;
+  plan_id: 'basic' | 'silver' | 'gold' | null;
+}

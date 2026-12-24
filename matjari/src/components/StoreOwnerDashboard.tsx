@@ -20,6 +20,7 @@ import { StoreLogoUploader } from './StoreLogoUploader';
 import { PwaInstallButton } from './PwaInstallSheet';
 import { StoreQrPrintModal } from './StoreQrPrintModal';
 import { StoreReferralCard } from './StoreReferralCard';
+import { BrandingSettingsCard } from './BrandingSettingsCard';
 import { DEFAULT_STORE_THEME, resolveStoreThemeId } from '../../../shared/store-themes';
 import { useLanguage } from '../context/LanguageContext';
 import EcosystemPanel from '../../../shared/EcosystemPanel';
@@ -1939,6 +1940,13 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
             {/* ── TAB 4: SETTINGS (Editable in both active and M09 draft-prep state; EcosystemPanel moved here per M12) ── */}
             {tab === 'settings' && (
               <div className="space-y-5">
+                <BrandingSettingsCard
+                  storeId={store.id}
+                  storeName={store.name}
+                  isArabic={ar}
+                  onOpenUpgrade={() => setTab('subscription')}
+                  onOpenDomains={() => setTab('domains')}
+                />
                 {canManageCatalog ? (
                   <SettingsView store={store} products={products} onRefresh={load} />
                 ) : (

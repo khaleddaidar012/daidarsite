@@ -39,6 +39,7 @@ import {
   resolveProductImages,
 } from '../../../shared/product-images';
 import {shortLinkRoutes} from '../../lib/short-links';
+import { merchantBrandingRoutes } from '../../lib/merchant-branding';
 import {getStorePlan, isStorePlanId, storePlanName, STORE_PLANS} from '../../lib/subscription-plans';
 import { DEFAULT_STORE_THEME, isValidStoreThemeId, resolveStoreThemeId, type StoreThemeId } from '../../../shared/store-themes';
 import { cairoTodayDate, parseProductBadgeInput, resolveEffectiveProductBadge } from '../../../shared/product-badges';
@@ -267,6 +268,8 @@ export async function handleStoreRequest(request:Request, env:Env, delegatedActo
     const actor = delegatedActor || await currentActor(db, request, env);
     const shortResponse=await shortLinkRoutes(request,db,actor,path);
     if(shortResponse)return shortResponse;
+    const brandingResponse = await merchantBrandingRoutes(request, db, actor, path, headers);
+    if (brandingResponse) return brandingResponse;
     if(path==='domain-store'&&method==='GET')return new Response(JSON.stringify({store_id:null}),{headers});
 function escapeXml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
