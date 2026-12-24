@@ -138,6 +138,27 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
   useEffect(() => {
     if (store?.id && !embeddedPreview && !isDemo) {
       api.recordVisit('متصفح واجهة المتجر', store.id);
+      try {
+        const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        let sessionKey = '';
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          sessionKey = window.sessionStorage.getItem('daidar_analytics_sid') || '';
+          if (!sessionKey) {
+            sessionKey = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+            window.sessionStorage.setItem('daidar_analytics_sid', sessionKey);
+          }
+        }
+        api.trackStoreAnalyticsEvent({
+          store_id: store.id,
+          event_type: 'store_visit',
+          utm_source: params?.get('utm_source') || undefined,
+          utm_campaign: params?.get('utm_campaign') || undefined,
+          referrer: typeof document !== 'undefined' ? document.referrer || undefined : undefined,
+          session_id: sessionKey || undefined,
+        });
+      } catch {
+        // Non-blocking first-party telemetry
+      }
     }
     if (store?.id && !embeddedPreview && !isDemo) {
       api.getStoreSeo(store.id).then(setStoreSeo).catch(() => {});
@@ -147,6 +168,24 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       api.getStoreReviewSummaries(store.id).then(setReviewSummaries).catch(() => {});
     }
   }, [store?.id, embeddedPreview, isDemo]);
+
+  useEffect(() => {
+    if (!store?.id || !selectedProduct?.id || embeddedPreview || isDemo) return;
+    try {
+      const sessionKey =
+        typeof window !== 'undefined' && window.sessionStorage
+          ? window.sessionStorage.getItem('daidar_analytics_sid') || undefined
+          : undefined;
+      api.trackStoreAnalyticsEvent({
+        store_id: store.id,
+        event_type: 'product_view',
+        product_id: selectedProduct.id,
+        session_id: sessionKey,
+      });
+    } catch {
+      // Non-blocking
+    }
+  }, [store?.id, store?.currency, selectedProduct?.id, selectedProduct?.price, embeddedPreview, isDemo]);
 
   useEffect(() => {
     if (embeddedPreview || isDemo || !store || !storeSeo || typeof document === 'undefined') return;

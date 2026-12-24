@@ -1192,6 +1192,43 @@ export function createStoreApi(API_BASE = '/api/store') {
       return data as CsvImportCommitResult;
     },
 
+    // --- feat/297-d-analytics ---
+    async getStoreAnalytics(
+      storeId: string,
+      params?: { range?: '7d' | '30d' | '90d'; from?: string; to?: string; source?: string }
+    ): Promise<any> {
+      const qs = new URLSearchParams();
+      if (params?.range) qs.set('range', params.range);
+      if (params?.from) qs.set('from', params.from);
+      if (params?.to) qs.set('to', params.to);
+      if (params?.source && params.source !== 'all') qs.set('source', params.source);
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/analytics${query}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'تعذر تحميل تحليلات النشاط');
+      }
+      return data;
+    },
+
+    trackStoreAnalyticsEvent(payload: {
+      store_id: string;
+      event_type: 'store_visit' | 'product_view' | 'add_to_cart' | 'checkout_started';
+      product_id?: string;
+      utm_source?: string;
+      utm_campaign?: string;
+      referrer?: string;
+      session_id?: string;
+    }): void {
+      if (!payload.store_id) return;
+      fetch(`${API_BASE}/analytics/event`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      }).catch(() => {});
+    },
+
     // --- feat/165-166-sales-reports-order-export ---
     // 7. Store Sales Reports & Order CSV Export (Tasks 165-166 - Gold Plan)
     async getStoreSalesReport(

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import type { OrderStatus, StoreSalesReport } from '../types';
+import { DAnalyticsView } from './DAnalyticsView';
 
 interface Props {
   storeId: string;
@@ -37,6 +38,7 @@ export const SalesReportsView: React.FC<Props> = ({ storeId, isArabic: ar, onUpg
   const text = useCallback((a: string, e: string) => (ar ? a : e), [ar]);
   const initial = defaultDateRange();
 
+  const [workspaceMode, setWorkspaceMode] = useState<'analytics' | 'sales_reports'>('analytics');
   const [fromDate, setFromDate] = useState(initial.from);
   const [toDate, setToDate] = useState(initial.to);
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('');
@@ -98,6 +100,36 @@ export const SalesReportsView: React.FC<Props> = ({ storeId, isArabic: ar, onUpg
 
   return (
     <section className="space-y-5 font-cairo">
+      {/* Unified Sub-Navigation: D Analytics (All Plans) + Gold Sales Reports & CSV Export */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-2 shadow-xs w-fit">
+        <button
+          type="button"
+          onClick={() => setWorkspaceMode('analytics')}
+          className={`min-h-[40px] rounded-xl px-4 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            workspaceMode === 'analytics'
+              ? 'bg-[#081525] dark:bg-[#08BCD4] text-white dark:text-[#081525]'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#132945]'
+          }`}
+        >
+          {text('تحليلات النشاط والمصادر (D Analytics)', 'Business Analytics (D Analytics)')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setWorkspaceMode('sales_reports')}
+          className={`min-h-[40px] rounded-xl px-4 text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+            workspaceMode === 'sales_reports'
+              ? 'bg-[#081525] dark:bg-[#08BCD4] text-white dark:text-[#081525]'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#132945]'
+          }`}
+        >
+          {text('تقارير المبيعات وتصدير CSV (الذهبية)', 'Sales Reports & CSV Export (Gold)')}
+        </button>
+      </div>
+
+      {workspaceMode === 'analytics' ? (
+        <DAnalyticsView storeId={storeId} isArabic={ar} />
+      ) : (
+      <>
       {/* Header & Filters */}
       <div className="rounded-2xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 sm:p-6 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -341,6 +373,8 @@ export const SalesReportsView: React.FC<Props> = ({ storeId, isArabic: ar, onUpg
             </div>
           )}
         </>
+      )}
+      </>
       )}
     </section>
   );

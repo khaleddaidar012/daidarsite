@@ -337,7 +337,7 @@ export const HUB_SERVICE_REGISTRY: readonly HubServiceDefinition[] = [
     appRoute: (loc, opts) =>
       opts?.storeId
         ? `/${loc}/hub/stores?view=store_owner&tab=reports&store_id=${encodeURIComponent(opts.storeId)}`
-        : `/${loc}/hub/stores?view=store_owner&tab=overview`,
+        : `/${loc}/hub/stores?view=store_owner&tab=reports`,
     route: (loc) => `/${loc}/hub/analytics`,
   },
   {
