@@ -541,6 +541,162 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // Product Reviews (Task 304)
+    async getStoreReviewSummaries(
+      storeId: string
+    ): Promise<Record<string, { average_rating: number; published_count: number }>> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/review-summaries`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return {};
+      const data = await res.json().catch(() => ({}));
+      return data.summaries || {};
+    },
+
+    async getProductReviews(storeId: string, productId: string): Promise<{
+      summary: {
+        average_rating: number;
+        published_count: number;
+        distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+      };
+      reviews: import('../types').PublicProductReview[];
+    }> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/products/${encodeURIComponent(productId)}/reviews`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر تحميل التقييمات');
+      }
+      return {
+        summary: data.summary,
+        reviews: data.reviews || [],
+      };
+    },
+
+    async submitProductReview(
+      storeId: string,
+      productId: string,
+      payload: {
+        order_id: string;
+        customer_phone: string;
+        rating: number;
+        comment?: string;
+      }
+    ): Promise<{
+      review: import('../types').PublicProductReview;
+      summary: {
+        average_rating: number;
+        published_count: number;
+        distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+      };
+    }> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/products/${encodeURIComponent(productId)}/reviews`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر إرسال التقييم');
+      }
+      return {
+        review: data.review,
+        summary: data.summary,
+      };
+    },
+
+    async reportProductReview(storeId: string, reviewId: string, reason: string): Promise<void> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/reviews/${encodeURIComponent(reviewId)}/report`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر إرسال البلاغ');
+      }
+    },
+
+    async getMerchantReviews(
+      storeId: string,
+      status: 'all' | 'published' | 'hidden' | 'reported' = 'all'
+    ): Promise<{
+      stats: {
+        total_count: number;
+        published_count: number;
+        hidden_count: number;
+        reported_count: number;
+        average_rating: number;
+      };
+      reviews: import('../types').MerchantProductReview[];
+    }> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/reviews?status=${encodeURIComponent(status)}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر تحميل تقييمات المتجر');
+      }
+      return {
+        stats: data.stats,
+        reviews: data.reviews || [],
+      };
+    },
+
+    async moderateMerchantReview(
+      storeId: string,
+      reviewId: string,
+      payload:
+        | { action: 'hide'; reason_category: import('../types').ReviewHideReasonCategory; note: string }
+        | { action: 'restore'; note?: string }
+        | { action: 'reply'; reply: string }
+        | { action: 'dismiss_report'; note?: string }
+    ): Promise<{
+      review: import('../types').MerchantProductReview;
+      product_summary: import('../types').ProductReviewSummary;
+    }> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/reviews/${encodeURIComponent(reviewId)}/moderate`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر تنفيذ إجراء المراجعة');
+      }
+      return {
+        review: data.review,
+        product_summary: data.product_summary,
+      };
+    },
+
+    async getReviewAuditLogs(
+      storeId: string,
+      reviewId: string
+    ): Promise<import('../types').ReviewAuditLog[]> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/reviews/${encodeURIComponent(reviewId)}/audit`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر تحميل سجل المراجعة');
+      }
+      return data.logs || [];
     }
   };
 }
