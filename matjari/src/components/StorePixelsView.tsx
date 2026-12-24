@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Code2, KeyRound, Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Globe, Loader2, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { api } from '../services/api';
 
 interface PixelConfig {
@@ -61,7 +61,7 @@ export const StorePixelsView: React.FC<{ storeId: string; isArabic: boolean }> =
     setError('');
     setNotice('');
     try {
-      const saved = await api.updateStorePixels(storeId, config);
+      const saved = await api.updateStorePixels(storeId, { ...config } as Record<string, unknown>);
       setConfig(saved);
       setNotice(
         text(
@@ -91,7 +91,7 @@ export const StorePixelsView: React.FC<{ storeId: string; isArabic: boolean }> =
       <div className="rounded-2xl border border-amber-300/80 dark:border-amber-700/70 bg-amber-50/70 dark:bg-[#162235] p-4 sm:p-5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <strong className="text-sm font-bold text-[#081525] dark:text-white flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             <span>{text('التتبع عبر المتصفح مجاني الآن · التتبع الخادمي (CAPI) يتطلب مفتاح التاجر', 'Browser Pixels Are Free Now · Server CAPI Requires Merchant Token')}</span>
           </strong>
         </div>
@@ -123,7 +123,7 @@ export const StorePixelsView: React.FC<{ storeId: string; isArabic: boolean }> =
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-[#081525] dark:text-white flex items-center gap-2">
-              <Code2 className="w-5 h-5 text-[#08BCD4]" />
+              <Globe className="w-5 h-5 text-[#08BCD4]" />
               <span>{text('معرّفات التتبع الرسمية لمتجرك (بدون حقن أكواد عشوائية)', 'Official Store Tracking IDs (No Arbitrary Scripts)')}</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
