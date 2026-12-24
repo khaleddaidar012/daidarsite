@@ -185,3 +185,25 @@ export interface CustomerOrder {
   is_test?: boolean;
   utm?: Record<string, string>;
 }
+
+export interface MerchantApiKeyItem {
+  id: string;
+  name: string;
+  key_prefix: string;
+  scopes: string[];
+  rate_limit_per_min: number;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface MerchantWebhookItem {
+  id: string;
+  target_url: string;
+  events: string[];
+  is_active: number;
+  failure_count: number;
+  last_status_code: number | null;
+  last_error: string;
+  created_at: string;
+}

@@ -541,6 +541,77 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // Merchant REST API Keys & Signed Webhooks (Task 308)
+    async getDeveloperKeys(storeId: string): Promise<import('../types').MerchantApiKeyItem[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/keys`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل مفاتيح API');
+      return data.keys || [];
+    },
+
+    async createDeveloperKey(
+      storeId: string,
+      payload: { name: string; scopes: string[]; rate_limit_per_min?: number }
+    ): Promise<{ api_key: string; key: import('../types').MerchantApiKeyItem }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/keys`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إنشاء مفتاح API');
+      return { api_key: data.api_key, key: data.key };
+    },
+
+    async rotateDeveloperKey(storeId: string, keyId: string): Promise<{ api_key: string }> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/keys/${encodeURIComponent(keyId)}/rotate`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تدوير المفتاح');
+      return { api_key: data.api_key };
+    },
+
+    async revokeDeveloperKey(storeId: string, keyId: string): Promise<void> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/keys/${encodeURIComponent(keyId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إلغاء المفتاح');
+    },
+
+    async getDeveloperWebhooks(storeId: string): Promise<import('../types').MerchantWebhookItem[]> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/webhooks`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر تحميل الـ Webhooks');
+      return data.webhooks || [];
+    },
+
+    async createDeveloperWebhook(
+      storeId: string,
+      payload: { target_url: string; events: string[] }
+    ): Promise<{ signing_secret: string; webhook: import('../types').MerchantWebhookItem }> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/webhooks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر إضافة Webhook');
+      return { signing_secret: data.signing_secret, webhook: data.webhook };
+    },
+
+    async deleteDeveloperWebhook(storeId: string, webhookId: string): Promise<void> {
+      const res = await fetch(
+        `${API_BASE}/stores/${encodeURIComponent(storeId)}/developer/webhooks/${encodeURIComponent(webhookId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'تعذر حذف Webhook');
     }
   };
 }
