@@ -541,6 +541,53 @@ export function createStoreApi(API_BASE = '/api/store') {
     async getD1Status(): Promise<any> {
       const res = await fetch(`${API_BASE}/d1-status`);
       return res.json();
+    },
+
+    // Store Custom SEO (Task 306)
+    async getStoreSeo(storeId: string): Promise<import('../types').StoreSeoBundle | null> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/seo`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!data.success) return null;
+      return {
+        base_url: data.base_url,
+        seo: data.seo,
+        meta_ar: data.meta_ar,
+        meta_en: data.meta_en,
+        redirects_count: data.redirects_count || 0,
+      };
+    },
+
+    async updateStoreSeo(
+      storeId: string,
+      payload: {
+        seo_title_ar?: string;
+        seo_description_ar?: string;
+        seo_title_en?: string;
+        seo_description_en?: string;
+        og_image_url?: string;
+        allow_indexing?: boolean;
+        gsc_verification_token?: string;
+      }
+    ): Promise<import('../types').StoreSeoBundle> {
+      const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/seo`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'تعذر حفظ إعدادات محركات البحث');
+      }
+      return {
+        base_url: data.base_url,
+        seo: data.seo,
+        meta_ar: data.meta_ar,
+        meta_en: data.meta_en,
+        redirects_count: data.redirects_count || 0,
+      };
     }
   };
 }

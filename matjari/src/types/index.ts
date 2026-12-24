@@ -185,3 +185,35 @@ export interface CustomerOrder {
   is_test?: boolean;
   utm?: Record<string, string>;
 }
+
+export interface StoreSeoSettings {
+  store_id: string;
+  seo_title_ar: string;
+  seo_description_ar: string;
+  seo_title_en: string;
+  seo_description_en: string;
+  og_image_url: string;
+  allow_indexing: number;
+  gsc_verification_token: string;
+  updated_at?: string;
+}
+
+export interface StoreSeoBundle {
+  base_url: string;
+  seo: StoreSeoSettings;
+  meta_ar: {
+    title: string;
+    description: string;
+    canonical: string;
+    robots: string;
+    json_ld: Record<string, unknown>;
+  };
+  meta_en: {
+    title: string;
+    description: string;
+    canonical: string;
+    robots: string;
+    json_ld: Record<string, unknown>;
+  };
+  redirects_count: number;
+}
