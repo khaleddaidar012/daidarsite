@@ -125,8 +125,11 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
         }
         const authResult = await api(mode === 'signup' ? 'signup' : 'login', {
           name: form.get('name'), email: form.get('email'), password: form.get('password'),
-          link_identity: form.has('link_identity'), new_password: form.get('new_password') ?? undefined,
+          flow_only: entry === 'systems', link_identity: form.has('link_identity'), new_password: form.get('new_password') ?? undefined,
         })
+        if (entry === 'systems' && authResult.loginSystem === 'store') {
+          throw new Error(ar ? 'استخدم حساب هب للمتابعة.' : 'Continue with your Hub account.')
+        }
         if (authResult.requiresStorePassword) return 'store-password'
         if (authResult.loginSystem === 'store' || entry === 'login') {
           clearHubAuthCache()
@@ -224,7 +227,21 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
       <button onClick={() => { if(embedded){location.assign(`/${locale}/hub/services`);return}; setView('home'); setShowAccount(false) }} className="mb-6 inline-flex items-center gap-2 text-sm font-bold text-sky-700 dark:text-sky-300"><ChevronRight size={18} className={ar ? '' : 'rotate-180'} />{ar ? 'الأنظمة والخدمات' : 'Systems and services'}</button>
       <div className="grid gap-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,.65fr)]">
         <section className="space-y-5">
-          {!user ? <>{needsIdentityLink&&<section className={card+' p-6'}><h2 className="text-xl font-black">{ar?'تم الدخول — استكمل ربط حسابك القديم':'Signed in — connect your existing account'}</h2><p className="mt-3 text-sm leading-7 text-slate-600 dark:text-slate-300">{ar?'حساب Google متصل بالفعل. يوجد حساب هب سابق مرتبط بحساب دعيدر آخر، لذلك لن نطلب منك تسجيل Google مرة أخرى. افتح حساب متجري القديم، وحدد «ربط الحساب»، ثم أدخل بياناته مرة واحدة لضم أنظمته إلى حسابك الحالي.':'Your Google account is connected. An existing Hub account belongs to another Daidar identity. Open your existing Store account, select account linking, and verify its credentials once to connect its systems.'}</p><a href="/api/store/ecosystem/login?via=hub" className="mt-5 inline-flex rounded-xl bg-sky-600 px-5 py-3 text-sm font-bold text-white">{ar?'ربط حساب متجري القديم':'Connect my existing Store account'}</a><button type="button" onClick={()=>setShowLegacyLogin(v=>!v)} className="mt-4 block text-sm text-sky-700 underline">{ar?'لدي حساب هب بكلمة مرور':'I have a Hub account with a password'}</button></section>}{(!needsIdentityLink||showLegacyLogin)&&<AuthPanel {...{ ar, t, mode, setMode, submitAuth, busy, error, notice, card, locale }} />}</> : showAccount ? <AccountPanel {...{ ar, t, card, orders, subscriptions, releases, onOpenOrder: (order:Order) => { setFocusOrder({ ...order, orderNumber:order.orderNumber || (order as any).order_number }); setShowAccount(false) }, onRenew: (id:string) => { const sub=subscriptions.find((x:Subscription)=>x.id===id); setRenewSubscriptionId(id); if(sub){setActivityId((sub.snapshot as any).activityId||'');setAddons(((sub.snapshot as any).addons||[]).map((x:any)=>x.id))}; setShowAccount(false); setStep('system') } }} /> : <>
+          {!user ? <>{needsIdentityLink&&<section className={card+' p-6'}>
+            <h2 className="text-xl font-black">{ar?'متابعة إلى دعيدر فلو':'Continue to Daidar Flow'}</h2>
+            <p className="mt-3 text-sm leading-7">{ar?'أنشئ ملف هب بحساب دعيدر الحالي لمتابعة طلب الاشتراك، بدون شراء تلقائي. لو عندك حساب هب قديم، استخدم خيار الربط أدناه.':'Create a Hub profile using your current identity without purchasing a subscription. For an existing Hub account, use the linking option below.'}</p>
+            <button type="button" disabled={busy} className="mt-5 rounded-xl bg-sky-700 px-5 py-3 font-bold text-white disabled:opacity-60" onClick={async()=>{
+              setBusy(true)
+              setError('')
+              try {
+                await api('flow-profile', {})
+                await loadAccount()
+                setShowAccount(false)
+              } catch (e) { setError(e instanceof Error ? e.message : t.error) }
+              finally { setBusy(false) }
+            }}>{ar?'المتابعة بحساب دعيدر':'Continue with Daidar'}</button>
+            {error && !showLegacyLogin && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+            <button type="button" onClick={()=>setShowLegacyLogin(v=>!v)} className="mt-4 block text-sm text-sky-700 underline">{ar?'لدي حساب هب بكلمة مرور':'I have a Hub account with a password'}</button></section>}{(!needsIdentityLink||showLegacyLogin)&&<AuthPanel legacyLink={needsIdentityLink} {...{ ar, t, mode, setMode, submitAuth, busy, error, notice, card, locale }} />}</> : showAccount ? <AccountPanel {...{ ar, t, card, orders, subscriptions, releases, onOpenOrder: (order:Order) => { setFocusOrder({ ...order, orderNumber:order.orderNumber || (order as any).order_number }); setShowAccount(false) }, onRenew: (id:string) => { const sub=subscriptions.find((x:Subscription)=>x.id===id); setRenewSubscriptionId(id); if(sub){setActivityId((sub.snapshot as any).activityId||'');setAddons(((sub.snapshot as any).addons||[]).map((x:any)=>x.id))}; setShowAccount(false); setStep('system') } }} /> : <>
             <BasicOrderFlow key={focusOrder?.snapshot.plan === 'basic' ? focusOrder.id : 'new-basic'} ar={ar} initialOrder={focusOrder?.snapshot.plan === 'basic' ? focusOrder : null} onOrder={order => { setFocusOrder(order); setOrders(current => [order, ...current.filter(item => item.id !== order.id)]) }} />
           </>}
         </section>
@@ -270,7 +287,7 @@ function HubDiscovery({ ar, user, order, onChoose, onAccount, onServices }: { ar
   </>
 }
 
-function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, locale = 'ar' }: any) {
+function AuthPanel({ legacyLink = false, ar, t, mode, setMode, submitAuth, busy, error, notice, locale = 'ar' }: any) {
   const [handover, setHandover] = useState(false)
   useEffect(() => { setHandover(false) }, [mode])
   const [tag, setTag] = useState(0)
@@ -465,11 +482,11 @@ function AuthPanel({ ar, t, mode, setMode, submitAuth, busy, error, notice, loca
             </div>
           )}
           {mode === 'login' && !handover && (
-            showLegacyOption ? (
+            (legacyLink || showLegacyOption) ? (
               <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs leading-6 text-slate-600 transition hover:border-slate-300">
                 <input
                   type="checkbox"
-                  name="link_identity"
+                  name="link_identity" required={legacyLink}
                   className="mt-1 h-4 w-4 shrink-0 rounded accent-sky-600"
                   defaultChecked={typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('ecosystem_link')}
                 />

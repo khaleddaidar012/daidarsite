@@ -245,7 +245,7 @@ export function syncPwaMetadata(options: {
     favLink.rel = 'icon';
     document.head.appendChild(favLink);
   }
-  favLink.href = isStorefront ? storeIconHref : '/matjari/favicon.png';
+  favLink.href = isStorefront ? storeIconHref : '/matjari/daidar-mark.svg';
 }
 
 function celebrateInstall() {

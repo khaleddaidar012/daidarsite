@@ -149,6 +149,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
         storeMatches.length=0 // Already explicitly linked; use the existing Hub identity.
       }
       if(storeMatches.length===1){
+        if (body.flow_only === true) return json({ error: 'دي بيانات متجري. استخدم المتابعة بحساب دعيدر أو بيانات هب القديمة.' }, 409)
         const merchant=storeMatches[0]
         if(merchant.is_active!==1)return json({error:'الحساب موقوف. تواصل مع الإدارة.'},403)
         if (merchant.password.startsWith(partnerTemporaryPrefix)) {
@@ -207,6 +208,20 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
         env.DB.prepare('DELETE FROM hub_sessions WHERE user_id=?').bind(row.user_id),
       ])
       await ecoRevokeLocal(env,'hub',row.user_id)
+      return json({ success: true })
+    }
+    if (path === 'flow-profile' && request.method === 'POST') {
+      const identity = env.ECOSYSTEM_DB && await ecoUser(request, env)
+      if (!identity) return json({ error: 'سجّل الدخول إلى دعيدر هب أولًا.' }, 401)
+      if (!await hubEcoUser(request, env)) {
+        try {
+          await hubAdapter(env).ensureLocal(identity)
+        } catch (error: any) {
+          if (error.status !== 409) throw error
+          return json({ error: 'يوجد حساب هب سابق. استخدم بيانات هب واربط الحساب بعد التحقق.' }, 409)
+        }
+      }
+      if (!await hubEcoUser(request, env)) return json({ error: 'حساب هب غير متاح. تواصل مع الدعم.' }, 403)
       return json({ success: true })
     }
     if (path === 'session' && request.method === 'GET') {

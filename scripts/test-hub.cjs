@@ -47,6 +47,31 @@ async function signup(email, name) {
   return readCookie(r)
 }
 async function test() {
+  // A store session can create its own Hub profile, never take over an existing one.
+  let linked = false, conflict = false, created = 0
+  const identity = { id: 'eco-only', email: 'flow@example.test', name: 'Merchant' }
+  const flow = load('functions/api/hub/[[path]].ts', {
+    '../../lib/store': store,
+    '../../../shared/ecosystem': { ecoUser: async () => identity },
+    '../../lib/ecosystem': {
+      hubEcoUser: async () => linked ? { id: 'profile' } : null,
+      hubAdapter: () => ({ ensureLocal: async user => {
+        assert.equal(user.id, identity.id)
+        if (conflict) throw Object.assign(new Error('conflict'), { status: 409 })
+        linked = true
+        created++
+      } })
+    }
+  })
+  const openFlow = () => flow.onRequest({ request: req('hub','flow-profile','POST',{ id:'ignored' }), env: { ...env, ECOSYSTEM_DB: {} } })
+  assert.equal((await hubCall('flow-profile','POST',{})).status,401)
+  conflict = true
+  assert.equal((await openFlow()).status,409)
+  conflict = false
+  assert.equal((await openFlow()).status,200)
+  assert.equal((await openFlow()).status,200)
+  assert.equal(created,1)
+
   const adminLogin=await adminCall('login','POST',{email:env.ADMIN_EMAIL,password:'irrelevant'})
   assert.equal(adminLogin.status,401)
   assert.equal((await adminCall('hub-orders')).status,401)
