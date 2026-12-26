@@ -110,11 +110,30 @@ async function run(){
  await api(link,{action:'disconnect',id,store:'s'})
  await pos('report',{},403)
  await api('hub/flow-catalog?id='+id,null,403)
+ await store.prepare("UPDATE inventory_warehouses SET is_default=0,archived_at=CURRENT_TIMESTAMP WHERE id='w'").run()
+ await api(link,{action:'connect',store:'s',warehouse:null,branch:'New branch'})
+ const branch=(await api(link)).history.find(x=>!x.closed_at)
+ const setup=(action,extra={},status=200)=>api('hub/flow-setup',{action,id:branch.id,...extra},status)
+ await setup('prepare',{},403)
+ const owner=(await hub.prepare('SELECT id FROM hub_users').first()).id
+ const snapshot=JSON.stringify({productId:'daidar-flow',product:'D_hub',period:'monthly',plan:'d_hub',paymentMode:'complimentary',total:0})
+ await hub.prepare("INSERT INTO hub_orders(id,order_number,user_id,snapshot,status,created_at,updated_at) VALUES('a','a',?,?,'approved',1,1)").bind(owner,snapshot).run()
+ await hub.prepare("INSERT INTO hub_subscriptions(id,user_id,source_order_id,product_id,snapshot,status,starts_at,expires_at,created_at) VALUES('a',?,'a','daidar-flow',?,'active',1,?,1)").bind(owner,snapshot,expires).run()
+ await setup('prepare',{id:'wrong'},403)
+ if(process.env.FLOW_PREVIEW_URL)await browserTest(true)
+ else await setup('prepare')
+ const added=await api('store/products',{store_id:'s',name:'Tea',price:12,images:[],dedupe:true})
+ const opening={product:added.product.id,qty:6,cost:700,barcode:'12345'}
+ await setup('opening',opening)
+ await setup('opening',opening,409)
+ const state=await api('hub/flow-pos',{action:'state',id:branch.id})
+ assert.equal(state.items.find(i=>i.barcode==='12345').available,6000)
+ console.log('PASS web setup, empty branch, real store product, opening stock and duplicate protection')
  console.log('PASS Pages + isolated D1: identity, catalog, branch, sale replay, refund replay, report, shift and disconnect')
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>mf.dispose())
 
-async function browserTest(){
+async function browserTest(active=false){
  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright')
  const site=new URL(process.env.FLOW_PREVIEW_URL)
  assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
@@ -133,6 +152,30 @@ async function browserTest(){
      return route.fulfill({status:res.status,body:await res.text(),contentType:'application/json'})
    })
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
+   if(active){
+     await page.goto(site.origin+'/ar/hub/my-services',{waitUntil:'domcontentloaded',timeout:45000})
+     await page.getByRole('link',{name:'فتح الكاشير'}).first().click()
+     await page.getByRole('button',{name:'إنشاء مخزن الفرع'}).click()
+     await page.getByPlaceholder('اسم الصنف').fill('Web test')
+     for(const [name,value] of [['price','20'],['qty','3'],['cost','10']])await page.locator('input[name='+name+']').fill(value)
+     await page.getByRole('button',{name:'نشر المنتج وحفظ الرصيد'}).click()
+     await page.getByText('Web test',{exact:true}).first().waitFor()
+     await page.locator('input[name=amount]').fill('10')
+     await page.getByRole('button',{name:'فتح الوردية'}).click()
+     await page.getByRole('button',{name:/Web test/}).click()
+     await page.getByRole('button',{name:'تأكيد البيع النقدي'}).click()
+     await page.getByText(/تم حفظ الفاتورة/).waitFor()
+     await page.getByRole('button',{name:'إقفال الوردية'}).click()
+     await page.locator('input[name=amount]').fill('30')
+     await page.getByRole('button',{name:'تأكيد الإقفال'}).click()
+     await page.getByText(/فرق الدرج 0.00/).waitFor()
+     await page.setViewportSize({width:390,height:844})
+     await page.goto(site.origin+'/en/hub/systems',{waitUntil:'domcontentloaded',timeout:45000})
+     await page.getByRole('button',{name:'Open shift'}).waitFor()
+     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+     console.log('PASS My Services to browser POS, sale, receipt, close, mobile')
+     return
+   }
    await page.goto(site.origin+'/ar/hub/systems',{waitUntil:'domcontentloaded',timeout:45000})
    try{
      await page.getByText('المتابعة بحساب D_hub',{exact:true}).click()

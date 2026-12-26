@@ -1,5 +1,6 @@
 'use client';
 
+import WebPOS from '../hub/WebPOS'
 import Membership from '../hub/Membership'
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -719,7 +720,7 @@ export default function HubWorkspace({
             />
           ))}
 
-        {section === 'systems' && (
+        {section === 'systems' && (account?.services.some(s=>s.system==='flow' && s.status==='active') ? <WebPOS ar={ar} key={account.user.id}/> :
           <HubSystemsLanding
             locale={locale}
             authenticated={isAuthenticated}

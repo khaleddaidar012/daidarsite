@@ -7,7 +7,7 @@ type Data = {
   history:{id:string;store_id:string;branch:string;warehouse_id:string|null;created_at:number;closed_at:number|null}[]
 }
 
-export default function FlowConnections({ar}:{ar:boolean}) {
+export default function FlowConnections({ar,onConnected}:{ar:boolean;onConnected?:()=>void}) {
   const t = (a:string,b:string) => ar?a:b
   const [data, setData] = useState<Data>()
   const [store,setStore] = useState('')
@@ -24,6 +24,7 @@ export default function FlowConnections({ar}:{ar:boolean}) {
       if(body) {
         const saved=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
         if(!saved.ok){setError(saved.status);return}
+        onConnected?.()
         setBranch('')
         setConfirm('')
       }

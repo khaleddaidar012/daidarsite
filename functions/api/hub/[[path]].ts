@@ -1,3 +1,4 @@
+import {flowSetup} from '../../lib/flow-setup'
 import { membership } from '../../lib/dhub'
 import { flowPos } from '../../lib/flow-pos'
 import { flowSale } from '../../lib/flow-sale'
@@ -245,6 +246,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
     }
     const user = await currentUser(request, env)
     if (!user) return json({ error: 'سجل دخولك للمتابعة.' }, 401)
+    if(path==='flow-setup' && request.method==='POST') return await flowSetup(env,user.id,await readBody(request))
     if(path==='flow-pos' && request.method==='POST') return await flowPos(env,user.id,await readBody(request))
     if(path==='flow-sale' && request.method==='POST') return await flowSale(env,user.id,await readBody(request))
     if(path==='flow-catalog' && request.method==='GET') return await flowCatalog(env,user.id,new URL(request.url))
