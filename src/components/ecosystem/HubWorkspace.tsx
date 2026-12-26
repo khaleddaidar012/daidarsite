@@ -1,5 +1,8 @@
 'use client';
 
+import dynamic from 'next/dynamic'
+import {useHubNavigation} from './useHubNavigation'
+import type {DaidarAppShellProps} from '../../../shared/DaidarAppShell'
 import WebPOS from '../hub/WebPOS'
 import Membership from '../hub/Membership'
 import { useEffect, useState } from 'react';
@@ -63,6 +66,7 @@ import { HubShippingWorkspace } from './HubShippingWorkspace';
 import { HubPaymentsWorkspace } from './HubPaymentsWorkspace';
 import { HubAiWorkspace } from './HubAiWorkspace';
 
+const StorePanel=dynamic(()=>import('./StorePanel'),{ssr:false,loading:()=> <div role="status" className="h-1 animate-pulse bg-cyan-500"/>})
 const LABELS: Record<string, [string, string]> = {
   free: ['مجاني', 'Free'],
   basic: ['الأساسية', 'Basic'],
@@ -109,7 +113,7 @@ const DEDICATED_EXISTING_SECTIONS = new Set<string>([
 
 export default function HubWorkspace({
   locale,
-  section = 'home',
+  section:initialSection = 'home',
   adminTab,
 }: {
   locale: 'ar' | 'en';
@@ -143,6 +147,21 @@ export default function HubWorkspace({
   const storeAppUrl = new URL(`/${locale}/hub/stores/`, storeOrigin).toString();
 
   const setup = state === 'ONBOARDING_REQUIRED' || state === 'ONBOARDING_IN_PROGRESS';
+  const owned=account?.services.find(s=>s.system==='store'&&s.can_access)
+  const nav=useHubNavigation(locale,initialSection,!!account&&!setup&&!['admin','login'].includes(initialSection),!!owned)
+  const section=nav.section
+  const inStore=section==='stores'&&!!owned
+  const [storeShell,publish]=useState<DaidarAppShellProps>()
+  const [visited,setVisited]=useState({store:false,flow:false})
+  useEffect(()=>{
+    if(inStore||section==='systems')setVisited(v=>({store:v.store||inStore,flow:v.flow||section==='systems'}))
+  },[inStore,section])
+  useEffect(()=>{if(!owned)return;const id=setTimeout(()=>void import('./StorePanel').catch(()=>{}),600);return ()=>clearTimeout(id)},[owned?.id])
+  useEffect(()=>{
+    if(!account||initialSection==='admin')return
+    const label=document.querySelector('aside [aria-current="page"]')?.textContent
+    if(label)document.title=label+' | D_hub'
+  },[section,nav.tab,locale,account,initialSection])
   const publicPage = ['home','services','systems','other-services','tools'].includes(section);
   const ready = state !== 'AUTH_LOADING';
   const query = new URLSearchParams(ready ? window.location.search : '');
@@ -183,7 +202,8 @@ export default function HubWorkspace({
   const adminHref = adminTab && adminTab !== 'overview' ? `/${locale}/hub/admin/${adminTab}` : href('admin');
   const loginHref = (destination: HubSection) =>
     href('login') + '?return_to=' + encodeURIComponent(destination === 'admin' ? adminHref : href(destination));
-  const storeAccess = account && config ? '/api/store/ecosystem/login?via=hub&locale=' + locale : href('stores') + '?view=landing';
+  const storeLogin = account && config ? '/api/store/ecosystem/login?via=hub&locale=' + locale : href('stores') + '?view=landing';
+  const storeAccess = owned ? href("dashboard")+"?workspace=store" : storeLogin;
   const Arrow = ar ? ArrowLeft : ArrowRight;
 
   const formatStatus = (status: string) => LABELS[status]?.[ar ? 0 : 1] || text('قيد المتابعة', 'In review');
@@ -443,6 +463,7 @@ export default function HubWorkspace({
 
   // True Client-Side SPA Navigation for all Hub routes (keeps HubAuthProvider mounted -> 0 refetches!)
   const handleSpaNavigate = (targetUrl: string) => {
+    if(nav.go(targetUrl))return;
     // /hub/stores is the embedded Matjari SPA (loads external bundle script) — full navigation ensures script boot
     if (/^\/(ar|en)\/hub\/stores(\/|\?|$)/.test(targetUrl) || /^\/(ar|en)\/tools(\/|\?|$)/.test(targetUrl)) {
       window.location.assign(targetUrl);
@@ -453,6 +474,7 @@ export default function HubWorkspace({
 
   const handleToggleLanguage = () => {
     const targetLocale = ar ? 'en' : 'ar';
+    if(inStore){router.push('/'+targetLocale+'/hub/dashboard?workspace=store&tab='+nav.tab);return}
     const qs = typeof window !== 'undefined' ? window.location.search : '';
     const target = `/${targetLocale}/hub${section === 'home' ? '' : '/' + section}${qs}`;
     router.push(target);
@@ -489,16 +511,16 @@ export default function HubWorkspace({
       brandSubtitle={text('مساحة أعمالك الموحدة', 'Unified Business Suite')}
       brandLogoUrl="/daidar-logo.png"
       brandHref={href('home')}
-      pageTitle={ar ? activeMeta.ar : activeMeta.en}
-      pageSubtitle={ar ? activeMeta.subAr : activeMeta.subEn}
-      breadcrumbs={breadcrumbs}
+      pageTitle={inStore&&storeShell?storeShell.pageTitle:ar ? activeMeta.ar : activeMeta.en}
+      pageSubtitle={inStore&&storeShell?storeShell.pageSubtitle:ar ? activeMeta.subAr : activeMeta.subEn}
+      breadcrumbs={inStore?storeShell?.breadcrumbs:breadcrumbs}
       onBack={
         section !== 'home'
-          ? () => router.push(activeServiceDef ? href('services') : href('home'))
+          ? () => handleSpaNavigate(activeServiceDef ? href('services') : href('home'))
           : undefined
       }
       backLabel={activeServiceDef ? text('الخدمات', 'Services') : text('الرئيسية', 'Home')}
-      navGroups={hubNavGroups}
+      navGroups={inStore&&storeShell?[...hubNavGroups.slice(0,2),...storeShell.navGroups.map(g=>({...g,items:g.items.filter(i=>!['hub','my-services'].includes(i.id))})),...hubNavGroups.slice(2)]:hubNavGroups}
       currentWorkspaceName={
         isAuthenticated && account
           ? account.user.name
@@ -523,9 +545,11 @@ export default function HubWorkspace({
         },
         { id: 'flow', name: text('دعيدر فلو · D Flow', 'Daidar Flow'), href: href('systems') },
       ]}
-      searchQuery={hubSearch}
-      onSearchChange={setHubSearch}
-      searchPlaceholder={text('ابحث في خدمات دعيدر…', 'Search Daidar services…')}
+      searchQuery={inStore?storeShell?.searchQuery:hubSearch}
+      unreadCount={inStore?storeShell?.unreadCount:0}
+      notifications={inStore?storeShell?.notifications:[]}
+      onSearchChange={inStore?storeShell?.onSearchChange:setHubSearch}
+      searchPlaceholder={inStore?storeShell?.searchPlaceholder:text('ابحث في خدمات دعيدر…', 'Search Daidar services…')}
       user={
         isAuthenticated && account
           ? {
@@ -549,7 +573,7 @@ export default function HubWorkspace({
             ]
           : []
       }
-      headerAction={
+      headerAction={inStore?storeShell?.headerAction:
         <div className="flex items-center gap-2">
           <Link
             href={href('services')}
@@ -561,7 +585,8 @@ export default function HubWorkspace({
         </div>
       }
     >
-      <div className="space-y-6 pb-8">
+      <div className="space-y-6 pb-8" onClickCapture={nav.capture}>
+        {owned&&(inStore||visited.store)&&<div hidden={!inStore}><StorePanel key={owned.id} locale={locale} storeId={owned.id} tab={inStore?nav.tab:'overview'} publish={publish} fallback={storeLogin}/></div>}
         {isAuthenticated && (section==='subscriptions'||section==='account'||section==='my-services'||section==='dashboard') && <Membership ar={ar} />}
         {/* Non-blocking Error Banner */}
         {error && (
@@ -720,7 +745,7 @@ export default function HubWorkspace({
             />
           ))}
 
-        {section === 'systems' && (account?.services.some(s=>s.system==='flow' && s.status==='active') ? <WebPOS ar={ar} key={account.user.id}/> :
+        {account?.services.some(s=>s.system==='flow' && s.status==='active') ? (section==='systems'||visited.flow)&&<div hidden={section!=='systems'}><WebPOS ar={ar} key={account.user.id}/></div> : section==='systems' && (
           <HubSystemsLanding
             locale={locale}
             authenticated={isAuthenticated}
@@ -986,7 +1011,7 @@ export default function HubWorkspace({
             />
           ))}
 
-        {section === 'stores' && (
+        {section === 'stores' && !inStore && (
           <section className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-6 sm:p-8 space-y-4 shadow-xs">
             <span className="grid h-12 w-12 place-items-center rounded-xl bg-[#081525] text-[#4DD8E8]">
               <Store className="w-6 h-6" />
@@ -1024,7 +1049,7 @@ export default function HubWorkspace({
         </footer>
       </div>
 
-      {section !== 'admin' && (
+      {section !== 'admin' && !inStore && (
         <FloatingWhatsAppButton
           scope="hub"
           ar={ar}

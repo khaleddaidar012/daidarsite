@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Script from 'next/script'
+import StoreEntry from '@/components/ecosystem/StoreEntry'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Locale } from '@/types'
@@ -52,6 +52,7 @@ export default async function MatjariHubPage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
+      <StoreEntry entry={entry} locale={locale}>
       <link rel="stylesheet" href={`/matjari/assets/matjari.css?v=${assetVersion}`} />
       {entry && <link rel="modulepreload" href={`/matjari/${entry}`} />}
       <div id="root" className="min-h-[70vh] w-full">
@@ -109,7 +110,7 @@ export default async function MatjariHubPage({ params }: Props) {
           )}
         </main>
       </div>
-      {entry && <Script src={`/matjari/${entry}`} strategy="afterInteractive" type="module" />}
+      </StoreEntry>
     </>
   )
 }

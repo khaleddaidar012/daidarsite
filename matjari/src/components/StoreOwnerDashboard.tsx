@@ -99,6 +99,7 @@ interface PwaInstallControls {
 }
 
 interface Props {
+  shell?: React.ComponentType<React.ComponentProps<typeof DaidarAppShell>>;
   user: User;
   initialStore: Store | null;
   subscription: Subscription | null;
@@ -149,6 +150,7 @@ const ORDER_STATUS_STYLES: Record<OrderStatus, string> = {
 
 export const StoreOwnerDashboard: React.FC<Props> = ({
   user,
+  shell: Shell = DaidarAppShell,
   initialStore,
   subscription: initialSubscription,
   initialTab = 'overview',
@@ -304,7 +306,8 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
           const url = new URL(window.location.href);
           if (next === 'overview') url.searchParams.delete('tab');
           else url.searchParams.set('tab', next);
-          window.history.replaceState({}, '', url.toString());
+          if(Shell===DaidarAppShell)window.history.replaceState({}, '', url.toString());
+          else if(url.href!==window.location.href){window.history.pushState(null,'',url.toString());window.dispatchEvent(new Event('hub:tab'))}
         } catch {
           // ignore
         }
@@ -934,7 +937,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   };
 
   return (
-    <DaidarAppShell
+    <Shell
       isArabic={ar}
       onToggleLanguage={toggleLanguage}
       isDark={isDark}
@@ -2524,6 +2527,6 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
         tooltip={text('تواصل مع دعم دعيدر', 'Contact Daidar support')}
         label={text('تواصل مع دعم دعيدر على واتساب', 'Contact Daidar support on WhatsApp')}
       />
-    </DaidarAppShell>
+    </Shell>
   );
 };

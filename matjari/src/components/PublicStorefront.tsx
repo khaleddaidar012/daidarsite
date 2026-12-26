@@ -316,7 +316,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
       ? 'هذا المتجر يعمل حاليًا على الباقة المجانية'
       : 'This store is currently on the Free Plan';
 
-  const defaultLogo = `${import.meta.env.BASE_URL}store-mark.svg`;
+  const defaultLogo = `/matjari/store-mark.svg`;
   const logoSrc = store?.logo_data || defaultLogo;
   const useStorefrontDesign = !embeddedPreview;
   const fallbackCategory = isArabic ? 'عام' : 'General';

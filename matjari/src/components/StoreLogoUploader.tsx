@@ -77,7 +77,7 @@ export const StoreLogoUploader: React.FC<StoreLogoUploaderProps> = ({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  const defaultLogo = `${import.meta.env.BASE_URL}store-mark.svg`;
+  const defaultLogo = `/matjari/store-mark.svg`;
   const hasCustomLogo = Boolean(logoData && logoData.trim());
   const previewSrc = hasCustomLogo ? logoData : defaultLogo;
 
