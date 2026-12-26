@@ -87,6 +87,13 @@ if(isMainThread){
 async function testPos(store,access,json,stock){
  const pos={},ts=require('typescript')
  const deps={'./store':{json,hash:s=>require('node:crypto').createHash('sha256').update(s).digest('hex')},'./flow-connections':{flowConnections:access},'./flow-sale':stock}
+ deps['./flow-report']={}
+ new Function('require','exports',ts.transpileModule(fs.readFileSync('functions/lib/flow-report.ts','utf8'),{
+   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+ }).outputText)(name=>deps[name],deps['./flow-report'])
+ const {dayStart}=deps['./flow-report']
+ assert.equal(dayStart('2026-01-02'),'2026-01-01 22:00:00')
+ assert.equal(dayStart('2026-07-02'),'2026-07-01 21:00:00')
  deps['./flow-orders']={}
  new Function('require','exports',ts.transpileModule(fs.readFileSync('functions/lib/flow-orders.ts','utf8'),{
    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
@@ -131,6 +138,37 @@ async function testPos(store,access,json,stock){
  assert.equal((await check({...card,reference:'pos-'+crypto.randomUUID()})).status,409)
  assert.equal((await check()).status,200)
  await testReturns(call,sale,card)
+ const report=async extra=>(await call('report',extra)).json()
+ const day=await report({})
+ assert.deepEqual([day.sales,day.refunds,day.net,day.cash],[705,705,0,0])
+ assert.equal(day.rows.length,7)
+ assert.equal(day.profit,null)
+ assert.equal(day.shifts.length,2)
+ assert.equal((await report({channel:'web'})).sales,100)
+ assert.equal((await report({shift})).cash,405)
+ assert.equal((await report({shift:day.shifts.find(s=>!s.closed_at).id})).cash,-405)
+ assert.equal((await call('report',{shift:'another'})).status,400)
+ assert.equal((await call('report',{id:'another'})).status,403)
+ assert.equal((await call('report',{day:'2026-02-30'})).status,400)
+ assert.deepEqual((await report({day:'2020-01-01'})).rows,[])
+ const previousShift=day.shifts.find(s=>!s.closed_at).id
+ assert.equal((await call('close',{shift:previousShift,amount:595})).status,200)
+ assert.equal((await call('open',{amount:0})).status,200)
+ const openShift=(await (await call('state')).json()).shift.id
+ db.exec("UPDATE inventory_items SET on_hand_milli=2000,stock_value_minor=120 WHERE id='i'")
+ const costed={...card,shift:openShift,reference:'pos-'+crypto.randomUUID(),lines:[{variant:'v',qty:1000,price:100}],paid:100}
+ assert.equal((await check(costed)).status,200)
+ const priced=await report({shift:openShift})
+ assert.equal(priced.rows.find(x=>x.reference===costed.reference).cost,60)
+ assert.equal(priced.profit,40)
+ order('unpaid')
+ const unpaid=await report({})
+ assert.equal(unpaid.net,100)
+ assert.ok(unpaid.pending.some(o=>o.id==='unpaid'))
+ assert.ok(unpaid.low.some(i=>i.id==='v'&&i.available===0))
+ assert.equal((await report({channel:'pos'})).pending.length,0)
+ update('unpaid','cancelled')
+ console.log('PASS Cairo day, paid web, POS, returns, cash and shift reconciliation')
  console.log('POS: shift, grants, variants, payment, replay and till variance passed')
 }
 async function testReturns(call,sale,card){

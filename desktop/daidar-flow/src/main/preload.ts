@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { DesktopBridge } from "../shared/contracts";
 import type { InventoryBridge } from "../shared/inventory";
 const inventory: InventoryBridge = {
+  report: input=>ipcRenderer.invoke('inventory:pos',input),
   pos: input=>ipcRenderer.invoke('inventory:pos',input),
   stock: input => ipcRenderer.invoke('inventory:stock',input),
   sync: (id,approval) => ipcRenderer.invoke('inventory:sync',id,approval),

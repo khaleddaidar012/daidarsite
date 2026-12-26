@@ -1,3 +1,4 @@
+import { flowReport } from './flow-report'
 import { flowOrders } from './flow-orders'
 import { hash, json, type Env } from './store'
 import { flowConnections } from './flow-connections'
@@ -17,6 +18,8 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   const {history}=await access.json() as {history:{id:string;store_id:string;warehouse_id:string|null;closed_at:number|null}[]}
   const link=history.find(x=>x.id===b.id && x.closed_at===null)
   if(!link?.warehouse_id)return json({error:'warehouse_required'},403)
+  // flowConnections already verifies the active merchant owner, never a store employee.
+  if(b.action==='report')return flowReport(env,link,b)
   if(['inbox','invoice','collect','progress','refund'].includes(String(b.action)))return flowOrders(env,user,link,b)
   const db=env.ECOSYSTEM_STORE_DB!,store=link.store_id
   const bad=(error='invalid',status=400)=>json({error},status)

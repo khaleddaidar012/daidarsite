@@ -218,7 +218,7 @@ app
     const ecosystemAccount=new EcosystemAccount({directory:app.getPath('userData'),origin:process.env.DAIDAR_ECOSYSTEM_ORIGIN||'https://daidarsoluations.com',encrypt(value){if(!safeStorage.isEncryptionAvailable())throw Error('التخزين الآمن غير متاح');return safeStorage.encryptString(value)},decrypt(value){if(!safeStorage.isEncryptionAvailable())throw Error('التخزين الآمن غير متاح');return safeStorage.decryptString(value)},open:async url=>{await shell.openExternal(url)}});
     ipcMain.handle('inventory:pos',async(event,input:import('../shared/pos').Request)=>{
       trusted(event)
-      if((await licensing.openFeature('pos')).status!=='coming-soon')return {error:'locked'}
+      if((await licensing.openFeature(input?.action==='report'?'analytics':'pos')).status!=='coming-soon')return {error:'locked'}
       try{return await ecosystemAccount.stock(input,true)}catch{return {error:'network'}}
     })
     ipcMain.handle('inventory:stock',async(event,input:import('../shared/inventory').StockRequest)=>{

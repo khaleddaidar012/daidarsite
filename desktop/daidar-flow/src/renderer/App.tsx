@@ -22,6 +22,7 @@ import type { FeatureId } from "../shared/features";
 import type { AppInfo } from "../shared/contracts";
 import type { LicenseView } from "../shared/licensing";
 import { ActivationPanel, countdown, statusLabels } from "./ActivationPanel";
+import { Reports } from './Reports'
 import { Cashier } from './Cashier'
 import Inventory from "./Inventory";
 import EcosystemPanel from './EcosystemPanel';
@@ -38,6 +39,7 @@ const icons: Record<string, typeof Package> = {
 export default function App() {
   const [license, setLicense] = useState<LicenseView | null>(null);
   const [activationOpen, setActivationOpen] = useState(false);
+  const [reports,setReports]=useState(false)
   const [posOpen,setPosOpen]=useState(false)
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const closeInventory = useCallback(() => setInventoryOpen(false), []);
@@ -61,6 +63,9 @@ export default function App() {
   async function openFeature(id: FeatureId) {
     try {
       const result = await window.daidar.openFeature(id);
+      if(id==="analytics" && result.status==="coming-soon"){
+        setReports(true);setActivationOpen(false);setInventoryOpen(false);setPosOpen(false);setFeedback(null);return
+      }
       if(id==="pos" && result.status==="coming-soon"){
         setPosOpen(true);setActivationOpen(false);setInventoryOpen(false);setFeedback(null);return
       }
@@ -221,7 +226,7 @@ export default function App() {
               onChange={setLicense}
               onBack={() => setActivationOpen(false)}
             />
-          ) : posOpen ? <Cashier back={()=>setPosOpen(false)}/> : inventoryOpen ? (
+          ) : reports ? <Reports back={()=>setReports(false)}/> : posOpen ? <Cashier back={()=>setPosOpen(false)}/> : inventoryOpen ? (
             <Inventory onBack={closeInventory} />
           ) : (
             <>
