@@ -2135,7 +2135,20 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         if(!isTestOrder && !storeIsAvailable(storeAccess.status))return fail('المتجر غير متاح لاستقبال طلبات جديدة حاليًا',403);
         if (typeof customer_name !== 'string' || !customer_name.trim() || customer_name.length>160 || typeof customer_phone !== 'string' || !customer_phone || customer_phone.length>30 || typeof customer_address !== 'string' || customer_address.length>1000 || typeof notes !== 'string' || notes.length>2000 || !Array.isArray(items) || !items.length || items.length>50) return fail('راجع بيانات الطلب',400);
 
-        const rawIdemKey = sanitizeDedupeKey(client_request_id || idempotency_key);
+        // Analytics rejects long digit runs even in random checkout identifiers.
+        // Preserve legacy keys and store only a digest for rejected opaque keys.
+        const suppliedKey = client_request_id || idempotency_key;
+        let rawIdemKey: string | null = null;
+        if (suppliedKey != null && suppliedKey !== '') {
+          if (typeof suppliedKey !== 'string' || !/^[A-Za-z0-9:_-]{4,120}$/.test(suppliedKey.trim())) {
+            return fail('معرّف الطلب غير صالح',400);
+          }
+          rawIdemKey = sanitizeDedupeKey(suppliedKey);
+          if (!rawIdemKey) {
+            const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(suppliedKey.trim()));
+            rawIdemKey = 'digest.' + Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+          }
+        }
         const scopedIdemKey = rawIdemKey ? `${store_id}:${isTestOrder ? 'test' : 'real'}:${rawIdemKey}` : null;
         if (scopedIdemKey) {
           const existingIdem = await db.prepare('SELECT order_id, total_price, is_test FROM order_idempotency WHERE idempotency_key=? AND store_id=?').bind(scopedIdemKey, store_id).first() as any;

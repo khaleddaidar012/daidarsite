@@ -1,0 +1,147 @@
+// Build the Pages Worker first: wrangler pages functions build --outfile build/flow-preview/worker.js
+// Every run uses fresh isolated local D1s. No remote credentials or production requests.
+const {Miniflare,convertV4MiniflareOptions}=require(process.env.MINIFLARE_PATH||'miniflare')
+const {DatabaseSync}=require('node:sqlite')
+const fs=require('node:fs')
+const assert=require('node:assert/strict')
+const {createHash,randomUUID}=require('node:crypto')
+const origin='https://localhost'
+const bundle=fs.readFileSync('build/flow-preview/worker.js','utf8')
+const script=bundle.startsWith('--')?bundle.split(bundle.split(/\r?\n/)[0]).find(p=>p.includes('application/javascript+module')).split(/\r?\n\r?\n/).slice(1).join('\n\n'):bundle
+const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script,compatibilityDate:'2025-09-01',
+ d1Databases:{DB:'hub',ECOSYSTEM_HUB_DB:'hub',ECOSYSTEM_DB:'identity',ECOSYSTEM_STORE_DB:'stores'},
+ bindings:{ECOSYSTEM_CLIENT:'hub',ECOSYSTEM_HUB_ORIGIN:origin,ECOSYSTEM_STORE_ORIGIN:origin},
+ outboundService:()=>new Response('External services disabled',{status:503})}))
+async function migrate(binding,dir){
+ const db=await mf.getD1Database(binding)
+ const parser=new DatabaseSync(':memory:')
+ const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort()
+ for(const f of files){
+   let sql=fs.readFileSync(dir+'/'+f,'utf8').replace(/^\uFEFF/,'')
+   const cmds=[]
+   while(sql.replace(/--[^\n]*/g,'').trim()){
+     const statement=parser.prepare(sql)
+     const source=statement.sourceSQL
+     if(!source)break
+     parser.exec(source)
+     cmds.push(db.prepare(source))
+     sql=sql.slice(source.length)
+   }
+   if(cmds.length)await db.batch(cmds).catch(e=>{throw Error(f+': '+e.message)})
+ }
+ parser.close()
+ console.log(binding,files.length,'migrations')
+ return db
+}
+const token=randomUUID()+randomUUID()
+async function api(path,body,expected=200,session=token){
+ const r=await mf.dispatchFetch(origin+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',Cookie:'__Host-daidar_ecosystem='+session},body:body?JSON.stringify(body):undefined})
+ const text=await r.text()
+ assert.equal(r.status,expected,path+' '+r.status+' '+text.slice(0,150))
+ return JSON.parse(text)
+}
+async function run(){
+ const hub=await migrate('DB','migrations')
+ const eco=await migrate('ECOSYSTEM_DB','ecosystem/migrations')
+ const store=await migrate('ECOSYSTEM_STORE_DB','matjari/migrations')
+ const expires=Date.now()+3600000
+ await eco.batch([
+  eco.prepare("INSERT INTO ec_users VALUES('test','flow@example.test','Flow Test',1,1)"),
+  eco.prepare("INSERT INTO ec_links VALUES('store','merchant','test')"),
+  eco.prepare("INSERT INTO ec_families VALUES('family','test',0,?)").bind(expires),
+  eco.prepare("INSERT INTO ec_sessions VALUES(?,'family',?)").bind(createHash('sha256').update(token).digest('hex'),expires)
+ ])
+ await store.batch([
+  "INSERT INTO stores(id,name,activity_type,currency) VALUES('s','Preview','general','EGP')",
+  "INSERT INTO subscriptions(id,store_id,status) VALUES('sub','s','active')",
+  "INSERT INTO users(id,username,password,store_id,role) VALUES('merchant','preview','disabled','s','merchant')",
+  "INSERT INTO products(id,store_id,name,price,image_data) VALUES('p','s','Coffee',20,'')",
+  "INSERT INTO inventory_settings(store_id,basic_enabled,fulfillment_status) VALUES('s',1,'delivered')",
+  "INSERT INTO inventory_product_settings(store_id,product_id,tracking_enabled) VALUES('s','p',1)",
+  "INSERT INTO inventory_warehouses(store_id,id,name,is_default) VALUES('s','w','Main',1)",
+  "INSERT INTO inventory_variants(store_id,id,product_id,is_default,barcode) VALUES('s','v','p',1,'0001')",
+  "INSERT INTO inventory_items(store_id,id,variant_id,warehouse_id,on_hand_milli,stock_value_minor) VALUES('s','i','v','w',5000,5000)"
+ ].map(s=>store.prepare(s)))
+ await api('hub/flow-connections',null,401,'')
+ if(process.env.FLOW_PREVIEW_URL)await browserTest()
+ await api('hub/flow-profile',{})
+ await api('hub/flow-profile',{})
+ assert.equal((await hub.prepare('SELECT count(*) n FROM hub_users').first()).n,1)
+ assert.ok((await api('hub/session')).user)
+ await api('hub/catalog');await api('hub/orders')
+ const link='hub/flow-connections'
+ await api(link,{action:'connect',store:'s',warehouse:'w',branch:'Main'})
+ const id=(await api(link)).history[0].id
+ assert.equal((await api('hub/flow-catalog?id='+id)).rows[0].barcode,'0001')
+ const pos=(action,data={},status=200)=>api('hub/flow-pos',{action,id,...data},status)
+ await pos('open',{amount:1000})
+ const shift=(await pos('state')).shift.id
+ const sale={shift,method:'cash',paid:4000,discount:0,reference:'pos-'+randomUUID(),lines:[{variant:'v',qty:2000,price:2000}]}
+ await pos('checkout',sale)
+ await pos('verify',{operation:{...sale,action:'checkout',id}})
+ await pos('checkout',sale)
+ const ref={reference:sale.reference,channel:'pos'}
+ assert.equal((await pos('invoice',ref)).items[0].net,4000)
+ const refund={...ref,token:'ret-'+randomUUID(),shift,amount:2000,lines:[{line:0,qty:1000,previous:0,restock:1000}]}
+ await pos('refund',refund);await pos('refund',refund)
+ const report=await pos('report')
+ assert.deepEqual([report.net,report.cash,report.profit],[2000,2000,1000])
+ assert.equal((await pos('state')).items[0].available,4000)
+ assert.equal((await pos('close',{shift,amount:3000})).expected,3000)
+ const basket={store_id:'s',customer_name:'Test buyer',customer_phone:'01000000000',customer_address:'Preview',items:[{product:{id:'p'},quantity:2}],client_request_id:'ordreq-12345678-abcd-4fe'}
+ await api('store/orders',{...basket,client_request_id:'invalid key'},400,'')
+ const order=await api('store/orders',basket,200,'')
+ assert.ok(order.orderId)
+ assert.equal((await api('store/orders',basket,200,'')).orderId,order.orderId)
+ assert.equal((await pos('state')).items[0].available,2000)
+ const web={channel:'web',reference:order.orderId,net:4000}
+ await pos('collect',web,409)
+ for(const [from,to] of [['new','preparing'],['preparing','delivered']])await pos('progress',{...web,from,to})
+ await pos('collect',web)
+ await pos('collect',web)
+ assert.equal((await pos('report',{channel:'web'})).net,4000)
+ await pos('refund',{...web,token:'ret-'+randomUUID(),amount:2000,lines:[{line:0,qty:1000,previous:0,restock:1000}]})
+ assert.equal((await pos('state')).items[0].available,3000)
+ assert.equal((await pos('report')).net,4000)
+ const cancel=await api('store/orders',{...basket,client_request_id:randomUUID()},200,'')
+ await pos('progress',{channel:'web',reference:cancel.orderId,from:'new',to:'cancelled'})
+ assert.equal((await pos('state')).items[0].available,3000)
+ console.log('PASS online checkout, reservation, collection, partial return and cancellation')
+ await api(link,{action:'disconnect',id,store:'s'})
+ await pos('report',{},403)
+ await api('hub/flow-catalog?id='+id,null,403)
+ console.log('PASS Pages + isolated D1: identity, catalog, branch, sale replay, refund replay, report, shift and disconnect')
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>mf.dispose())
+
+async function browserTest(){
+ const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright')
+ const site=new URL(process.env.FLOW_PREVIEW_URL)
+ assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
+ const browser=await chromium.launch({channel:'msedge',headless:true})
+ try{
+   const page=await browser.newPage({serviceWorkers:'block'})
+   page.setDefaultTimeout(13000)
+   await page.route('**/*',async route=>{
+     const req=route.request(),url=new URL(req.url())
+     if(url.origin!==site.origin)return route.abort()
+     if(!url.pathname.startsWith('/api/'))return req.method()==='GET'?route.continue():route.abort()
+     const res=await mf.dispatchFetch(origin+url.pathname+url.search,{
+       method:req.method(),headers:{Origin:origin,'Content-Type':'application/json',Cookie:'__Host-daidar_ecosystem='+token},
+       body:req.postData()||undefined})
+     if(res.status>=400)console.log(url.pathname,res.status)
+     return route.fulfill({status:res.status,body:await res.text(),contentType:'application/json'})
+   })
+   page.on('pageerror',e=>console.log(e.message.slice(0,120)))
+   await page.goto(site.origin+'/ar/hub/systems',{waitUntil:'domcontentloaded',timeout:45000})
+   try{
+     await page.getByText('المتابعة بحساب دعيدر',{exact:true}).click()
+     await page.getByText('ابدأ مع دعيدر فلو',{exact:true}).waitFor()
+     await page.getByText('ربط فلو بمتجري',{exact:true}).waitFor()
+     assert.ok(!page.url().includes('store_owner'))
+     await page.goto(site.origin+'/en/hub/systems',{waitUntil:'domcontentloaded',timeout:45000})
+     await page.getByText('Get started with Flow',{exact:true}).waitFor()
+     console.log('PASS preview static UI with isolated local API: merchant to Flow, Arabic and English')
+   }catch(err){console.log((await page.locator('body').innerText()).slice(-500));throw err}
+ }finally{await browser.close()}
+}
