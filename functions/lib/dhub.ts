@@ -196,7 +196,7 @@ export async function membership(
       p.session_id,
       gateway,
     ).catch(() => null)
-    if (!result) return json({error:'verification_unavailable'},503)
+    if (!result) return json({ error: 'verification_unavailable' }, 503)
     if (result.paid) {
       if (
         result.amount !== price ||
@@ -263,7 +263,36 @@ export async function membership(
     if (p.mode !== config.mode) return json({ error: 'mode' }, 409)
     await provision(e, p)
     if (hook) return json({ success: true })
-    const link = await ecoLocalId(e, 'store', p.identity_id)
+  }
+  // A complimentary grant must match both the linked Hub account and its live entitlement.
+  let access =
+    p?.state === 'paid' ? { id: p.id, start: p.paid, end: p.until_ms! } : null
+  if (!access && !hook && !p) {
+    const grant = await e.ECOSYSTEM_DB.prepare(
+      "SELECT resource_id,starts_at,expires_at FROM ec_entitlements WHERE system='d_hub' AND plan='D_hub' AND user_id=? AND status='active' AND starts_at<=? AND expires_at>? AND resource_id LIKE 'grant-%' ORDER BY expires_at DESC LIMIT 1",
+    )
+      .bind(identity!.id, now, now)
+      .first<{ resource_id: string; starts_at: number; expires_at: number }>()
+    if (grant) {
+      const hubId = await ecoLocalId(e, 'hub', identity!.id)
+      const sub =
+        hubId &&
+        (await db
+          .prepare(
+            "SELECT expires_at FROM hub_subscriptions WHERE id=? AND user_id=? AND product_id='daidar-flow' AND status='active' AND starts_at<=? AND expires_at>? AND json_extract(snapshot,'$.plan')='d_hub' AND json_extract(snapshot,'$.paymentMode')='complimentary'",
+          )
+          .bind(grant.resource_id, hubId, now, now)
+          .first<{ expires_at: number }>())
+      if (sub)
+        access = {
+          id: grant.resource_id,
+          start: grant.starts_at,
+          end: Math.min(grant.expires_at, sub.expires_at),
+        }
+    }
+  }
+  if (access) {
+    const link = await ecoLocalId(e, 'store', identity!.id)
     const hasStore =
       !!link &&
       !!(await e.ECOSYSTEM_STORE_DB.prepare(
@@ -278,11 +307,11 @@ export async function membership(
         entitlements: [
           {
             system: 'd_hub',
-            resource_id: p.id,
+            resource_id: access.id,
             status: 'active',
             plan: 'D_hub',
-            starts_at: p.paid,
-            expires_at: p.until_ms,
+            starts_at: access.start,
+            expires_at: access.end,
           },
         ],
       },
@@ -292,8 +321,8 @@ export async function membership(
       .filter((item) => item.allowed)
       .map(({ key, label, route }) => ({ key, label, route }))
     return json({
-      active: p.until_ms! > now,
-      until: p.until_ms,
+      active: access.end > now,
+      until: access.end,
       services,
       hasStore,
     })

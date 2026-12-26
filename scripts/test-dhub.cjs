@@ -109,7 +109,7 @@ async function main() {
   assert.equal(hub.one('select count(*) n from hub_subscriptions').n, 0)
   result.currency = 'EGP'
   delete result.transactionId
-  result.orderId='order-123'
+  result.orderId = 'order-123'
   for (const r of await Promise.all([run(), run(), run('POST')]))
     assert.equal((await r.json()).active, true)
   assert.equal(calls, 1)
@@ -143,6 +143,18 @@ async function main() {
     account.services.find((x) => x.key === 'd_booking').route,
     '/ar/hub/stores?view=store_owner&tab=booking',
   )
+  hub.exec(
+    "DELETE FROM dhub_payments; UPDATE hub_subscriptions SET id='grant-test',snapshot=json_set(snapshot,'$.paymentMode','complimentary')",
+  )
+  eco.exec(
+    "UPDATE ec_entitlements SET resource_id='grant-test' WHERE system='d_hub'",
+  )
+  const grant = await (await run('POST')).json()
+  assert.equal(grant.active, true)
+  assert.equal(grant.services.length, 16)
+  assert.equal(calls, 1)
+  hub.exec("UPDATE hub_subscriptions SET status='suspended'")
+  assert.equal((await (await run()).json()).active, false)
   ent.expires_at = Date.now() - 100
   assert.equal(canAccessHubService('d_flow', ctx).is_subscribed, false)
   console.log(
