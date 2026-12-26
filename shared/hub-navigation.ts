@@ -126,9 +126,11 @@ export function safeHubReturn(value: unknown, _locale = 'ar') {
     '/ar/tools',
     '/en/tools',
   ]);
-  if (!allowedPaths.has(cleanPath)) return null;
+  if (!allowedPaths.has(cleanPath) || cleanPath.endsWith('/hub/login') ||
+      /[\u0000-\u001f\u007f]/.test(value) || value.length > 2048 || parsed.pathname !== value.split('?')[0]) return null;
 
   if (!parsed.search) return value;
+  if (/^\/(ar|en)\/hub$/.test(cleanPath) && /^\?flow_code=[A-F0-9]{10}$/.test(parsed.search)) return value;
 
   // Store route query validation (strictly preserves legacy security tests)
   if (/^\/(ar|en)\/hub\/stores$/.test(cleanPath)) {

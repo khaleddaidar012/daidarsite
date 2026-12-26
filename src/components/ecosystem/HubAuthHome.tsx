@@ -48,6 +48,7 @@ export interface HubAccountService {
 interface HubAuthHomeProps {
   locale: 'ar' | 'en';
   userName: string;
+  goals?: readonly string[];
   services: HubAccountService[];
   storeAccessHref: string;
   dashboardHref: string;
@@ -72,6 +73,7 @@ function statusToTone(status: string): BadgeTone {
 
 export function HubAuthHome({
   locale,
+  goals,
   services,
   storeAccessHref,
   dashboardHref,
@@ -119,8 +121,8 @@ export function HubAuthHome({
         svc.taglineAr.toLowerCase().includes(q) ||
         svc.taglineEn.toLowerCase().includes(q)
       );
-    });
-  }, [activeGroup, searchQuery]);
+    }).sort((a,b) => Number(goals?.includes(b.slug) ?? false) - Number(goals?.includes(a.slug) ?? false));
+  }, [activeGroup, searchQuery, goals]);
 
   // Approved 013 Section 1: My Services -> Section 2: Quick Actions -> Section 3: Explore Services
   return (
@@ -134,13 +136,13 @@ export function HubAuthHome({
             'Active services in your workspace with subscription status and direct access.'
           )}
           action={
-            <a
+            <Link
               href={dashboardHref}
               className="inline-flex items-center gap-1.5 text-sm font-bold text-[#066C7F] dark:text-[#4DD8E8] hover:underline"
             >
               <span>{text('إدارة كل خدماتي', 'Manage all my services')}</span>
               <Arrow className="w-4 h-4" />
-            </a>
+            </Link>
           }
         />
 
@@ -228,21 +230,21 @@ export function HubAuthHome({
                           <Arrow className="w-4 h-4" />
                         </a>
                       ) : svc.status === 'expired' ? (
-                        <a
+                        <Link
                           href={subscriptionsHref}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#B8892D] hover:bg-[#CCA043] px-4 text-xs sm:text-sm font-bold text-[#081525]"
                         >
                           <span>{text('تجديد الاشتراك', 'Renew Plan')}</span>
                           <Arrow className="w-4 h-4" />
-                        </a>
+                        </Link>
                       ) : (
-                        <a
+                        <Link
                           href={subscriptionsHref}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#081525] dark:bg-[#132945] hover:bg-[#102A40] px-4 text-xs sm:text-sm font-bold text-white"
                         >
                           <span>{text('متابعة الاشتراك', 'View Plan')}</span>
                           <Arrow className="w-4 h-4" />
-                        </a>
+                        </Link>
                       )}
                     </div>
                   </div>
@@ -267,12 +269,12 @@ export function HubAuthHome({
                   <Store className="w-4 h-4" />
                   <span>{text('افتح متجري مجانًا', 'Launch Matjari Free')}</span>
                 </a>
-                <a
+                <Link
                   href={servicesHref}
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#132945] px-4 text-sm font-semibold text-[#081525] dark:text-slate-100"
                 >
                   <span>{text('استكشف الخدمات', 'Explore Services')}</span>
-                </a>
+                </Link>
               </>
             }
           />
@@ -291,14 +293,14 @@ export function HubAuthHome({
               title: text('إضافة منتج جديد', 'Add New Product'),
               meta: hasStore ? text('متجري · مفعّل', 'D Store · Active') : text('متجري · ابدأ الآن', 'D Store · Start now'),
               href: storeAccessHref,
-              ready: true,
+              ready: hasStore,
             },
             {
               icon: ShoppingBag,
               title: text('متابعة الطلبات', 'Track Orders'),
               meta: hasStore ? text('متجري · مفعّل', 'D Store · Active') : text('إدارة الطلبات', 'Order management'),
               href: storeAccessHref,
-              ready: true,
+              ready: hasStore,
             },
             {
               icon: Wrench,
@@ -314,7 +316,7 @@ export function HubAuthHome({
               href: partnersHref,
               ready: true,
             },
-          ].map((act, idx) => (
+          ].filter(act => act.ready).map((act, idx) => (
             <a
               key={idx}
               href={act.href}

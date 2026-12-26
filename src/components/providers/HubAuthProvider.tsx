@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { hubState, type HubProgress, type HubState } from '../../../shared/hub-onboarding';
 import type { HubAccountService } from '@/components/ecosystem/HubAuthHome';
 
 export type HubAuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
@@ -14,6 +15,8 @@ export interface HubAccountUser {
 
 export interface HubAccountData {
   hub_link_required?: boolean;
+  onboarding?: HubProgress | null;
+  expiresAt?: number;
   user: HubAccountUser;
   services: HubAccountService[];
   orders: {
@@ -33,6 +36,8 @@ export interface HubEcosystemConfig {
 }
 
 interface HubAuthSnapshot {
+  expired?: boolean;
+  legacyGoogle?: boolean;
   status: Exclude<HubAuthStatus, 'loading'>;
   account: HubAccountData | null;
   config: HubEcosystemConfig | null;
@@ -40,6 +45,10 @@ interface HubAuthSnapshot {
 }
 
 interface HubAuthContextValue {
+  state: HubState;
+  expired: boolean;
+  google: boolean;
+  setProgress: (progress: HubProgress) => void;
   status: HubAuthStatus;
   account: HubAccountData | null;
   config: HubEcosystemConfig | null;
@@ -64,13 +73,17 @@ async function fetchSessionFromServer(): Promise<HubAuthSnapshot> {
 
   try {
     const c = await fetch('/api/ecosystem/config', { cache: 'no-store', credentials: 'same-origin' });
+    let expired = false;
+    let legacyGoogle = false;
     let current: HubAccountData | null = null;
     let config: HubEcosystemConfig | null = null;
 
     if (c.ok) {
       config = await c.json();
       const r = await fetch('/api/ecosystem/customer', { cache: 'no-store', credentials: 'same-origin' });
-      if (r.status !== 401) {
+      if (r.status === 401) {
+        expired = !!(await r.json().catch(() => ({}))).expired;
+      } else {
         const d = await r.json();
         if (!r.ok) {
           throw new Error(d.error || 'Could not load account');
@@ -81,11 +94,14 @@ async function fetchSessionFromServer(): Promise<HubAuthSnapshot> {
       const r = await fetch('/api/hub/session', { cache: 'no-store', credentials: 'same-origin' });
       const s = await r.json();
       if (!r.ok) throw new Error(s.error || 'Could not verify session');
+      expired = !!s.expired;
+      legacyGoogle = !!s.google;
       if (s.user) {
         const o = await fetch('/api/hub/orders', { cache: 'no-store', credentials: 'same-origin' });
         const data = await o.json();
         if (!o.ok) throw new Error(data.error || 'Could not load orders');
         current = {
+          onboarding: s.onboarding, expiresAt: s.expiresAt,
           user: { ...s.user, platform_admin: false },
           orders: (data.orders || []).map((x: any) => ({
             id: x.id,
@@ -123,12 +139,12 @@ async function fetchSessionFromServer(): Promise<HubAuthSnapshot> {
     }
 
     const snap: HubAuthSnapshot = {
+      expired, legacyGoogle,
       status: current ? 'authenticated' : 'unauthenticated',
       account: current,
       config,
       error: '',
     };
-    cachedSnapshot = snap;
     return snap;
   } catch (e) {
     const snap: HubAuthSnapshot = {
@@ -137,23 +153,21 @@ async function fetchSessionFromServer(): Promise<HubAuthSnapshot> {
       config: null,
       error: e instanceof Error ? e.message : 'Session error',
     };
-    // Do not cache transient failures so Retry works cleanly
-    cachedSnapshot = null;
+    // Failed probes are retried explicitly.
     return snap;
   }
 }
 
 function resolveSessionOnce(force = false): Promise<HubAuthSnapshot> {
-  if (!force && cachedSnapshot) {
+  if (inFlightPromise) return inFlightPromise;
+  if (!force && cachedSnapshot && (!cachedSnapshot.account?.expiresAt || cachedSnapshot.account.expiresAt > Date.now())) {
     return Promise.resolve(cachedSnapshot);
   }
-  if (!force && inFlightPromise) {
-    return inFlightPromise;
-  }
-  const p = fetchSessionFromServer().finally(() => {
-    if (inFlightPromise === p) {
-      inFlightPromise = null;
-    }
+  const p = fetchSessionFromServer().then(snap => {
+    if (inFlightPromise === p) cachedSnapshot = snap.error ? null : snap;
+    return snap;
+  }).finally(() => {
+    if (inFlightPromise === p) inFlightPromise = null;
   });
   inFlightPromise = p;
   return p;
@@ -165,89 +179,79 @@ export function clearHubAuthCache() {
 }
 
 export function HubAuthProvider({ children }: { children: React.ReactNode }) {
-  const [status, setStatus] = useState<HubAuthStatus>(() =>
-    cachedSnapshot ? cachedSnapshot.status : 'loading'
-  );
-  const [account, setAccount] = useState<HubAccountData | null>(() =>
-    cachedSnapshot ? cachedSnapshot.account : null
-  );
-  const [config, setConfig] = useState<HubEcosystemConfig | null>(() =>
-    cachedSnapshot ? cachedSnapshot.config : null
-  );
-  const [error, setError] = useState<string>(() => (cachedSnapshot ? cachedSnapshot.error : ''));
-
+  const [snapshot, setSnapshot] = useState<HubAuthSnapshot | null>(null);
+  const [error, setError] = useState('');
+  const account = snapshot?.account ?? null;
+  const config = snapshot?.config ?? null;
+  const status = snapshot?.status ?? 'loading';
+  const state = hubState(status, account?.onboarding);
   const refreshSession = useCallback(async (force = false) => {
-    if (force) {
-      setStatus('loading');
-      setError('');
-    }
+    if (force) setSnapshot(null);
     const snap = await resolveSessionOnce(force);
-    setStatus(snap.status);
-    setAccount(snap.account);
-    setConfig(snap.config);
+    setSnapshot(snap);
     setError(snap.error);
-    if (
-      snap.account &&
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).has('ecosystem_resume')
-    ) {
-      window.location.assign('/api/ecosystem/continue');
-    }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    resolveSessionOnce(false).then((snap) => {
-      if (!active) return;
-      setStatus(snap.status);
-      setAccount(snap.account);
-      setConfig(snap.config);
-      setError(snap.error);
-      if (
-        snap.account &&
-        typeof window !== 'undefined' &&
-        new URLSearchParams(window.location.search).has('ecosystem_resume')
-      ) {
-        window.location.assign('/api/ecosystem/continue');
-      }
-    });
-    return () => {
-      active = false;
+    void refreshSession();
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) void refreshSession(true); };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, [refreshSession]);
+
+  useEffect(() => {
+    if (!account) return;
+    const expire = () => {
+      clearHubAuthCache();
+      setSnapshot({status:'unauthenticated', account:null, config, error:'', expired:true, legacyGoogle:snapshot?.legacyGoogle});
     };
-  }, []);
+    const expiry = account.expiresAt;
+    let timer: number | undefined;
+    const check = () => {
+      window.clearTimeout(timer);
+      if (!expiry) return;
+      if (Date.now() >= expiry) expire();
+      else timer = window.setTimeout(check, Math.min(2147483647, expiry - Date.now()));
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('daidar-hub-session') : null;
+    if (channel) channel.onmessage = () => void refreshSession(true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+      channel?.close();
+    };
+  }, [account, config, snapshot?.legacyGoogle, refreshSession]);
 
-  const logout = useCallback(
-    async (redirectHref: string) => {
-      try {
-        const endpoint = config ? '/api/ecosystem/logout' : '/api/hub/logout';
-        const r = await fetch(endpoint, {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{}',
-        });
-        if (!r.ok) {
-          throw new Error('Could not sign out');
-        }
-        clearHubAuthCache();
-        setAccount(null);
-        setStatus('unauthenticated');
-        setError('');
-        window.location.assign(redirectHref);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Sign out failed');
+  const setProgress = useCallback((onboarding: HubProgress) => {
+    if (!snapshot?.account) return;
+    const updated = { ...snapshot, account: { ...snapshot.account, onboarding } };
+    cachedSnapshot = updated;
+    setSnapshot(updated);
+  }, [snapshot]);
+
+  const logout = useCallback(async (redirectHref: string) => {
+    try {
+      const r = await fetch(config ? '/api/ecosystem/logout' : '/api/hub/logout', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      if (!r.ok) throw new Error('Could not sign out');
+      clearHubAuthCache();
+      setSnapshot(null);
+      if (typeof BroadcastChannel === 'function') {
+        const channel = new BroadcastChannel('daidar-hub-session');
+        channel.postMessage('logout');
+        channel.close();
       }
-    },
-    [config]
-  );
+      window.location.replace(redirectHref);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Sign out failed'); }
+  }, [config]);
 
-  return (
-    <HubAuthContext.Provider
-      value={{ status, account, config, error, setError, refreshSession, logout }}
-    >
-      {children}
-    </HubAuthContext.Provider>
-  );
+  return <HubAuthContext.Provider value={{
+    status, state, account, config, error, setError, refreshSession, logout, setProgress,
+    expired: !!snapshot?.expired, google: !!(config?.google || snapshot?.legacyGoogle),
+  }}>{children}</HubAuthContext.Provider>;
 }
 
 export function useHubAuth(): HubAuthContextValue {

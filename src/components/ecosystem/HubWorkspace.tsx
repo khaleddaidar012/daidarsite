@@ -20,7 +20,6 @@ import {
   ShieldCheck,
   Sparkles,
   Store,
-  X,
 } from 'lucide-react';
 import { type HubSection } from '../../../shared/hub-navigation';
 import { getHubServiceBySlug } from '../../../shared/hub-service-registry';
@@ -36,7 +35,10 @@ import {
 } from '../../../shared/DaidarPrimitives';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { useHubAuth } from '@/components/providers/HubAuthProvider';
-import HubPortal from '@/components/hub/HubPortal';
+import { EntryLoading, HubEntry, PublicHub } from './HubEntry';
+import { afterEntry } from './hubEntryRouting';
+import { ResumeSetup } from './HubSetup';
+import { safeHubReturn } from '../../../shared/hub-navigation';
 import SystemManagementService from '@/components/hub/SystemManagementService';
 import UnifiedAdmin from './UnifiedAdmin';
 import { AdminV2App } from '@/components/admin-v2/AdminV2App';
@@ -120,7 +122,7 @@ export default function HubWorkspace({
 
   // Single persistent 3-state Auth Source of Truth (survives navigation with ZERO refetches!)
   const {
-    status: authStatus,
+    status: authStatus, state, expired,
     account,
     config,
     error,
@@ -131,7 +133,6 @@ export default function HubWorkspace({
 
   const [hubSearch, setHubSearch] = useState('');
   const [flowApproval, setFlowApproval] = useState(false);
-  const [hideLegacyBanner, setHideLegacyBanner] = useState(false);
   const [requestNotice, setRequestNotice] = useState('');
   const [requestBusy, setRequestBusy] = useState(false);
   const [consultationKey, setConsultationKey] = useState('');
@@ -139,40 +140,32 @@ export default function HubWorkspace({
   const storeOrigin = config?.store || 'https://daidarsoluations.com';
   const storeAppUrl = new URL(`/${locale}/hub/stores/`, storeOrigin).toString();
 
+  const setup = state === 'ONBOARDING_REQUIRED' || state === 'ONBOARDING_IN_PROGRESS';
+  const publicPage = ['home','services','systems','other-services','tools'].includes(section);
+  const ready = state !== 'AUTH_LOADING';
+  const query = new URLSearchParams(ready ? window.location.search : '');
+  const needsLogin = state === 'GUEST' && section !== 'login' && (!publicPage || query.has('flow_code'));
+  const passwordReset = query.has('token');
+  const returnAfterLogin = ready && account && !setup && !passwordReset && !query.has('ecosystem_link') &&
+    (section === 'login' || (section === 'home' && (query.has('return_to') || query.has('ecosystem_resume'))));
+  const redirectReset = section !== 'login' && passwordReset;
+  const destination = ready ? safeHubReturn(location.pathname + location.search) || safeHubReturn(location.pathname) : null;
+
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     setFlowApproval(q.has('flow_code'));
-    if (q.has('token') && section !== 'login') {
-      router.replace(href('login') + location.search);
+    if (!ready || error) return;
+    if (redirectReset) router.replace('/'+locale+'/hub/login'+location.search);
+    else if (needsLogin) {
+      const params = new URLSearchParams({return_to:destination || '/'+locale+'/hub'});
+      if (expired) params.set('expired','1');
+      router.replace('/'+locale+'/hub/login?'+params);
+    } else if (returnAfterLogin) {
+      const url = afterEntry(locale);
+      if (section === 'home' || url.startsWith('/api/') || url.includes('/hub/stores') || url.includes('/tools')) location.replace(url);
+      else router.replace(url);
     }
-    const oauth = q.get('oauth');
-    if (oauth && section !== 'login') {
-      if (oauth === 'cancelled') {
-        setError(text('تم إلغاء تسجيل الدخول عبر Google.', 'Google sign-in was cancelled.'));
-      } else if (oauth === 'unavailable') {
-        setError(
-          text(
-            'تسجيل الدخول عبر Google غير مفعّل حاليًا في إعدادات الخادم.',
-            'Google sign-in is not configured on the server yet.'
-          )
-        );
-      } else if (oauth === 'conflict') {
-        setError(
-          text(
-            'حساب Google هذا مرتبط بحساب دعيدر آخر بالفعل.',
-            'This Google account is already linked to another Daidar identity.'
-          )
-        );
-      } else {
-        setError(
-          text(
-            'تعذر إكمال تسجيل الدخول عبر Google. حاول مرة أخرى.',
-            'Could not complete Google sign-in. Please try again.'
-          )
-        );
-      }
-    }
-  }, [section, locale, ar, router, setError]);
+  }, [ready, error, redirectReset, needsLogin, destination, expired, locale, router, returnAfterLogin, section]);
 
   async function saveRequest(body: unknown) {
     const r = await fetch('/api/ecosystem/requests', {
@@ -188,7 +181,7 @@ export default function HubWorkspace({
   const adminHref = adminTab && adminTab !== 'overview' ? `/${locale}/hub/admin/${adminTab}` : href('admin');
   const loginHref = (destination: HubSection) =>
     href('login') + '?return_to=' + encodeURIComponent(destination === 'admin' ? adminHref : href(destination));
-  const storeAccess = account && config ? '/api/store/ecosystem/login?via=hub' : loginHref('stores');
+  const storeAccess = account && config ? '/api/store/ecosystem/login?via=hub&locale=' + locale : href('stores') + '?view=landing';
   const Arrow = ar ? ArrowLeft : ArrowRight;
 
   const formatStatus = (status: string) => LABELS[status]?.[ar ? 0 : 1] || text('قيد المتابعة', 'In review');
@@ -200,20 +193,15 @@ export default function HubWorkspace({
   const isAuthenticated = authStatus === 'authenticated' && Boolean(account);
 
   // Fullscreen Super Admin app when platform admin is verified
-  if (section === 'admin' && isAuthenticated && account?.user.platform_admin) {
+  if (!setup && !redirectReset && section === 'admin' && isAuthenticated && account?.user.platform_admin) {
     return <AdminV2App locale={locale} account={account} initialTab={adminTab} />;
   }
 
-  // Standalone login screen (no sidebar per DESIGN_SYSTEM.md)
-  if (section === 'login') {
-    return (
-      <div dir={ar ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F5F8FA] dark:bg-[#06111F] py-10 px-4">
-        <div className="max-w-lg mx-auto">
-          <HubPortal locale={locale} entry="login" embedded />
-        </div>
-      </div>
-    );
-  }
+  if (isAuthLoading) return <EntryLoading locale={locale}/>;
+  if (error && !account) return <HubEntry locale={locale} unavailable/>;
+  if (needsLogin || redirectReset || returnAfterLogin) return <EntryLoading locale={locale}/>;
+  if (section === 'login' && (!setup || passwordReset || query.has('ecosystem_link'))) return <HubEntry locale={locale}/>;
+  if (setup) return <HubEntry locale={locale} setup/>;
 
   // Resolve independent service definition if this route is a dedicated service slug
   const activeServiceDef = !DEDICATED_EXISTING_SECTIONS.has(section)
@@ -226,11 +214,11 @@ export default function HubWorkspace({
       en: isAuthenticated && account ? `Welcome, ${account.user.name}` : 'Daidar Hub',
       subAr:
         isAuthenticated && account
-          ? `لديك ${account.services.length} خدمة مرتبطة بحسابك`
+          ? account.services.length ? `لديك ${account.services.length} خدمة مرتبطة بحسابك` : 'اختار أول خدمة تناسب نشاطك'
           : 'منظومة الأعمال والتجارة الإلكترونية الموحدة',
       subEn:
         isAuthenticated && account
-          ? `${account.services.length} service(s) linked to your account`
+          ? account.services.length ? `${account.services.length} service(s) linked to your account` : 'Choose your first service'
           : 'Unified business & e-commerce ecosystem',
     },
     dashboard: {
@@ -468,6 +456,26 @@ export default function HubWorkspace({
     router.push(target);
   };
 
+  if (!isAuthenticated) {
+    return <PublicHub lang={locale} switchLanguage={handleToggleLanguage}>
+      {expired && <p role="alert" className="he-note mb-4">{text('انتهت جلستك. سجّل الدخول للمتابعة.','Session expired. Sign in to continue.')}</p>}
+      {section === 'home' && <HubGuestHome locale={locale} servicesHref={href('services')} storesHref={href('stores')}
+        systemsHref={href('systems')} customHref={href('other-services')} loginHref={href('login')}/>}
+      {section === 'services' && <HubServicesCatalog locale={locale} authenticated={false} platformAdmin={false}
+        storeCount={0} subscribedServiceKeys={[]} dashboardHref={href('dashboard')} searchQuery={hubSearch} onSearchChange={setHubSearch}/>}
+      {section === 'systems' && <HubSystemsLanding locale={locale} authenticated={false} loginHref={loginHref('systems')}/>}
+      {section === 'tools' && activeServiceDef && <HubServiceModulePage locale={locale} service={activeServiceDef}
+        authStatus={authStatus} account={null} storeAccessHref={storeAccess} servicesHref={href('services')}
+        subscriptionsHref={href('subscriptions')} otherServicesHref={href('other-services')}
+        loginHrefForService={loginHref(section)} createStoreHref={href('stores')}/>}
+      {section === 'other-services' && <div className="he-card">
+        <h1 className="text-2xl font-bold">{text('الخدمات المخصصة','Custom services')}</h1>
+        <p>{text('اطلب استشارة تقنية أو نظامًا مخصصًا لنشاطك وتابع الطلب من حسابك.','Request consulting or custom software and track the request from your account.')}</p>
+        <Link href={loginHref(section)} className="he-primary">{text('سجّل الدخول لتقديم طلب','Sign in to request a service')}</Link>
+      </div>}
+    </PublicHub>
+  }
+
   return (
     <DaidarAppShell
       isArabic={ar}
@@ -498,7 +506,7 @@ export default function HubWorkspace({
       }
       currentWorkspaceBadge={
         isAuthenticated && account
-          ? text(`${account.services.length} خدمة مرتبطة`, `${account.services.length} linked service(s)`)
+          ? account.services.length ? text(`${account.services.length} خدمة مرتبطة`, `${account.services.length} linked service(s)`) : text('حساب شخصي', 'Personal account')
           : isAuthLoading
           ? undefined
           : text('حساب واحد لكل الخدمات', 'One account for all tools')
@@ -541,16 +549,6 @@ export default function HubWorkspace({
       }
       headerAction={
         <div className="flex items-center gap-2">
-          {/* Fixed-width unauthenticated Sign In button (during 'loading', DaidarAppShell renders identical 104px skeleton -> Zero Shift!) */}
-          {authStatus === 'unauthenticated' && (
-            <Link
-              href={loginHref(section === 'admin' ? 'admin' : activeServiceDef ? section : 'dashboard')}
-              data-auth-slot="unauthenticated"
-              className="inline-flex h-10 min-w-[104px] items-center justify-center rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#132945] px-3.5 text-xs sm:text-sm font-semibold text-[#081525] dark:text-slate-100 hover:border-[#08BCD4] transition-colors"
-            >
-              {text('تسجيل الدخول', 'Sign In')}
-            </Link>
-          )}
           <Link
             href={href('services')}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#B8892D] hover:bg-[#CCA043] px-4 text-xs sm:text-sm font-bold text-[#081525] shadow-xs transition-colors"
@@ -571,61 +569,16 @@ export default function HubWorkspace({
           />
         )}
 
-        {/* Optional Legacy Account Link Banner (Dismissible) */}
-        {isAuthenticated && account?.hub_link_required && !hideLegacyBanner && (
-          <section
-            role="status"
-            className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/30 p-4 text-slate-800 dark:text-amber-100"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <h2 className="text-sm font-bold text-amber-950 dark:text-amber-200">
-                  {text('لديك حساب دعيدر سابق؟ اربطه هنا لإظهار خدماتك القديمة', 'Have an older Daidar account? Link it here')}
-                </h2>
-                <p className="text-xs leading-relaxed text-amber-900/80 dark:text-amber-200/80">
-                  {text(
-                    'حسابك الجديد يعمل الآن ويمكنك فتح متجري أو طلب خدماتك فورًا. اربط حسابك القديم فقط لو لديك اشتراكات سابقة.',
-                    'Your account is active now. Link an older account only if you have previous subscriptions.'
-                  )}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHideLegacyBanner(true)}
-                aria-label={text('إغلاق', 'Dismiss')}
-                className="rounded-lg p-1 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {config?.google && (
-                <a
-                  className="inline-flex items-center rounded-xl bg-[#08BCD4] px-3.5 py-2 text-xs font-bold text-[#081525]"
-                  href={'/api/ecosystem/google?return_to=' + encodeURIComponent(href('dashboard'))}
-                >
-                  {text('ربط Google القديم', 'Link Google')}
-                </a>
-              )}
-              <Link
-                className="inline-flex items-center rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#0D1E33] px-3.5 py-2 text-xs font-bold text-slate-800 dark:text-slate-100"
-                href={loginHref('dashboard') + '&ecosystem_link=1'}
-              >
-                {text('ربط بكلمة المرور', 'Link with password')}
-              </Link>
-            </div>
-          </section>
-        )}
-
         {flowApproval && <EcosystemPanel system="hub" ar={ar} />}
 
         {/* ── ROUTE CONTENT ── */}
-        {section === 'home' &&
-          (isAuthenticated && account ? (
+        {(section === 'home' || section === 'account') && <ResumeSetup lang={locale}/>}
+        {section === 'home' && account && (
             <HubAuthHome
               locale={locale}
               userName={account.user.name}
               services={account.services}
+              goals={account.onboarding?.goals}
               storeAccessHref={storeAccess}
               dashboardHref={href('dashboard')}
               servicesHref={href('services')}
@@ -638,17 +591,7 @@ export default function HubWorkspace({
               formatPlan={formatPlan}
               formatDate={formatDate}
             />
-          ) : (
-            <HubGuestHome
-              locale={locale}
-              servicesHref={href('services')}
-              storesHref={href('stores')}
-              systemsHref={href('systems')}
-              customHref={href('other-services')}
-              loginHref={loginHref('dashboard')}
-              searchQuery={hubSearch}
-            />
-          ))}
+          )}
 
         {section === 'services' && (
           <HubServicesCatalog
@@ -940,17 +883,6 @@ export default function HubWorkspace({
                   'Request technical consulting, managed operations, or a custom software system for your business.'
                 )}
               />
-              {authStatus === 'unauthenticated' && (
-                <div className="pt-2">
-                  <Link
-                    href={loginHref('other-services')}
-                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-5 text-sm font-bold text-[#081525]"
-                  >
-                    <span>{text('سجّل الدخول لإرسال طلبك ومتابعته', 'Sign In to Submit & Track Request')}</span>
-                    <Arrow className="w-4 h-4" />
-                  </Link>
-                </div>
-              )}
             </div>
 
             {isAuthenticated && config && (

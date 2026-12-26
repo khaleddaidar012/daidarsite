@@ -14,12 +14,14 @@ export interface EcoEnv {
   ECOSYSTEM_OWNER_LOCAL_ID?: string; HUB_GOOGLE_CLIENT_ID?: string; HUB_GOOGLE_CLIENT_SECRET?: string;
   ECOSYSTEM_GOOGLE_CALLBACK_PATH?: string;
 }
-export type Identity={id:string;email:string;name:string;family:string;platform_admin:boolean};
+export type Identity={id:string;email:string;name:string;family:string;expiresAt?:number;platform_admin:boolean};
 export type LocalIdentity={id:string;email:string;name:string};
 export interface EcoAdapter {
   system:'hub'|'store';
   ensureLocal(user:Identity):Promise<string>;
   sync(user:Identity,localId:string):Promise<void>;
+  onboarding?(id:string):Promise<unknown>;
+  registered?(id:string,destination:string|null):Promise<void>;
   googleLocal?(subject:string):Promise<LocalIdentity|null>;
   verifyGoogle?(token:string,clientId:string):Promise<Record<string,unknown>>;
   authenticated?(user: Identity, localId: string, request: Request): Promise<void>;
@@ -43,7 +45,7 @@ export async function ecoAudit(e:EcoEnv,actor:string,action:string,entity:string
 export async function ecoUser(request:Request,e:EcoEnv):Promise<Identity|null>{
   if(!e.ECOSYSTEM_DB)return null;
   const value=ecoRead(request);if(!value)return null;
-  return e.ECOSYSTEM_DB.prepare(`SELECT u.id,u.email,u.name,f.id AS family,EXISTS(SELECT 1 FROM ec_roles r WHERE r.user_id=u.id AND r.role='platform_admin') AS platform_admin FROM ec_sessions s JOIN ec_families f ON f.id=s.family_id JOIN ec_users u ON u.id=f.user_id WHERE s.token=? AND s.expires_at>? AND f.expires_at>? AND f.revoked=0 AND u.active=1`).bind(await ecoHash(value),Date.now(),Date.now()).first();
+  return e.ECOSYSTEM_DB.prepare(`SELECT u.id,u.email,u.name,f.id AS family,MIN(s.expires_at,f.expires_at) AS expiresAt,EXISTS(SELECT 1 FROM ec_roles r WHERE r.user_id=u.id AND r.role='platform_admin') AS platform_admin FROM ec_sessions s JOIN ec_families f ON f.id=s.family_id JOIN ec_users u ON u.id=f.user_id WHERE s.token=? AND s.expires_at>? AND f.expires_at>? AND f.revoked=0 AND u.active=1`).bind(await ecoHash(value),Date.now(),Date.now()).first();
 }
 async function familyCookie(e:EcoEnv,userId:string,family?:string){
   const db=e.ECOSYSTEM_DB!,expires=Date.now()+604800000;
@@ -110,8 +112,9 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       return response(await createServiceRequest(e,user,await request.json()));
     }
     if(path==='customer'&&request.method==='GET'){
-      if(!user)reject('سجل الدخول أولاً',401);
-      return response(await customerOverview(e,user));
+      if(!user)return response({error:'سجل الدخول أولاً',expired:!!ecoRead(request)},401);
+      const [overview,onboarding]=await Promise.all([customerOverview(e,user),adapter.onboarding?.(user.id)]);
+      return response({...overview,onboarding,expiresAt:user.expiresAt});
     }
     if(path==='catalog'&&request.method==='GET'){
       const loc:'ar'|'en'=url.searchParams.get('locale')==='en'?'en':'ar';
@@ -287,7 +290,14 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       const loc=oauthLocale();
       const pendingFlow=pendingAuthorization();
       const destination=safeHubReturn(ecoRead(request,'__Host-eco_return'));
-      try { await adapter.ensureLocal(profile) } catch(error:any) {
+      let newHubAccount=false;
+      try {
+        const localId=await adapter.ensureLocal(profile);
+        if(registered && adapter.registered){
+          await adapter.registered(localId,destination);
+          newHubAccount=true;
+        }
+      } catch(error:any) {
         if(error.status!==409)throw error;
         const adminDestination=destination&&/^\/(ar|en)\/hub\/admin(?:\/|$)/.test(destination);
         const storeDestination=destination&&/^\/(ar|en)\/hub\/stores(?:\/|\?|$)/.test(destination);
@@ -302,7 +312,9 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
         if(meta)await sendMetaGrowth(e as MetaGrowthEnv,request,meta);
       }
       await ecoAudit(e,id,'google-login',id);
-      const next=pendingFlow?'/api/ecosystem/continue':destination||homepage('hub',sameSite,loc);
+      const next=newHubAccount
+        ? homepage('hub',sameSite,loc)+(pendingFlow?'?ecosystem_resume=1':'')
+        : pendingFlow?'/api/ecosystem/continue':destination||homepage('hub',sameSite,loc);
       return redirect(allowed.hub+next,[
         await familyCookie(e,id),ecoCookie('__Host-eco_google','',0),
         ...(!pendingFlow?[ecoCookie('__Host-eco_return','',0),ecoCookie('__Host-eco_locale','',0)]:[]),

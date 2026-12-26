@@ -1,7 +1,15 @@
+import { enroll, progress } from './hub-onboarding'
 import { ecoBind, ecoLocalId, ecoPublish, ecoUser, type EcoAdapter, type Identity } from '../../shared/ecosystem';
 import type { Env } from './store';
 export const hubAdapter=(env:Env):EcoAdapter=>({
   system:'hub',
+  async onboarding(id) {
+    const localId = await ecoLocalId(env,'hub',id)
+    return localId ? progress(env,localId) : null
+  },
+  async registered(localId, destination) {
+    await enroll(env.DB!, localId, destination, true)
+  },
   async ensureLocal(user:Identity){
     const linked=await ecoLocalId(env,'hub',user.id);if(linked)return linked;
     if(await env.DB!.prepare('SELECT id FROM hub_users WHERE email=? COLLATE NOCASE').bind(user.email).first())throw Object.assign(new Error('هذا البريد له حساب Hub سابق. سجل الدخول إليه ثم اربطه بالحساب الموحد.'),{status:409});

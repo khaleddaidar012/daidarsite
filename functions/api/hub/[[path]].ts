@@ -1,3 +1,5 @@
+import { enroll, progress, updateProgress } from '../../lib/hub-onboarding'
+import { safeHubReturn } from '../../../shared/hub-navigation'
 import { croPreviewEnv } from '../../../shared/cro-preview'
 import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from '../../../shared/growth-meta'
 import { recordGrowthAuth } from '../../../shared/growth-server'
@@ -18,6 +20,11 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
   const now = Date.now()
   try {
     if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'طلب غير مسموح' }, 403)
+    if (path === 'onboarding' && request.method === 'POST') {
+      const user = await currentUser(request, env)
+      if (!user) return json({ error: 'Session expired' }, 401)
+      return await updateProgress(env, user, await readBody(request))
+    }
     if (path === 'google' && request.method === 'GET') {
       if(env.ECOSYSTEM_DB){
         const nextUrl=new URL('/api/ecosystem/google',request.url);
@@ -30,6 +37,8 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
       const target = new URL('https://accounts.google.com/o/oauth2/v2/auth')
       target.search = new URLSearchParams({ client_id: env.HUB_GOOGLE_CLIENT_ID, redirect_uri: callback, response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account' }).toString()
       const headers = new Headers({ Location: target.toString(), 'Cache-Control': 'no-store' })
+      const destination = safeHubReturn(new URL(request.url).searchParams.get('return_to'))
+      headers.append('Set-Cookie', `daidar_hub_target=${encodeURIComponent(destination || '')}; Path=/api/hub/google; HttpOnly; SameSite=Lax; Max-Age=600${secure(request)}`)
       headers.append('Set-Cookie', `daidar_hub_oauth=${state}; Path=/api/hub/google; HttpOnly; SameSite=Lax; Max-Age=600${secure(request)}`)
       headers.append('Set-Cookie', `daidar_hub_locale=${new URL(request.url).searchParams.get('locale') === 'en' ? 'en' : 'ar'}; Path=/api/hub/google; HttpOnly; SameSite=Lax; Max-Age=600${secure(request)}`)
       return new Response(null, { status: 302, headers })
@@ -46,7 +55,9 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
       const query = new URL(request.url).searchParams
       const state = query.get('state') || ''
       const expected = cookie(request, 'daidar_hub_oauth')
-      const fail = new URL(`/${cookie(request, 'daidar_hub_locale') === 'en' ? 'en' : 'ar'}/hub`, request.url); fail.searchParams.set('oauth', 'failed')
+      const fail = new URL(`/${cookie(request, 'daidar_hub_locale') === 'en' ? 'en' : 'ar'}/hub/login`, request.url); fail.searchParams.set('oauth', 'failed')
+      const retryTarget = safeHubReturn(decodeURIComponent(cookie(request,'daidar_hub_target')))
+      if (retryTarget) fail.searchParams.set('return_to',retryTarget)
       if (!env.HUB_GOOGLE_CLIENT_ID || !env.HUB_GOOGLE_CLIENT_SECRET || !query.get('code') || !state || state !== expected) return Response.redirect(fail.toString(), 303)
       const callback = `${new URL(request.url).origin}/api/hub/google/callback`
       const tokenResponse = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code: query.get('code')!, client_id: env.HUB_GOOGLE_CLIENT_ID, client_secret: env.HUB_GOOGLE_CLIENT_SECRET, redirect_uri: callback, grant_type: 'authorization_code' }) })
@@ -57,6 +68,8 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
       if (!profileRes.ok) return Response.redirect(fail.toString(), 303)
       const profile = await profileRes.json() as { sub?: string; email?: string; email_verified?: boolean; name?: string }
       if (!profile.sub || !profile.email || !profile.email_verified) return Response.redirect(fail.toString(), 303)
+      let registered = false
+      const destination = safeHubReturn(decodeURIComponent(cookie(request,'daidar_hub_target')))
       let account = await env.DB.prepare('SELECT id FROM hub_users WHERE google_subject=?').bind(profile.sub).first<{ id: string }>()
       if (!account) {
         const matching = await env.DB.prepare('SELECT id,google_subject,active FROM hub_users WHERE email=? COLLATE NOCASE').bind(profile.email).first<{ id: string; google_subject: string | null; active: number }>()
@@ -64,6 +77,10 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
         if (matching?.google_subject || matching?.active === 0) return Response.redirect(fail.toString(), 303)
         const id = matching?.id || crypto.randomUUID()
         await env.DB.prepare(matching ? 'UPDATE hub_users SET google_subject=? WHERE id=?' : 'INSERT INTO hub_users(id,email,name,google_subject,created_at) VALUES(?,?,?,?,?)').bind(...(matching ? [profile.sub, id] : [id, profile.email.toLowerCase(), (profile.name || profile.email).slice(0,120), profile.sub, Date.now()])).run()
+        if (!matching) {
+          registered = true
+          await enroll(env.DB, id, destination, true)
+        }
         account = { id }
       }
       const token = crypto.randomUUID() + crypto.randomUUID()
@@ -75,7 +92,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
         return new Response(null,{status:session.ok?303:session.status,headers});
       }
       await env.DB.prepare('INSERT INTO hub_sessions(token,user_id,expires_at) VALUES(?,?,?)').bind(await hash(token), account.id, Date.now() + 30 * DAY).run()
-      const home = new URL(`/${cookie(request, 'daidar_hub_locale') === 'en' ? 'en' : 'ar'}/hub`, request.url)
+      const home = new URL((!registered && destination) || `/${cookie(request, 'daidar_hub_locale') === 'en' ? 'en' : 'ar'}/hub`, request.url)
       const headers = new Headers({ Location: home.toString(), 'Cache-Control': 'no-store' })
       headers.append('Set-Cookie', `daidar_hub_session=${token}; Path=/api/hub; HttpOnly; SameSite=Lax; Max-Age=2592000${secure(request)}`)
       headers.append('Set-Cookie', `daidar_hub_oauth=; Path=/api/hub/google; HttpOnly; SameSite=Lax; Max-Age=0${secure(request)}`)
@@ -92,6 +109,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
       const userId = crypto.randomUUID()
       const passHash = await passwordHash(password, salt)
       await env.DB.prepare('INSERT INTO hub_users(id,email,name,password_hash,created_at) VALUES(?,?,?,?,?)').bind(userId, email, name, `${salt}:${passHash}`, now).run()
+      await enroll(env.DB, userId, body.return_to)
       const signedIn=await sessionResponse(request, env, userId, now)
       if(signedIn.ok&&ecoRead(request,'__Host-eco_pending')){
         await recordGrowthAuth(env.ECOSYSTEM_STORE_DB,request,'registration_completed',{attempt:userId})
@@ -167,7 +185,9 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
         const token = crypto.randomUUID() + crypto.randomUUID()
         await env.DB.prepare('INSERT INTO hub_password_resets(token,user_id,expires_at) VALUES(?,?,?)').bind(await hash(token), user.id, now + 3600000).run()
         const origin = new URL(request.url).origin
-      const resetUrl = `${origin}/ar/hub?token=${encodeURIComponent(token)}`
+        const locale = body.locale === 'en' ? 'en' : 'ar'
+        const destination = safeHubReturn(body.return_to)
+        const resetUrl = `${origin}/${locale}/hub/login?${new URLSearchParams({token, ...(destination ? {return_to:destination} : {})})}`
         const sent = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: env.RESEND_FROM_EMAIL, to: [email], subject: 'استعادة كلمة مرور دعيدر هب', html: `<p>مرحبًا ${escapeHtml(user.name)}،</p><p><a href="${resetUrl}">اضغط هنا لاختيار كلمة مرور جديدة</a></p><p>الرابط صالح لمدة ساعة.</p>` }) })
         if (!sent.ok) return json({ error: 'تعذر إرسال رسالة الاستعادة الآن.' }, 502)
       }
@@ -191,7 +211,9 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
     }
     if (path === 'session' && request.method === 'GET') {
       const user = await currentUser(request, env)
-      return user ? json({ user }) : json({ user: null, linkRequired: env.ECOSYSTEM_DB ? !!await ecoUser(request,env) : false })
+      const google = !!(env.HUB_GOOGLE_CLIENT_ID && env.HUB_GOOGLE_CLIENT_SECRET)
+      return user ? json({ user, google, onboarding: await progress(env,user.id), expiresAt: 'expires_at' in user ? user.expires_at : undefined }) :
+        json({ user:null, google, expired:!!cookie(request,'daidar_hub_session'), linkRequired: env.ECOSYSTEM_DB ? !!await ecoUser(request,env) : false })
     }
     if (path === 'logout' && request.method === 'POST') {
       if(env.ECOSYSTEM_DB)return json({success:true},200,{'Set-Cookie':await ecoLogout(request,env)})
@@ -383,7 +405,7 @@ async function currentUser(request: Request, env: Env) {
   if(env.ECOSYSTEM_DB)return hubEcoUser(request,env)
   const token = cookie(request, 'daidar_hub_session')
   if (!token) return null
-  const row = await env.DB!.prepare('SELECT u.id,u.email,u.name FROM hub_sessions s JOIN hub_users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at>? AND u.active=1').bind(await hash(token), Date.now()).first<{ id: string; email: string; name: string }>()
+  const row = await env.DB!.prepare('SELECT u.id,u.email,u.name,s.expires_at FROM hub_sessions s JOIN hub_users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at>? AND u.active=1').bind(await hash(token), Date.now()).first<{ id: string; email: string; name: string }>()
   return row
 }
 async function sessionResponse(request: Request, env: Env, userId: string, now: number, linkIdentity=false) {

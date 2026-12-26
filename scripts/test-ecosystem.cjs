@@ -153,8 +153,13 @@ async function test(){
   const signupGoogleUrl=new URL(signupGoogle.headers.get('location'));
   jwt=await new jose.SignJWT({nonce:signupGoogleUrl.searchParams.get('nonce'),email:'quick-store@example.test',email_verified:true}).setProtectedHeader({alg:'RS256',kid:'test-key'}).setIssuer('https://accounts.google.com').setAudience('google-test').setSubject('quick-store-customer').setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const browserGoogle=await rootAuth.onRequest({request:request('hub','/api/ecosystem/google/callback?code=test&state='+signupGoogleUrl.searchParams.get('state'),'GET',undefined,bridgeCookies+'; '+cookie(signupGoogle)),env:hubEnv});
-  assert.equal(browserGoogle.headers.get('location'),'https://hub.example/api/ecosystem/continue');
+  assert.equal(browserGoogle.headers.get('location'),'https://hub.example/en/hub?ecosystem_resume=1');
   const googleSession=cookie(browserGoogle)+'; '+bridgeCookies;
+  const entry=await data(await rootAuth.onRequest({request:request('hub','/api/ecosystem/customer','GET',undefined,googleSession),env:hubEnv}));
+  assert.equal(entry.onboarding.step,1);
+  assert.equal(entry.onboarding.verified,true);
+  const setup=await data(await hub.onRequest({request:request('hub','/api/hub/onboarding','POST',{action:'skip',step:1,activity:'',goals:[],revision:0},googleSession),env:hubEnv}));
+  assert.equal(setup.onboarding.paused,true);
   const browserResume=await rootAuth.onRequest({request:request('hub','/api/ecosystem/continue','GET',undefined,googleSession),env:hubEnv});
   const authorizeUrl=new URL(browserResume.headers.get('location'));
   const authorized=await rootAuth.onRequest({request:request('hub',authorizeUrl.pathname+authorizeUrl.search,'GET',undefined,googleSession),env:hubEnv});

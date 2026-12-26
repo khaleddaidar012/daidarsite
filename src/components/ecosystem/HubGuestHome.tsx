@@ -102,13 +102,13 @@ export function HubGuestHome({
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <a
-                href={storesHref}
+              <Link
+                href={loginHref+'?mode=signup'}
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-6 text-sm font-bold text-[#081525] transition-colors shadow-xs"
               >
-                <span>{text('ابدأ مجانًا (تجربة 14 يومًا)', 'Start Free (14-Day Trial)')}</span>
+                <span>{text('إنشاء حساب مجاني', 'Create free account')}</span>
                 <Arrow className="w-4 h-4" />
-              </a>
+              </Link>
               <Link
                 href={servicesHref}
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] px-5 text-sm font-semibold text-white transition-colors"

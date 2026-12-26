@@ -82,9 +82,12 @@ const entitlements = load('shared/hub-entitlements.ts');
   const visCatalog = registry.resolveUserHubCatalog({ authenticated: false, country: 'EG', nowMs }, 'ar');
   assert.equal(visCatalog.my_services.length, 0);
   assert.ok(visCatalog.discover_services.some((s) => s.key === 'd_tools' && s.allowed === true));
-  assert.ok(!visCatalog.discover_services.some((s) => s.key === 'd_social'), 'coming_soon services must be hidden from visitors');
+  assert.ok(!visCatalog.discover_services.some((s) => s.key === 'd_booking'), 'coming_soon services must be hidden from visitors');
+  assert.equal(registry.canAccessHubService('d_booking', { authenticated: false, nowMs }).reason_code, 'not_ready');
   assert.equal(registry.canAccessHubService('d_flow', { authenticated: false, nowMs }).allowed, false);
-  assert.equal(registry.canAccessHubService('d_social', { authenticated: false, nowMs }).reason_code, 'not_ready');
+  const socialGuest = registry.canAccessHubService('d_social', { authenticated: false, nowMs });
+  assert.equal(socialGuest.allowed, false);
+  assert.equal(socialGuest.reason_code, 'auth_required');
 
   // 2. Authenticated account with NO subscriptions
   const noSubCtx = { authenticated: true, hasStore: false, entitlements: [], country: 'EG', nowMs };
