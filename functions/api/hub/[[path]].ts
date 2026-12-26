@@ -1,3 +1,4 @@
+import { flowConnections } from '../../lib/flow-connections'
 import { enroll, progress, updateProgress } from '../../lib/hub-onboarding'
 import { safeHubReturn } from '../../../shared/hub-navigation'
 import { croPreviewEnv } from '../../../shared/cro-preview'
@@ -238,6 +239,9 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
     }
     const user = await currentUser(request, env)
     if (!user) return json({ error: 'سجل دخولك للمتابعة.' }, 401)
+    if (path === 'flow-connections' && (request.method === 'GET' || request.method === 'POST')) {
+      return await flowConnections(env, user.id, request.method === 'POST' ? await readBody(request) : undefined)
+    }
     if (path.startsWith('download/') && request.method === 'GET') {
       if (!env.HUB_FILES) return json({ error: 'التخزين الخاص غير مضبوط.' }, 503)
       const id = path.slice('download/'.length)
