@@ -249,7 +249,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
 
         <div className="relative z-10 flex flex-col h-full min-h-0">
           {/* Brand Header */}
-          <div className="flex items-center justify-between gap-2 px-4 h-16 border-b border-white/10 shrink-0">
+          <div className={`flex items-center justify-between gap-2 px-4 h-16 border-b border-white/10 shrink-0 ${collapsed ? 'lg:flex-col lg:h-auto lg:py-3 lg:px-0' : ''}`}>
             <a
               href={brandHref}
               onClick={(e) => handleLinkClick(e, brandHref, false)}
@@ -293,6 +293,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
             <button
               type="button"
               onClick={handleToggleCollapse}
+              aria-expanded={!collapsed}
               aria-label={collapsed ? text('توسيع القائمة', 'Expand sidebar') : text('طي القائمة', 'Collapse sidebar')}
               title={collapsed ? text('توسيع القائمة', 'Expand sidebar') : text('طي القائمة', 'Collapse sidebar')}
               className="hidden lg:grid h-8 w-8 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10 hover:text-[#4DD8E8] transition-colors cursor-pointer shrink-0"
@@ -310,9 +311,11 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
                 <div className="relative">
                   <button
                     type="button"
+                    aria-label={currentWorkspaceName}
                     onClick={() => workspaces.length > 0 && setWorkspaceMenuOpen((v) => !v)}
                     className={`w-full flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.06] hover:bg-white/[0.1] px-2.5 py-2 text-start transition-colors ${
                       workspaces.length > 0 ? 'cursor-pointer' : 'cursor-default'
+                    } ${collapsed ? 'lg:justify-center lg:px-0' : ''
                     }`}
                   >
                     {currentWorkspaceLogo ? (
@@ -349,7 +352,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
                   </button>
 
                   {workspaceMenuOpen && workspaces.length > 0 && (
-                    <div className="absolute inset-x-0 top-full mt-1.5 z-50 rounded-xl border border-slate-700 bg-[#0D2137] p-1.5 shadow-xl space-y-1">
+                    <div className={`absolute start-0 top-full mt-1.5 z-50 rounded-xl border border-slate-700 bg-[#0D2137] p-1.5 shadow-xl space-y-1 w-full ${collapsed ? 'lg:w-60' : ''}`}>
                       <span className="block px-2.5 py-1 text-[11px] font-semibold text-slate-400">
                         {text('التبديل بين الأنشطة والخدمات', 'Switch workspace / service')}
                       </span>
@@ -459,7 +462,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
                         href={item.href}
                         target={item.external ? '_blank' : undefined}
                         rel={item.external ? 'noopener noreferrer' : undefined}
-                        title={collapsed ? item.label : undefined}
+                        aria-label={item.label} title={collapsed ? item.label : undefined}
                         aria-current={item.active ? 'page' : undefined}
                         onClick={(e) => handleLinkClick(e, item.href, item.external)}
                         className={baseCls}
@@ -473,7 +476,7 @@ export const DaidarAppShell: React.FC<DaidarAppShellProps> = ({
                     <button
                       key={item.id}
                       type="button"
-                      title={collapsed ? item.label : undefined}
+                      aria-label={item.label} title={collapsed ? item.label : undefined}
                       aria-current={item.active ? 'page' : undefined}
                       onClick={() => {
                         item.onClick?.();

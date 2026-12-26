@@ -854,6 +854,11 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
   };
 
   // Approved Section 16 Merchant Workspace Sidebar (6 Clean Groups)
+  const hubHome = `/${ar ? 'ar' : 'en'}/hub`;
+  const hubLinks = [
+    { id: 'hub', label: text('الرجوع لدعيدر هب', 'Back to Daidar Hub'), icon: Layers, href: hubHome },
+    { id: 'my-services', label: text('خدماتي', 'My Services'), icon: Boxes, href: hubHome + '/my-services' },
+  ];
   const navGroups: AppShellNavGroup[] = store
     ? [
         {
@@ -861,6 +866,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
           label: text('الرئيسية', 'Main'),
           items: [
             { id: 'overview', label: text('لوحة المتجر', 'Overview'), icon: Home, active: tab === 'overview', onClick: () => openTab('overview') },
+            ...hubLinks,
           ],
         },
         {
@@ -900,12 +906,11 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
         },
         {
           id: 'settings-hub',
-          label: text('الإعدادات والمنظومة', 'Settings & Hub'),
+          label: text('الإعدادات', 'Settings'),
           items: [
             { id: 'settings', label: text('إعدادات المتجر والهوية', 'Store & Branding'), icon: Settings, active: tab === 'settings', onClick: () => openTab('settings') },
             { id: 'domains', label: text('الدومين والرابط', 'Domain & QR'), icon: Globe, active: tab === 'domains', onClick: () => openTab('domains') },
             { id: 'subscription', label: text('الاشتراك والباقات', 'Subscription'), icon: CreditCard, active: tab === 'subscription', onClick: () => openTab('subscription') },
-            { id: 'hub', label: text('دعيدر هب', 'Daidar Hub'), icon: Layers, href: `/${ar ? 'ar' : 'en'}/hub` },
           ],
         },
       ]
@@ -915,7 +920,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
           label: text('البدء السريع', 'Getting Started'),
           items: [
             { id: 'overview', label: text('إنشاء المتجر', 'Create Store'), icon: Home, active: true, onClick: () => openTab('overview') },
-            { id: 'hub', label: text('العودة إلى دعيدر هب', 'Back to Daidar Hub'), icon: Layers, href: `/${ar ? 'ar' : 'en'}/hub` },
+            ...hubLinks,
           ],
         },
       ];
@@ -994,7 +999,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
       accountMenuActions={[
         ...(store ? [{ label: text('مشاركة رابط المتجر وQR', 'Share store link & QR'), onClick: () => setIsShareModalOpen(true) }] : []),
         { label: text('الاشتراك والباقات', 'Subscription & Plans'), onClick: () => openTab('subscription') },
-        { label: text('العودة إلى دعيدر هب', 'Open Daidar Hub'), href: `/${ar ? 'ar' : 'en'}/hub` },
+        ...hubLinks.map(({ label, href }) => ({ label, href })),
         { label: text('الدعم الفني', 'Technical Support'), href: support },
       ]}
       headerAction={
