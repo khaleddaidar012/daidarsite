@@ -1,10 +1,11 @@
+import {pending as queued,transfer} from './outbox'
 import {useEffect,useState} from 'react'
 import type {Order,OrderRequest,OrderReply} from '../shared/pos'
 
 const next:Record<string,string[]>={new:['contacted','preparing','cancelled'],contacted:['preparing','cancelled'],preparing:['shipped','delivered','cancelled'],shipped:['delivered','cancelled']}
 const money=(n:number)=>(n/100).toFixed(2)
 const milli=(v:string)=>/^\d+(\.\d{1,3})?$/.test(v)?Math.round(Number(v)*1000):NaN
-export function OrderDesk({id,en,branch,back}:{id:string;en:boolean;branch:string;back:()=>void}){
+export function OrderDesk({id,en,branch,back,shift}:{shift?:string;id:string;en:boolean;branch:string;back:()=>void}){
  const t=(a:string,b:string)=>en?b:a
  const labels:Record<string,string>={new:t('جديد','New'),contacted:t('تم التواصل','Contacted'),preparing:t('قيد التجهيز','Preparing'),shipped:t('تم الشحن','Shipped'),delivered:t('تم التسليم','Delivered'),cancelled:t('ملغي','Cancelled')}
  const [orders,list]=useState<Order[]>([])
@@ -17,7 +18,7 @@ export function OrderDesk({id,en,branch,back}:{id:string;en:boolean;branch:strin
  const [values,edit]=useState<Record<number,string[]>>({})
  const [confirmation,ask]=useState<OrderRequest>()
  const [pending,hold]=useState<OrderRequest>()
- const key='flow.return.'+id
+
  const request=async(b:OrderRequest)=>await window.daidar.inventory.pos(b) as unknown as OrderReply
  const retry=t('تعذر التأكد من النتيجة. أعد المحاولة بنفس المرجع.','Result unknown. Retry with the same reference.')
  async function browse(start:number,order?:Order){
@@ -36,23 +37,43 @@ export function OrderDesk({id,en,branch,back}:{id:string;en:boolean;branch:strin
    finally{wait(false)}
  }
  useEffect(()=>{
-   const saved=localStorage.getItem(key)
-   if(saved)hold(JSON.parse(saved))
+   const saved=queued(id,'refund') as OrderRequest|undefined
+   if(saved)hold(saved)
    else void browse(0)
  },[])
  async function submit(b:OrderRequest){
    if(busy)return
    wait(true);notify('');ask(undefined)
    try{
-     if(b.action==='refund'){localStorage.setItem(key,JSON.stringify(b));hold(b)}
-     const r=await request(b)
-     if(!r.ok&&!['shift_closed','return_conflict','invalid','order_changed','reference_conflict'].includes(r.error||''))throw Error()
-     localStorage.removeItem(key);hold(undefined)
+     if(!navigator.onLine){notify(t('يلزم الاتصال بالإنترنت','Connect to the internet'));return}
+     if(b.action==='refund')hold(b)
+     const r:OrderReply=b.action==='refund'?await transfer(b) as OrderReply:await request(b)
+     if(b.action==='refund'&&queued(id,'refund'))throw Error()
+     hold(undefined)
      await browse(offset)
      notify(r.ok?(b.action==='refund'?t('تم تسجيل المرتجع','Return recorded')+' · '+money(r.amount||0)+' EGP · '+b.token:t('تم تحديث الطلب','Order updated')):
        r.error==='shift_closed'?t('افتح وردية لرد النقدية.','Open a shift to refund cash.'):t('تغيّرت البيانات. راجع الفاتورة مجددًا.','Data changed. Review the invoice again.'))
-   }catch{notify(retry)}finally{wait(false)}
+   }catch{
+     if(b.action==='refund'&&!queued(id,'refund')){hold(undefined);notify(t('راجع مساحة التخزين على الجهاز','Check local storage'))}
+     else notify(retry)
+   }finally{wait(false)}
  }
+ useEffect(()=>{
+   if(!pending||busy)return
+   const resume=async()=>{
+     if(!navigator.onLine)return
+     try{
+       const result=await transfer(pending,true)
+       if(result.ok||!queued(id,'refund')){
+         hold(undefined);await browse(0)
+         notify(result.ok?t('تم تأكيد المرتجع','Refund confirmed'):t('تعارض المرجع. راجع الفاتورة','Reference mismatch, check invoice'))
+       }else if(result.error==='not_recorded')notify(t('المرتجع غير مسجل. راجعه قبل التأكيد.','Refund not recorded. Review before confirming.'))
+     }catch{notify(retry)}
+   }
+   const timer=setInterval(resume,30000)
+   window.addEventListener('online',resume)
+   return ()=>{clearInterval(timer);window.removeEventListener('online',resume)}
+ },[pending,busy])
  const rows=doc?.items||[]
  const lines=rows.map((x,line)=>{
    const qty=milli(values[line]?.[0]||'0'),restock=milli(values[line]?.[1]||'0')
@@ -102,7 +123,7 @@ export function OrderDesk({id,en,branch,back}:{id:string;en:boolean;branch:strin
              }}/></label>)}
          </div>)}</div>
          <small>{t('فقط الكمية الصالحة تعود للمخزن الأصلي.','Only restock quantities return to original stock.')}</small>
-         <button className="primary" disabled={!valid||busy} onClick={()=>ask({...ref,action:'refund',token:'ret-'+crypto.randomUUID(),amount,lines})}>{t('مراجعة الرد','Review refund')} · {money(amount)} EGP</button>
+         <button className="primary" disabled={!valid||busy} onClick={()=>ask({...ref,action:'refund',shift:shift||'',token:'ret-'+crypto.randomUUID(),amount,lines})}>{t('مراجعة الرد','Review refund')} · {money(amount)} EGP</button>
        </>:<>
          <strong>{labels[current.status]||current.status}</strong>
          {next[current.status]?.map(to=><button key={to} onClick={()=>ask({...ref,action:'progress',from:current.status,to})}>{labels[to]}</button>)}

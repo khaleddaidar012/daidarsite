@@ -71,6 +71,7 @@ export async function flowOrders(env:Env,user:string,link:Link,b:Record<string,u
  const replay=(r:{digest:string;amount:number})=>r.digest===digest?json({ok:true,amount:r.amount}):bad('reference_conflict',409)
  const saved=await prior()
  if(saved)return replay(saved)
+ if(b.verifyOnly)return bad('not_recorded',409)
  const seen=new Set<number>(),parts=[]
  let amount=0
  for(const part of b.lines){
@@ -87,7 +88,7 @@ export async function flowOrders(env:Env,user:string,link:Link,b:Record<string,u
  if(b.amount!==amount)return bad('return_conflict',409)
  const cash=doc.method==='cash'&&amount>0
  const shift=cash?await db.prepare('SELECT id FROM flow_shifts WHERE store_id=? AND link=? AND actor=? AND closed_at IS NULL').bind(store,link.id,user).first<{id:string}>():null
- if(cash&&!shift)return bad('shift_closed',409)
+ if(cash&&(!shift||(b.shift!==undefined&&b.shift!==shift.id)))return bad('shift_closed',409)
  try{
    const result=await db.prepare(`INSERT INTO flow_returns(store_id,id,channel,reference,actor,digest,shift,amount,lines)
      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(store_id,id) DO NOTHING RETURNING digest,amount`)

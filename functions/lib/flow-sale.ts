@@ -32,6 +32,11 @@ export async function flowSale(env:Env,user:string,body:Record<string,unknown>) 
   const payload=JSON.stringify(lines.map(({product,variant,qty})=>({product,variant,qty})))
   const digest=await hash(JSON.stringify([user,id,payload]))
   const db=env.ECOSYSTEM_STORE_DB!
+  if(body.verifyOnly){
+    const prior=await db.prepare('SELECT digest FROM flow_stock_sales WHERE store_id=? AND reference=?').bind(link.store_id,reference).first<{digest:string}>()
+    if(!prior)return json({error:'not_recorded'},409)
+    return prior.digest===digest?json({ok:true,replayed:true}):json({error:'reference_conflict'},409)
+  }
   try {
     const inserted=await db.prepare(`INSERT INTO flow_stock_sales(store_id,reference,warehouse_id,actor,digest,lines)
       VALUES(?,?,?,?,?,?) ON CONFLICT(store_id,reference) DO NOTHING RETURNING reference`)

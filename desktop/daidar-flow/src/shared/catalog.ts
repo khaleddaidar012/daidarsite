@@ -5,4 +5,4 @@ export type CatalogRow = {
 export type Catalog = {store:string;rows:CatalogRow[]}
 export type Link = {id:string;label:string}
 export type Preview = {created:number;updated:number;unchanged:number;conflicts:string[];changes:string[];fingerprint:string}
-export type SyncResponse = {links?:Link[];preview?:Preview;error?:string}
+export type SyncResponse = {offline?:boolean;links?:Link[];preview?:Preview;error?:string}

@@ -233,8 +233,8 @@ app
           const catalog=await ecosystemAccount.flowData(id) as import('../shared/catalog').Catalog
           return {preview:inventory().sync(catalog,approval)}
         }
-        const data=await ecosystemAccount.flowData() as {stores:{id:string;name:string}[];history:{id:string;branch:string;store_id:string;closed_at:number|null}[]}
-        return {links:data.history.filter(h=>h.closed_at===null).map(h=>({id:h.id,label:data.stores.find(s=>s.id===h.store_id)?.name+' · '+h.branch}))}
+        const data=await ecosystemAccount.flowData() as {offline?:boolean;stores:{id:string;name:string}[];history:{id:string;branch:string;store_id:string;closed_at:number|null}[]}
+        return {offline:data.offline,links:data.history.filter(h=>h.closed_at===null).map(h=>({id:h.id,label:data.stores.find(s=>s.id===h.store_id)?.name+' · '+h.branch}))}
       }catch(e){
         const code=(e as Error).message
         return {error:code==='stale'?'تغيرت البيانات، أعد المعاينة قبل الحفظ.':code==='413'?'الحد الحالي 5000 صنف ومتغير.':'تعذرت المزامنة. تأكد من تسجيل الدخول واتصال الإنترنت وربط المتجر في هب.'}

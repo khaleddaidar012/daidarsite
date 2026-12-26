@@ -30,3 +30,11 @@
 .posorders b{color:#00617c}
 .poslayout .posreceipt{width:100%;margin:0}
 @media(max-width:850px){.posorders button{grid-template-columns:1fr 1fr}}
+
+.sync-center{margin:10px 0;padding:12px 16px;background:#e0f2f7;border-radius:12px}
+.sync-center summary{cursor:pointer;color:#005a71;font-weight:700}
+.sync-log{max-height:240px;overflow:auto}
+.sync-log article{display:grid;grid-template-columns:1fr auto;gap:4px;padding:12px 0;border-bottom:1px solid #b5d9e3}
+.sync-log :is(small,b){grid-column:1/-1;overflow-wrap:anywhere}
+.sync-log [data-sync=done]{color:#036747}
+.sync-log [data-sync=conflict],.sync-log b{color:#943215}

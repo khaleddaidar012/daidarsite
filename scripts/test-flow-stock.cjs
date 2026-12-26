@@ -105,6 +105,8 @@ async function testPos(store,access,json,stock){
  assert.equal(state.items.length,2)
  const sale={shift,reference:'pos-'+crypto.randomUUID(),discount:45,paid:500,method:'cash',
  lines:[{variant:'v',qty:2000,price:100},{variant:'blue',qty:1000,price:250}]}
+ const verify=()=>call('verify',{operation:{id:'link',action:'checkout',...sale}})
+ assert.equal((await (await verify()).json()).error,'not_recorded')
  const check=(extra={})=>call('checkout',{...sale,...extra})
  assert.equal((await call('checkout',sale,'another')).status,403)
  assert.equal((await check()).status,409)
@@ -114,6 +116,7 @@ async function testPos(store,access,json,stock){
  assert.equal((await check({paid:1})).status,400)
  assert.equal((await check({lines:[{variant:'v',qty:1000,price:1}]})).status,409)
  assert.equal((await check()).status,200)
+ assert.equal((await verify()).status,200)
  assert.equal((await check()).status,200)
  assert.equal((await check({paid:600})).status,409)
  assert.equal(db.prepare('SELECT count(*) n FROM flow_receipts').get().n,1)
@@ -134,12 +137,16 @@ async function testReturns(call,sale,card){
  const ref={channel:'pos',reference:sale.reference}
  const invoice=await (await call('invoice',ref)).json()
  assert.deepEqual(invoice.items.map(x=>x.net),[180,225])
- const first={...ref,token:'ret-'+crypto.randomUUID(),amount:90,lines:[{line:0,previous:0,qty:1000,restock:1000}]}
+ const first={...ref,shift:undefined,token:'ret-'+crypto.randomUUID(),amount:90,lines:[{line:0,previous:0,qty:1000,restock:1000}]}
  assert.equal((await call('refund',first)).status,409)
  await call('open',{amount:1000})
  const before=balance()[0]
+ const verifyRefund=()=>call('verify',{operation:{...first,id:'link',action:'refund'}})
+ assert.equal((await (await verifyRefund()).json()).error,'not_recorded')
+ assert.equal((await call('refund',{...first,shift:'other'})).status,409)
  assert.equal((await call('refund',first)).status,200)
  assert.equal((await call('refund',first)).status,200)
+ assert.equal((await verifyRefund()).status,200)
  assert.equal(balance()[0],before+1000)
  assert.equal((await call('refund',{...first,amount:91})).status,409)
  const rest={...ref,token:'ret-'+crypto.randomUUID(),amount:315,lines:[{line:0,previous:1000,qty:1000,restock:0},{line:1,previous:0,qty:1000,restock:1000}]}

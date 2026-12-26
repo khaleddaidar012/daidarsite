@@ -6,6 +6,12 @@ import { flowSale } from './flow-sale'
 const money=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=1e12
 type Receipt={digest:string;lines:string;shift:string}
 export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
+  if(b.action==='verify'){
+    const op=b.operation as Record<string,unknown>
+    if(!op||op.id!==b.id||!['sale','checkout','refund'].includes(String(op.action)))return json({error:'invalid'},400)
+    b={...op,verifyOnly:true}
+    if(op.action==='sale')return flowSale(env,user,b)
+  }
   const access=await flowConnections(env,user)
   if(!access.ok)return access
   const {history}=await access.json() as {history:{id:string;store_id:string;warehouse_id:string|null;closed_at:number|null}[]}
@@ -46,6 +52,7 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   const replay=(r:Receipt)=>r.digest===digest?json({ok:true,receipt:r}):bad('reference_conflict',409)
   const previous=await prior()
   if(previous)return replay(previous)
+  if(b.verifyOnly)return bad('not_recorded',409)
   const ids=lines.map(l=>l?.variant)
   if(new Set(ids).size!==lines.length||ids.some(id=>typeof id!=='string'))return bad()
   const prices=await db.prepare(`SELECT v.id,v.product_id,p.name,v.name AS label,coalesce(v.sale_price_minor,round(p.price*100)) AS price
