@@ -1,4 +1,10 @@
 'use client'
+import {
+  ShiftManager,
+  PaperSettings,
+  Ticket,
+  type Settings,
+} from './FlowSettings'
 import { useState, useEffect } from 'react'
 import {
   ShoppingCart,
@@ -29,7 +35,7 @@ type Stock = {
   price: number
 }
 type Line = { variant: string; qty: number; price: number }
-type Receipt = {
+export type Receipt = {
   reference: string
   lines: string
   subtotal: number
@@ -38,9 +44,15 @@ type Receipt = {
   created_at: string
   method: string
 }
-type Till = {
+type Till = Settings & {
   max: number
-  shift?: { id: string; closed_at: string | null; balance: number }
+  shift?: {
+    plan_id: string | null
+    plan_name: string | null
+    id: string
+    closed_at: string | null
+    balance: number
+  }
   items: Stock[]
   last?: Receipt
 }
@@ -94,8 +106,57 @@ export default function WebPOS({ ar }: { ar: boolean }) {
   const [receipt, setReceipt] = useState<Receipt>(),
     [adding, setAdding] = useState(false),
     [closing, setClosing] = useState(false)
+  const [choice, choose] = useState('')
+  const [width, setWidth] = useState(58)
+  const printKey = 'flow-paper-' + id
+  useEffect(() => {
+    try {
+      const n = Number(localStorage.getItem(printKey))
+      setWidth(Number.isInteger(n) && n >= 40 && n <= 112 ? n : 58)
+    } catch {
+      setWidth(58)
+    }
+  }, [printKey])
   const branch = links.find((l) => l.id === id)
   const open = till?.shift && !till.shift.closed_at
+  const plan = till?.plans.find(
+    (p) => p.id === (open ? till?.shift?.plan_id : choice),
+  )
+  const shiftMessages: Record<string, string> = {
+    shift_invalid: t(
+      'راجع الاسم والمواعيد. لازم وقت البداية والنهاية يكونوا مختلفين.',
+      'Check the name and times. Start and end must differ.',
+    ),
+    shift_hours: t(
+      'خارج موعد الوردية. راجع الجدول وأقفل أي وردية منتهية.',
+      'Outside shift hours. Close any expired shift.',
+    ),
+    shift_password: t(
+      'كلمة مرور الوردية غير صحيحة.',
+      'Incorrect shift password.',
+    ),
+    shift_select: t('اختار وردية من الجدول.', 'Select a shift.'),
+    shift_wait: t(
+      'انتظر دقيقة قبل إعادة المحاولة.',
+      'Try again in one minute.',
+    ),
+    shift_length: t(
+      'اكتب كلمة مرور من ٦ أحرف على الأقل للحماية.',
+      'Use at least six characters for protection.',
+    ),
+    shift_changed: t(
+      'حدّث الجدول وأقفل أي وردية مفتوحة قبل التعديل.',
+      'Refresh and close any open shift before editing.',
+    ),
+    shift_overlap: t(
+      'الاسم مكرر أو المواعيد متداخلة.',
+      'Duplicate name or overlapping hours.',
+    ),
+    already_open: t(
+      'الوردية مفتوحة بالفعل. حدّث البيانات.',
+      'Shift already open. Refresh.',
+    ),
+  }
   const [rebate, setRebate] = useState('')
   const [percent, setPercent] = useState(false)
   const subtotal = cart.reduce(
@@ -120,6 +181,10 @@ export default function WebPOS({ ar }: { ar: boolean }) {
       await fn()
     } catch (e) {
       const msg = e instanceof Error ? e.message : ''
+      if (Object.hasOwn(shiftMessages, msg)) {
+        setError(shiftMessages[msg])
+        return
+      }
       setError(
         msg === 'discount_denied'
           ? t(
@@ -170,6 +235,11 @@ export default function WebPOS({ ar }: { ar: boolean }) {
     setPending(saved ? JSON.parse(saved) : undefined)
     const state = await api('hub/flow-pos', { action: 'state', id: link.id })
     setTill(state)
+    choose(
+      state.plans.find((p: Settings['plans'][number]) => p.available)?.id ||
+        state.plans[0]?.id ||
+        '',
+    )
     const options = await api('hub/flow-setup', {
       action: 'choices',
       id: link.id,
@@ -224,6 +294,7 @@ export default function WebPOS({ ar }: { ar: boolean }) {
           'price_changed',
           'flow_stock_unavailable',
           'shift_closed',
+          'shift_hours',
           'forbidden',
         ].includes(e.message)
       )
@@ -361,6 +432,36 @@ export default function WebPOS({ ar }: { ar: boolean }) {
       )}
       {branch?.warehouse_id && till && (
         <>
+          <div className="grid items-start gap-3 lg:grid-cols-2">
+            <ShiftManager
+              key={id}
+              data={till}
+              open={!!open}
+              busy={busy || !!pending}
+              t={t}
+              save={(payload) =>
+                run(async () => {
+                  await api('hub/flow-pos', { id, ...payload })
+                  await load()
+                  setInfo(t('تم تحديث جدول الورديات', 'Schedule updated'))
+                })
+              }
+            />
+            <PaperSettings
+              width={width}
+              t={t}
+              setWidth={(n) => {
+                setWidth(n)
+                try {
+                  localStorage.setItem(printKey, String(n))
+                } catch {
+                  setError(
+                    t('تعذر حفظ المقاس على الجهاز', 'Unable to save locally'),
+                  )
+                }
+              }}
+            />
+          </div>
           {pending ? (
             <button
               disabled={busy}
@@ -380,12 +481,17 @@ export default function WebPOS({ ar }: { ar: boolean }) {
                   className={card + ' flex flex-wrap items-end gap-3'}
                   onSubmit={(e) => {
                     e.preventDefault()
+                    const password = new FormData(e.currentTarget).get(
+                      'shiftPassword',
+                    )
                     const amount = Math.round(
                       Number(new FormData(e.currentTarget).get('amount')) * 100,
                     )
                     void run(async () => {
                       const r = await api('hub/flow-pos', {
                         id,
+                        plan: plan?.id,
+                        password,
                         action: closing ? 'close' : 'open',
                         amount,
                         shift: till.shift?.id,
@@ -415,6 +521,36 @@ export default function WebPOS({ ar }: { ar: boolean }) {
                         )}
                       </p>
                     </div>
+                  )}
+                  {!open && till.plans.length > 0 && (
+                    <label className="min-w-44 flex-1">
+                      {t('الوردية', 'Shift')}
+                      <select
+                        className={field}
+                        value={choice}
+                        onChange={(e) => choose(e.target.value)}
+                      >
+                        {till.plans.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} · {p.start} – {p.end}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {(closing ? plan?.lockClose : plan?.lockOpen) && (
+                    <label className="min-w-44 flex-1">
+                      {t('كلمة مرور الوردية', 'Shift password')}
+                      <input
+                        className={field}
+                        key={plan?.id}
+                        name="shiftPassword"
+                        type="password"
+                        autoComplete="off"
+                        required
+                        maxLength={128}
+                      />
+                    </label>
                   )}
                   <label className="flex-1 space-y-2 min-w-44">
                     <strong>
@@ -448,7 +584,13 @@ export default function WebPOS({ ar }: { ar: boolean }) {
                   }
                 >
                   <strong className="text-emerald-700 dark:text-emerald-300">
-                    {t('● الوردية مفتوحة', '● Shift open')}
+                    {t('● الوردية مفتوحة', '● Shift open')}{' '}
+                    {till.shift?.plan_name}{' '}
+                    {plan && (
+                      <bdi>
+                        {plan.start} – {plan.end}
+                      </bdi>
+                    )}
                   </strong>
                   <span>
                     {t('رصيد الدرج المتوقع', 'Expected cash')} ·{' '}
@@ -821,32 +963,14 @@ export default function WebPOS({ ar }: { ar: boolean }) {
               <h2 className="font-black">
                 {t('تم حفظ الفاتورة', 'Receipt saved')} · {branch.branch}
               </h2>
-              <p className="break-all">{receipt.reference}</p>
-              {(
-                JSON.parse(receipt.lines) as (Line & {
-                  name: string
-                  label: string
-                  total: number
-                })[]
-              ).map((l) => (
-                <p key={l.variant}>
-                  {l.name} {l.label} × {l.qty / 1000} · {money(l.total)}
-                </p>
-              ))}
-              {receipt.discount > 0 && (
-                <p>
-                  {t('الخصم', 'Discount')} · {money(receipt.discount)}
-                </p>
-              )}
-              <p>
-                {t('المستلم', 'Received')} · {money(receipt.paid)} —{' '}
-                {t('الباقي', 'Change')} ·{' '}
-                {money(receipt.paid - receipt.subtotal + receipt.discount)}
-              </p>
-              <strong>
-                {t('الإجمالي', 'Total')} ·{' '}
-                {money(receipt.subtotal - receipt.discount)}
-              </strong>
+              <Ticket
+                ar={ar}
+                t={t}
+                width={width}
+                receipt={receipt}
+                branch={branch.branch}
+                shop={till.shop}
+              />
               <button
                 className="mx-4 underline"
                 onClick={() => setReceipt(undefined)}

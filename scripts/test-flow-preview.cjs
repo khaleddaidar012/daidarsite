@@ -74,7 +74,20 @@ async function run(){
  const id=(await api(link)).history[0].id
  assert.equal((await api('hub/flow-catalog?id='+id)).rows[0].barcode,'0001')
  const pos=(action,data={},status=200)=>api('hub/flow-pos',{action,id,...data},status)
- await pos('open',{amount:1000})
+ const password=randomUUID()
+ const hh=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',hourCycle:'h23'}).format(Date.now()))
+ const clock=offset=>String((hh+offset+24)%24).padStart(2,'0')+':00'
+ const schedule={revision:'',name:'Day',start:clock(-2),end:clock(2),lockOpen:true,lockClose:true,newPassword:password}
+ await pos('schedule',schedule)
+ const configured=await pos('state'),plan=configured.plans[0].id
+ assert.ok(!JSON.stringify(configured).includes(password)&&!('secret' in configured.plans[0]))
+ assert.equal((await pos('schedule',{...schedule,revision:configured.revision,name:'Overlap'},409)).error,'shift_overlap')
+ await pos('schedule',{...schedule,revision:configured.revision,name:'Later',start:clock(3),end:clock(4),lockOpen:false,lockClose:false})
+ const later=(await pos('state')).plans.find(p=>p.name==='Later')
+ assert.equal((await pos('open',{amount:0,plan:later.id},409)).error,'shift_hours')
+ await pos('open',{amount:0},409)
+ await pos('open',{amount:0,password:'incorrect',plan},409)
+ await pos('open',{amount:1000,password,plan})
  const shift=(await pos('state')).shift.id
  const sale={shift,method:'cash',paid:4000,discount:0,reference:'pos-'+randomUUID(),lines:[{variant:'v',qty:2000,price:2000}]}
  await pos('checkout',sale)
@@ -87,7 +100,13 @@ async function run(){
  const report=await pos('report')
  assert.deepEqual([report.net,report.cash,report.profit],[2000,2000,1000])
  assert.equal((await pos('state')).items[0].available,4000)
- assert.equal((await pos('close',{shift,amount:3000})).expected,3000)
+ await pos('close',{shift,amount:3000,password:'wrong'},409)
+ assert.equal((await pos('close',{shift,amount:3000,password})).expected,3000)
+ const updated=await pos('state')
+ await pos('schedule',{revision:updated.revision,plan,remove:true,password:'wrong'},409)
+ await pos('schedule',{revision:updated.revision,plan,remove:true,password})
+ await pos('schedule',{revision:(await pos('state')).revision,plan:later.id,remove:true})
+ console.log('PASS scheduled shifts, hours, password checks, overlap, deletion and privacy')
  const basket={store_id:'s',customer_name:'Test buyer',customer_phone:'01000000000',customer_address:'Preview',items:[{product:{id:'p'},quantity:2}],client_request_id:'ordreq-12345678-abcd-4fe'}
  await api('store/orders',{...basket,client_request_id:'invalid key'},400,'')
  const order=await api('store/orders',basket,200,'')
@@ -199,10 +218,39 @@ async function browserTest(active=false){
      console.log('PASS single shell and history without document reload')
      await page.getByRole('button',{name:'تأكيد البيع النقدي'}).click()
      await page.getByText(/تم حفظ الفاتورة/).waitFor()
+     await page.locator('summary').filter({hasText:'إعدادات الطباعة'}).click()
+     const ticket=page.locator('article.ticket')
+     await ticket.getByText('Powered by Daidar Hub').waitFor()
+     assert.match(await ticket.innerText(),/Preview/)
+     assert.doesNotMatch(await ticket.innerText(),/NaN/)
+     for(const width of [80,58]){
+       await page.getByRole('button',{name:width+' mm',exact:true}).click()
+       assert.equal(await ticket.evaluate(n=>n.style.width),width+'mm')
+     }
+     await page.evaluate(()=>{
+       const original=document.body.appendChild.bind(document.body)
+       document.body.appendChild=function(el){
+         const node=original(el)
+         if(el.tagName==='IFRAME')el.contentWindow.print=()=>{window.printed=el.contentDocument.body.innerText}
+         return node
+       }
+     })
+     await page.getByRole('button',{name:/طباعة الفاتورة/}).click()
+     await page.waitForFunction(()=>window.printed?.includes('Powered by Daidar Hub'))
+     assert.doesNotMatch(await page.evaluate(()=>window.printed),/إدارة الورديات/)
      await page.getByRole('button',{name:'إقفال الوردية'}).click()
      await page.locator('input[name=amount]').fill('28')
      await page.getByRole('button',{name:'تأكيد الإقفال'}).click()
      await page.getByText(/فرق الدرج 0.00/).waitFor()
+     await page.locator('summary').filter({hasText:'إدارة الورديات'}).click()
+     await page.getByRole('button',{name:/إضافة وردية/}).click()
+     await page.getByLabel('اسم الوردية').fill('Morning')
+     await page.locator('[name=lockOpen]').check()
+     await page.locator('[name=newPassword]').fill(randomUUID())
+     await page.getByRole('button',{name:'حفظ الوردية'}).click()
+     await page.getByText('تم تحديث جدول الورديات').waitFor()
+     await page.locator('input[name=shiftPassword]').waitFor()
+     console.log('PASS shift editor, password control, receipt sizes and isolated print document')
      await page.setViewportSize({width:390,height:844})
      await page.goto(site.origin+'/en/hub/systems',{waitUntil:'domcontentloaded',timeout:45000})
      await page.getByRole('button',{name:'Open shift'}).waitFor()

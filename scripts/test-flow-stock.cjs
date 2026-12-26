@@ -13,7 +13,7 @@ function sale(ref,qty=1000,more=[]){
 const update=(id,status)=>db.prepare('UPDATE orders SET status=? WHERE id=?').run(status,id)
 const balance=()=>Object.values(db.prepare("SELECT on_hand_milli,reserved_milli,stock_value_minor FROM inventory_items WHERE id='i'").get())
 async function run(){
- for(const name of ['0001_initial_schema','0011_inventory_foundation','0035_flow_stock','0036_flow_pos','0037_flow_returns']) db.exec(fs.readFileSync('matjari/migrations/'+name+'.sql','utf8'))
+ for(const name of ['0001_initial_schema','0011_inventory_foundation','0035_flow_stock','0036_flow_pos','0037_flow_returns','0038_flow_schedule']) db.exec(fs.readFileSync('matjari/migrations/'+name+'.sql','utf8'))
  db.exec(`
  INSERT INTO stores(id,name,activity_type) VALUES('s','Store','general');
  INSERT INTO products(id,store_id,name,price,image_data) VALUES('p','s','item',1,'');
@@ -94,6 +94,14 @@ async function testPos(store,access,json,stock){
  const {dayStart}=deps['./flow-report']
  assert.equal(dayStart('2026-01-02'),'2026-01-01 22:00:00')
  assert.equal(dayStart('2026-07-02'),'2026-07-01 21:00:00')
+ deps['./flow-schedule']={}
+ new Function('require','exports',ts.transpileModule(fs.readFileSync('functions/lib/flow-schedule.ts','utf8'),{
+   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+ }).outputText)(name=>deps[name],deps['./flow-schedule'])
+ const {windowDay}=deps['./flow-schedule']
+ const night={start:'22:00',end:'06:00'}
+ assert.equal(windowDay(night,Date.parse('2026-01-01T23:00Z')),'2026-01-01')
+ assert.equal(windowDay(night,Date.parse('2026-01-02T04:00Z')),null)
  deps['./flow-orders']={}
  new Function('require','exports',ts.transpileModule(fs.readFileSync('functions/lib/flow-orders.ts','utf8'),{
    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
