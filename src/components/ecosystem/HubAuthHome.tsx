@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  ChevronDown,
   ArrowLeft,
   ArrowRight,
   ExternalLink,
@@ -163,11 +164,10 @@ export function HubAuthHome({
                       </span>
                       <div className="min-w-0">
                         <h3 className="text-lg font-bold text-[#081525] dark:text-white truncate">
-                          {svc.title}
+                          {svc.system === 'flow' ? text('دعيدر فلو', 'Daidar Flow') : svc.title}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {isStore ? 'D Store' : 'D Flow'} · {formatPlan(svc.plan)}
-                          {svc.activity ? ` · ${svc.activity}` : ''}
+                          {isStore ? text('المتجر الإلكتروني', 'Online store') : svc.system === 'flow' ? <>{text('دعيدر فلو', 'Daidar Flow')} · <bdi dir="ltr">d_flow</bdi></> : formatPlan(svc.plan)}
                         </p>
                       </div>
                     </div>
@@ -189,8 +189,8 @@ export function HubAuthHome({
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <p className="text-xs font-semibold text-[#081525] dark:text-white truncate">
-                        {svc.offline
-                          ? text('يعمل عبر برنامج دعيدر فلو المثبّت على جهازك', 'Runs via D Flow desktop app on your PC')
+                        {svc.system === 'flow'
+                          ? text('نقطة البيع والمخزون والفواتير من المتصفح', 'Browser POS, inventory and receipts')
                           : svc.preview_url
                           ? svc.preview_url.replace(/^https?:\/\//, '')
                           : text('متصل بحسابك الموحد في دعيدر هب', 'Connected to your unified Daidar Hub account')}
@@ -221,7 +221,11 @@ export function HubAuthHome({
                           <span>{text('معاينة المتجر', 'Preview Store')}</span>
                         </a>
                       )}
-                      {isStore && svc.can_access ? (
+                      {svc.system === 'flow' && svc.status === 'active' ? (
+                        <a href={systemsHref} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-4 text-sm font-bold text-[#081525]">
+                          {text('فتح الكاشير', 'Open POS')} <Arrow className="h-4 w-4" />
+                        </a>
+                      ) : isStore && svc.can_access ? (
                         <a
                           href={storeAccessHref}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-4 text-xs sm:text-sm font-bold text-[#081525] transition-colors"
@@ -336,19 +340,13 @@ export function HubAuthHome({
       </section>
 
       {/* ── SECTION 3: EXPLORE DAIDAR SERVICES (Design 013 Compact Filterable Grid) ── */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-bold text-[#081525] dark:text-white">
-              {text('استكشف خدمات دعيدر', 'Explore Daidar Services')}
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-              {text(
-                'دليل الخدمات المتاحة والقادمة — مع تمييز واضح بين المفعّل والمتاح وبانتظار التكامل.',
-                'Available and upcoming modules — clearly distinguishing active, live, beta, and pending items.'
-              )}
-            </p>
-          </div>
+      <details className="group rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#1E3A5F] dark:bg-[#0D1E33]" open={!!searchQuery.trim()}>
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-lg focus-visible:outline-cyan-500 [&::-webkit-details-marker]:hidden">
+          <span className="text-lg font-bold text-[#081525] dark:text-white">{text('استكشف خدمات دعيدر','Explore Daidar Services')}</span>
+          <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-900">{catalogServices.length}</span>
+          <ChevronDown aria-hidden className="ms-auto h-5 w-5 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="mt-4 mb-4 border-t border-slate-200 pt-4 dark:border-slate-700">
           <FilterPills
             activeId={activeGroup}
             onChange={(id) => setActiveGroup(id as CompactGroupId)}
@@ -417,7 +415,7 @@ export function HubAuthHome({
           <Megaphone />
           {otherServicesHref}
         </span>
-      </section>
+      </details>
     </div>
   );
 }

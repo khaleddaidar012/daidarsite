@@ -39,6 +39,7 @@ type Receipt = {
   method: string
 }
 type Till = {
+  max: number
   shift?: { id: string; closed_at: string | null; balance: number }
   items: Stock[]
   last?: Receipt
@@ -50,7 +51,7 @@ type Sale = {
   lines: Line[]
   reference: string
   method: 'cash'
-  discount: 0
+  discount: number
   paid: number
 }
 async function api(path: string, body?: object) {
@@ -95,10 +96,21 @@ export default function WebPOS({ ar }: { ar: boolean }) {
     [closing, setClosing] = useState(false)
   const branch = links.find((l) => l.id === id)
   const open = till?.shift && !till.shift.closed_at
-  const total = cart.reduce(
+  const [rebate, setRebate] = useState('')
+  const [percent, setPercent] = useState(false)
+  const subtotal = cart.reduce(
     (a, l) => a + Math.round((l.qty * l.price) / 1000),
     0,
   )
+  const limit = till?.max || 0
+  const units = Math.round(Number(rebate) * 100)
+  const discount = percent ? Math.floor((subtotal * units) / 10000) : units
+  const invalidDiscount =
+    !Number.isSafeInteger(units) ||
+    units < 0 ||
+    (percent && units > limit * 100) ||
+    discount * 100 > subtotal * limit
+  const total = subtotal - (invalidDiscount ? 0 : discount)
   const paid = cash ? Math.round(Number(cash) * 100) : total
   async function run(fn: () => Promise<void>) {
     setBusy(true)
@@ -109,22 +121,27 @@ export default function WebPOS({ ar }: { ar: boolean }) {
     } catch (e) {
       const msg = e instanceof Error ? e.message : ''
       setError(
-        msg === 'conflict'
+        msg === 'discount_denied'
           ? t(
-              'راجع الباركود والرصيد ثم حدّث البيانات.',
-              'Check barcode and stock, then refresh.',
+              'تغيّرت صلاحية الخصم. راجع الفاتورة وأعد المحاولة.',
+              'Discount permission changed. Review the sale.',
             )
-          : msg === 'price_changed' || msg === 'flow_stock_unavailable'
+          : msg === 'conflict'
             ? t(
-                'تغير السعر أو الرصيد. حدّث الأصناف وأعد الاختيار.',
-                'Price or stock changed. Refresh and reselect.',
+                'راجع الباركود والرصيد ثم حدّث البيانات.',
+                'Check barcode and stock, then refresh.',
               )
-            : msg === 'disabled'
-              ? t('تتبّع المخزون معطل في المتجر.', 'Stock tracking disabled.')
-              : t(
-                  'تعذّر إتمام العملية. راجع الاتصال وحدّث البيانات.',
-                  'Could not complete. Check your connection and refresh.',
-                ),
+            : msg === 'price_changed' || msg === 'flow_stock_unavailable'
+              ? t(
+                  'تغير السعر أو الرصيد. حدّث الأصناف وأعد الاختيار.',
+                  'Price or stock changed. Refresh and reselect.',
+                )
+              : msg === 'disabled'
+                ? t('تتبّع المخزون معطل في المتجر.', 'Stock tracking disabled.')
+                : t(
+                    'تعذّر إتمام العملية. راجع الاتصال وحدّث البيانات.',
+                    'Could not complete. Check your connection and refresh.',
+                  ),
       )
     } finally {
       setBusy(false)
@@ -139,8 +156,9 @@ export default function WebPOS({ ar }: { ar: boolean }) {
     select(link?.id || '')
     setReady(true)
     if (link?.id !== id) {
-      setCart([])
+      setRebate('')
       setCash('')
+      setCart([])
       setReceipt(undefined)
       setClosing(false)
       setAdding(false)
@@ -167,6 +185,10 @@ export default function WebPOS({ ar }: { ar: boolean }) {
       return setError(t('الكمية أكبر من المتاح', 'Insufficient stock'))
     setError('')
     setReceipt(undefined)
+    if (qty <= 0 && cart.length === 1) {
+      setRebate('')
+      setCash('')
+    }
     setCart([
       ...cart.filter((l) => l.variant !== item.variant),
       ...(qty > 0 ? [{ variant: item.variant, qty, price: item.price }] : []),
@@ -180,7 +202,7 @@ export default function WebPOS({ ar }: { ar: boolean }) {
       lines: cart,
       method: 'cash',
       paid,
-      discount: 0,
+      discount,
       reference: 'pos-' + crypto.randomUUID(),
     }
     const key = 'sale-' + id
@@ -189,13 +211,15 @@ export default function WebPOS({ ar }: { ar: boolean }) {
     try {
       const result = await api('hub/flow-pos', op)
       setReceipt(result.receipt)
-      setCart([])
+      setRebate('')
       setCash('')
+      setCart([])
       search('')
     } catch (e) {
       if (
         !(e instanceof Error) ||
         ![
+          'discount_denied',
           'invalid',
           'price_changed',
           'flow_stock_unavailable',
@@ -206,6 +230,8 @@ export default function WebPOS({ ar }: { ar: boolean }) {
         throw e
       sessionStorage.removeItem(key)
       setPending(undefined)
+      setRebate('')
+      setCash('')
       setCart([])
       await load()
       throw e
@@ -374,6 +400,22 @@ export default function WebPOS({ ar }: { ar: boolean }) {
                     })
                   }}
                 >
+                  {!closing && (
+                    <div className="w-full rounded-xl bg-cyan-50 p-3 text-sm text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100">
+                      <strong>
+                        {t(
+                          'ابدأ البيع بفتح الوردية',
+                          'Open a shift to start selling',
+                        )}
+                      </strong>
+                      <p>
+                        {t(
+                          'اكتب النقدية الموجودة في الدرج فقط. لو الدرج فاضي سيبها صفر، وبعد الفتح اختار صنف أو امسح الباركود.',
+                          'Enter the cash already in the drawer, or leave zero. Then select a product or scan its barcode.',
+                        )}
+                      </p>
+                    </div>
+                  )}
                   <label className="flex-1 space-y-2 min-w-44">
                     <strong>
                       {closing
@@ -382,6 +424,7 @@ export default function WebPOS({ ar }: { ar: boolean }) {
                     </strong>
                     <input
                       name="amount"
+                      defaultValue={closing ? undefined : 0}
                       className={field}
                       type="number"
                       required
@@ -398,6 +441,21 @@ export default function WebPOS({ ar }: { ar: boolean }) {
                 </form>
               )}
 
+              {open && !closing && (
+                <div
+                  className={
+                    card + ' flex flex-wrap items-center justify-between gap-2'
+                  }
+                >
+                  <strong className="text-emerald-700 dark:text-emerald-300">
+                    {t('● الوردية مفتوحة', '● Shift open')}
+                  </strong>
+                  <span>
+                    {t('رصيد الدرج المتوقع', 'Expected cash')} ·{' '}
+                    {money(till.shift!.balance)}
+                  </span>
+                </div>
+              )}
               <div className="grid items-start gap-4 lg:grid-cols-[1fr_340px]">
                 <section className={card + ' min-w-0 space-y-4'}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -636,7 +694,71 @@ export default function WebPOS({ ar }: { ar: boolean }) {
                       </div>
                     )
                   })}
-                  <strong className="flex justify-between text-lg">
+                  {!!cart.length && (
+                    <div className="space-y-2 border-t border-slate-200 pt-3">
+                      <div className="flex justify-between">
+                        <span>{t('قبل الخصم', 'Subtotal')}</span>
+                        {money(subtotal)}
+                      </div>
+                      {limit > 0 ? (
+                        <>
+                          <label htmlFor="invoice-discount">
+                            {t('خصم الفاتورة', 'Invoice discount')} ·{' '}
+                            {t('حتى', 'Up to')} {limit}%
+                          </label>
+                          <div className="flex gap-2">
+                            <input
+                              id="invoice-discount"
+                              className={field}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="0"
+                              value={rebate}
+                              onChange={(e) => setRebate(e.target.value)}
+                              disabled={busy}
+                            />
+                            <select
+                              aria-label={t('نوع الخصم', 'Discount type')}
+                              className="rounded-xl border bg-transparent px-3"
+                              value={percent ? 'percent' : 'amount'}
+                              disabled={busy}
+                              onChange={(e) => {
+                                setPercent(e.target.value === 'percent')
+                                setRebate('')
+                              }}
+                            >
+                              <option value="amount">{t('ج.م', 'EGP')}</option>
+                              <option value="percent">%</option>
+                            </select>
+                          </div>
+                          {invalidDiscount ? (
+                            <p role="alert" className="text-red-600">
+                              {t(
+                                'راجع حد الخصم المسموح',
+                                'Check the discount limit',
+                              )}
+                            </p>
+                          ) : (
+                            discount > 0 && (
+                              <p>
+                                {t('قيمة الخصم', 'Discount')} ·{' '}
+                                {money(discount)}
+                              </p>
+                            )
+                          )}
+                        </>
+                      ) : (
+                        <small>
+                          {t(
+                            'الخصم غير مفعّل لهذا الحساب',
+                            'Discounts are disabled for this account',
+                          )}
+                        </small>
+                      )}
+                    </div>
+                  )}
+                  <strong className="flex justify-between rounded-xl bg-cyan-50 p-3 text-lg text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100">
                     {t('الإجمالي', 'Total')}
                     <span>{money(total)}</span>
                   </strong>
@@ -652,14 +774,30 @@ export default function WebPOS({ ar }: { ar: boolean }) {
                       onChange={(e) => setCash(e.target.value)}
                     />
                   </label>
+                  {cash && (
+                    <button
+                      className="text-sm underline"
+                      onClick={() => setCash('')}
+                    >
+                      {t('استلام المبلغ بالضبط', 'Use exact cash')}
+                    </button>
+                  )}
                   <p>
-                    {t('الباقي ', 'Change ')}
-                    {money(Math.max(0, paid - total))}
+                    {paid < total
+                      ? t('المتبقي للدفع ', 'Still due ')
+                      : t('الباقي ', 'Change ')}
+                    {money(Math.abs(paid - total))}
                   </p>
                   <button
                     className={primary + ' w-full'}
                     disabled={
-                      busy || !cart.length || !open || closing || paid < total
+                      busy ||
+                      !cart.length ||
+                      !open ||
+                      closing ||
+                      invalidDiscount ||
+                      !Number.isSafeInteger(paid) ||
+                      paid < total
                     }
                     onClick={() => void run(sell)}
                   >
@@ -695,7 +833,20 @@ export default function WebPOS({ ar }: { ar: boolean }) {
                   {l.name} {l.label} × {l.qty / 1000} · {money(l.total)}
                 </p>
               ))}
-              <strong>{money(receipt.subtotal - receipt.discount)}</strong>
+              {receipt.discount > 0 && (
+                <p>
+                  {t('الخصم', 'Discount')} · {money(receipt.discount)}
+                </p>
+              )}
+              <p>
+                {t('المستلم', 'Received')} · {money(receipt.paid)} —{' '}
+                {t('الباقي', 'Change')} ·{' '}
+                {money(receipt.paid - receipt.subtotal + receipt.discount)}
+              </p>
+              <strong>
+                {t('الإجمالي', 'Total')} ·{' '}
+                {money(receipt.subtotal - receipt.discount)}
+              </strong>
               <button
                 className="mx-4 underline"
                 onClick={() => setReceipt(undefined)}

@@ -335,8 +335,7 @@ export function HubMyServices({
                       <StatusBadge label={formatStatus(s.status)} tone={getTone(s.status)} withDot />
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {isStore ? 'D Store' : 'D Flow'} · {formatPlan(s.plan)}
-                      {s.activity ? ` · ${s.activity}` : ''}
+                      {isStore ? text('المتجر الإلكتروني', 'Online store') : s.system === 'flow' ? <>{text('دعيدر فلو', 'Daidar Flow')} · <bdi dir="ltr">d_flow</bdi></> : formatPlan(s.plan)}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {text('البداية:', 'Start:')} {formatDate(s.start)} · {text('الانتهاء:', 'Renewal / End:')}{' '}
