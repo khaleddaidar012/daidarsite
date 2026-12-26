@@ -63,10 +63,7 @@ async function run(){
   "INSERT INTO inventory_items(store_id,id,variant_id,warehouse_id,on_hand_milli,stock_value_minor) VALUES('s','i','v','w',5000,5000)"
  ].map(s=>store.prepare(s)))
  await api('hub/flow-connections',null,401,'')
- if(process.env.FLOW_PREVIEW_URL){
-   await store.prepare("INSERT INTO flow_discount_grants VALUES('s','test',10)").run()
-   await browserTest()
- }
+ if(process.env.FLOW_PREVIEW_URL)await browserTest()
  await api('hub/flow-profile',{})
  await api('hub/flow-profile',{})
  assert.equal((await hub.prepare('SELECT count(*) n FROM hub_users').first()).n,1)
@@ -124,7 +121,10 @@ async function run(){
  await hub.prepare("INSERT INTO hub_subscriptions(id,user_id,source_order_id,product_id,snapshot,status,starts_at,expires_at,created_at) VALUES('a',?,'a','daidar-flow',?,'active',1,?,1)").bind(owner,snapshot,expires).run()
  await setup('prepare',{id:'wrong'},403)
  await store.prepare("UPDATE subscriptions SET start_date='2020-01-01',end_date='2099-01-01',price=200 WHERE store_id='s'").run()
- if(process.env.FLOW_PREVIEW_URL)await browserTest(true)
+ if(process.env.FLOW_PREVIEW_URL){
+   await store.prepare("INSERT INTO flow_discount_grants VALUES('s',?,10)").bind(owner).run()
+   await browserTest(true)
+ }
  else await setup('prepare')
  const added=await api('store/products',{store_id:'s',name:'Tea',price:12,images:[],dedupe:true})
  const opening={product:added.product.id,qty:6,cost:700,barcode:'12345'}
@@ -171,6 +171,7 @@ async function browserTest(active=false){
      await page.getByRole('button',{name:/Web test/}).waitFor()
      await page.getByText(/الوردية مفتوحة/).waitFor()
      const scan=page.getByPlaceholder(/امسح الباركود/)
+     await page.getByRole('button',{name:/Web test/}).click({trial:true})
      await scan.fill('987654321')
      await scan.press('Enter')
      const rebate=page.locator('#invoice-discount')
