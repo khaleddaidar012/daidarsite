@@ -39,7 +39,11 @@ export interface ProductPage {
 export type InventoryResult<T> =
   | { ok: true; data: T }
   | { ok: false; message: string };
+export type StockItem={product:string;variant:string;name:string;label:string;barcode:string|null;unit:string;step:number;available:number;warehouse:string}
+export type StockRequest={id:string;action:'stock'}|{id:string;action:'sale';reference:string;lines:{product:string;variant:string;qty:number}[]}
+export type StockReply={items?:StockItem[];error?:string;ok?:boolean;replayed?:boolean}
 export interface InventoryBridge {
+  stock(input:StockRequest):Promise<StockReply>;
   sync(id?:string, approval?:string): Promise<import('./catalog').SyncResponse>;
   list(input: {
     search: string;

@@ -2108,7 +2108,14 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         if (!id || !storeId || !allowedStatuses.includes(body.status)) return fail('حالة الطلب غير صحيحة',400);
         const order = await db.prepare('SELECT id FROM orders WHERE id=? AND store_id=?').bind(id,storeId).first();
         if (!order) return fail('الطلب غير موجود',404);
-        await db.prepare('UPDATE orders SET status=? WHERE id=? AND store_id=?').bind(body.status,id,storeId).run();
+        if (actor?.role !== 'super_admin' && actor?.store_id !== storeId) return fail('غير مصرح',403);
+        try {
+          await db.prepare('UPDATE orders SET status=? WHERE id=? AND store_id=?').bind(body.status,id,storeId).run();
+        } catch (err:any) {
+          if (/flow_stock_final/.test(err.message)) return fail('لا يمكن إعادة فتح طلب مخزون مكتمل أو ملغي',409);
+          if (/flow_stock_unavailable/.test(err.message)) return fail('تعذر تسوية رصيد الطلب',409);
+          throw err;
+        }
         return new Response(JSON.stringify({success:true,orderId:id,status:body.status}),{headers});
       }
 
@@ -2150,8 +2157,16 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
           if (!Number.isInteger(item.quantity) || item.quantity<1 || item.quantity>999) return fail('كمية غير صحيحة',400);
           const product = await db.prepare(`SELECT * FROM products WHERE id=? AND store_id=? ${isTestOrder ? '' : 'AND is_available=1'}`).bind(item.product?.id||'',store_id).first() as any;
           if (!product) return fail('أحد المنتجات غير متاح',400);
+          const variantId = item.product.variant_id ?? null;
+          if (variantId !== null) {
+            if (typeof variantId !== 'string' || !variantId) return fail('اختيار غير صالح',400);
+            const variant = await db.prepare('SELECT sale_price_minor FROM inventory_variants WHERE store_id=? AND product_id=? AND id=? AND archived_at IS NULL')
+              .bind(store_id,product.id,variantId).first() as {sale_price_minor:number|null}|null;
+            if (!variant) return fail('اختيار غير متاح',409);
+            if (variant.sale_price_minor !== null) product.price = variant.sale_price_minor/100;
+          }
           calculatedTotal += Math.round(Number(product.price)*100)*item.quantity;
-          verifiedItems.push({product:{id:product.id,name:product.name,price:product.price,category:product.category},quantity:item.quantity});
+          verifiedItems.push({product:{id:product.id,variant_id:variantId,name:product.name,price:product.price,category:product.category},quantity:item.quantity});
         }
 
         const subtotalTotal = calculatedTotal / 100;
@@ -2222,6 +2237,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         try {
           await db.batch(stmts);
         } catch (err: any) {
+          if (/flow_stock_unavailable/.test(err?.message || '')) return fail('الكمية المطلوبة غير متاحة. راجع السلة.',409);
           if (scopedIdemKey && /UNIQUE constraint/i.test(err?.message || '')) {
             const raceRow = await db.prepare('SELECT order_id, total_price, is_test FROM order_idempotency WHERE idempotency_key=? AND store_id=?').bind(scopedIdemKey, store_id).first() as any;
             if (raceRow) {

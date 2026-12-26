@@ -1,0 +1,85 @@
+const {Worker,workerData,isMainThread}=require('node:worker_threads')
+const {DatabaseSync}=require('node:sqlite')
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const file=workerData?.file || require('node:path').join(require('node:os').tmpdir(),'flow-'+crypto.randomUUID()+'.sqlite')
+const db=new DatabaseSync(file)
+db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000')
+function order(id,qty=1){
+ db.prepare("INSERT INTO orders(id,store_id,customer_name,customer_phone,items_json,total_price) VALUES(?,'s','buyer','0',?,1)").run(id,JSON.stringify([{product:{id:'p'},quantity:qty}]))
+}
+function sale(ref,qty=1000,more=[]){
+ return db.prepare("INSERT INTO flow_stock_sales(store_id,reference,warehouse_id,actor,digest,lines) VALUES('s',?,'w','owner',?,?) ON CONFLICT(store_id,reference) DO NOTHING").run(ref,'a'.repeat(64),JSON.stringify([{product:'p',variant:null,qty},...more])).changes
+}
+const update=(id,status)=>db.prepare('UPDATE orders SET status=? WHERE id=?').run(status,id)
+const balance=()=>Object.values(db.prepare("SELECT on_hand_milli,reserved_milli,stock_value_minor FROM inventory_items WHERE id='i'").get())
+async function run(){
+ for(const name of ['0001_initial_schema','0011_inventory_foundation','0035_flow_stock']) db.exec(fs.readFileSync('matjari/migrations/'+name+'.sql','utf8'))
+ db.exec(`
+ INSERT INTO stores(id,name,activity_type) VALUES('s','Store','general');
+ INSERT INTO products(id,store_id,name,price,image_data) VALUES('p','s','item',1,'');
+ INSERT INTO inventory_settings(store_id,basic_enabled,fulfillment_status) VALUES('s',1,'delivered');
+ INSERT INTO inventory_product_settings(store_id,product_id,tracking_enabled) VALUES('s','p',1);
+ INSERT INTO inventory_warehouses(store_id,id,name,is_default) VALUES('s','w','Main',1);
+ INSERT INTO inventory_variants(store_id,id,product_id,is_default) VALUES('s','v','p',1);
+ INSERT INTO inventory_items(store_id,id,variant_id,warehouse_id,on_hand_milli,stock_value_minor) VALUES('s','i','v','w',3000,300);
+ `)
+ const ts=require('typescript')
+ const store={prepare(sql){
+   let args=[]
+   return {bind(...v){args=v;return this},first(){return db.prepare(sql).get(...args)},all(){return {results:db.prepare(sql).all(...args)}}}
+ }}
+ const api={}
+ let closed=null
+ const json=(value,status=200)=>Response.json(value,{status})
+ const access=async()=>json({history:[{id:'link',store_id:'s',warehouse_id:'w',closed_at:closed}]})
+ new Function('require','exports',ts.transpileModule(fs.readFileSync('functions/lib/flow-sale.ts','utf8'),{
+   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+ }).outputText)(name=>name==='./store'?{json,hash:s=>require('node:crypto').createHash('sha256').update(s).digest('hex')}:{flowConnections:access},api)
+ const call=body=>api.flowSale({ECOSYSTEM_STORE_DB:store},'owner',{id:'link',...body})
+ const receipt=qty=>call({action:'sale',reference:'sold',lines:[{product:'p',variant:'v',qty}]})
+ order('first',2)
+ assert.equal((await (await call({action:'stock'})).json()).items[0].available,1000)
+ assert.equal((await receipt(2000)).status,409)
+ closed=Date.now()
+ assert.equal((await receipt(1000)).status,403)
+ closed=null
+ assert.deepEqual(balance(),[3000,2000,300])
+ assert.throws(()=>sale('short',2000),/flow_stock_unavailable/)
+ update('first','cancelled');update('first','cancelled')
+ assert.deepEqual(balance(),[3000,0,300])
+ assert.throws(()=>update('first','new'),/flow_stock_final/)
+ order('second')
+ update('second','shipped')
+ assert.deepEqual(balance(),[3000,1000,300])
+ update('second','delivered');update('second','delivered')
+ assert.deepEqual(balance(),[2000,0,200])
+ assert.throws(()=>sale('mixed',1000,[{product:'missing',qty:1000}]),/flow_stock_unavailable/)
+ assert.deepEqual(balance(),[2000,0,200])
+ assert.equal((await (await receipt(1000)).json()).replayed,false)
+ assert.equal((await (await receipt(1000)).json()).replayed,true)
+ assert.equal((await receipt(2000)).status,409)
+ assert.deepEqual(balance(),[1000,0,100])
+ const gate=new SharedArrayBuffer(4)
+ const results=await Promise.all(['site','counter'].map(channel=>new Promise((resolve,reject)=>{
+   const w=new Worker(__filename,{workerData:{file,channel,gate}})
+   w.on('message',resolve);w.on('error',reject)
+ })))
+ assert.deepEqual(results.sort(),['blocked','ok'])
+ if(db.prepare("SELECT id FROM orders WHERE id='race'").get())update('race','delivered')
+ assert.deepEqual(balance(),[0,0,0])
+ assert.equal(db.prepare('SELECT count(*) n FROM inventory_movements').get().n,3)
+ assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0)
+ console.log('Last unit race, retries, cancellation, delivery, valuation and atomic basket passed')
+}
+if(isMainThread){
+ run().finally(()=>{db.close();fs.unlinkSync(file)})
+}else{
+ const gate=new Int32Array(workerData.gate)
+ if(Atomics.add(gate,0,1)===0)Atomics.wait(gate,0,1,10000)
+ else Atomics.notify(gate,0)
+ let result='ok'
+ try{workerData.channel==='site'?order('race'):sale('race')}
+ catch(e){if(!e.message.includes('flow_stock_unavailable'))throw e;result='blocked'}
+ db.close()
+ require('node:worker_threads').parentPort.postMessage(result)
+}

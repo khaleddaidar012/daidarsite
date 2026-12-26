@@ -216,6 +216,11 @@ app
       }
     });
     const ecosystemAccount=new EcosystemAccount({directory:app.getPath('userData'),origin:process.env.DAIDAR_ECOSYSTEM_ORIGIN||'https://daidarsoluations.com',encrypt(value){if(!safeStorage.isEncryptionAvailable())throw Error('التخزين الآمن غير متاح');return safeStorage.encryptString(value)},decrypt(value){if(!safeStorage.isEncryptionAvailable())throw Error('التخزين الآمن غير متاح');return safeStorage.decryptString(value)},open:async url=>{await shell.openExternal(url)}});
+    ipcMain.handle('inventory:stock',async(event,input:import('../shared/inventory').StockRequest)=>{
+      trusted(event)
+      try{return await ecosystemAccount.stock(input)}
+      catch{return {error:'network'}}
+    })
     ipcMain.handle('inventory:sync', async(event,id?:string,approval?:string)=>{
       trusted(event)
       try {

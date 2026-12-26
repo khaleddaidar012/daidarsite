@@ -1,3 +1,4 @@
+import {StockSale} from './StockSale'
 import {useState} from 'react'
 import type {Link,Preview} from '../shared/catalog'
 
@@ -40,5 +41,6 @@ export function CatalogSync({reload}:{reload:()=>void}){
       <ul style={{maxHeight:220,overflow:'auto'}}>{preview.changes.map((s,i)=><li key={i}>{s}</li>)}</ul>
       {preview.changes.length>0 && <button type="button" disabled={busy} onClick={()=>run(id,preview.fingerprint)}>اعتماد الأصناف السليمة فقط</button>}
     </>}
+    {id && <StockSale key={id} id={id} branch={links.find(l=>l.id===id)?.label||''}/>}
   </details>
 }
