@@ -468,8 +468,8 @@ export function HubCommunityWorkspace({
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
                 {text(
-                  'سجّل الدخول بحساب دعيدر الموحد للمشاركة في النقاشات وطرح الأسئلة والتصويت على المزايا الجديدة (لا يشترط امتلاك متجر).',
-                  'Sign in with your unified Daidar account to join discussions, ask questions, and vote on roadmap ideas (no store required).'
+                  'سجّل الدخول بحساب D_hub الموحد للمشاركة في النقاشات وطرح الأسئلة والتصويت على المزايا الجديدة (لا يشترط امتلاك متجر).',
+                  'Sign in with your unified D_hub account to join discussions, ask questions, and vote on roadmap ideas (no store required).'
                 )}
               </p>
             </div>

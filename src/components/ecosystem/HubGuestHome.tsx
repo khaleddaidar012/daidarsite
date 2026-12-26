@@ -144,7 +144,7 @@ export function HubGuestHome({
                   </span>
                   <div>
                     <p className="text-sm font-bold text-white leading-tight">
-                      {text('حساب دعيدر الموحد', 'Daidar Single Account')}
+                      {text('حساب D_hub الموحد', 'Daidar Single Account')}
                     </p>
                     <p className="text-[11px] text-slate-400">
                       {text('دخول واحد · اشتراكات مركزية · عزل كامل للبيانات', 'SSO · Central Plans · Tenant Isolation')}

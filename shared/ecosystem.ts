@@ -133,8 +133,10 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       const decision=canAccessHubService(svcAccessMatch[1],{authenticated:!!user,platformAdmin:!!user?.platform_admin,country:url.searchParams.get('country')||'EG',hasStore,entitlements});
       return response({success:decision.allowed,...decision},decision.allowed?200:403);
     }
+    const bundled=user && path.startsWith('entitlements/') && await db.prepare("SELECT 1 FROM ec_entitlements WHERE user_id=? AND system='d_hub' AND plan='D_hub' AND status='active' AND starts_at<=? AND expires_at>?").bind(user.id,Date.now(),Date.now()).first()
     if(path==='entitlements/summary'&&request.method==='GET'){
       if(!user)reject('سجل الدخول أولاً',401);
+      if(bundled)return response({success:true,plan:{...HUB_PLAN_CATALOG.gold,plan_id:'d_hub',monthly_price_egp:450,quotas:{...HUB_PLAN_CATALOG.gold.quotas,stores:1}},renewal_quote:{...resolveRenewalQuote({planId:'gold',isExistingAccount:false}),plan_id:'d_hub',list_monthly_price:450,renewal_monthly_price:450}})
       const rawPlan=url.searchParams.get('plan_id')||'basic';
       const planId=(['free','basic','silver','gold'].includes(rawPlan)?rawPlan:'basic') as 'free'|'basic'|'silver'|'gold';
       const plan=HUB_PLAN_CATALOG[planId];
@@ -154,7 +156,7 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
         reject('راجع بيانات استهلاك الحصة',400);
       }
       const planId=(['free','basic','silver','gold'].includes(body?.plan_id)?body.plan_id:'basic') as 'free'|'basic'|'silver'|'gold';
-      const limitCount=HUB_PLAN_CATALOG[planId].quotas[metric];
+      const limitCount=bundled?(metric==='stores'?1:HUB_PLAN_CATALOG.gold.quotas[metric]):HUB_PLAN_CATALOG[planId].quotas[metric];
       const periodKey=typeof body?.period_key==='string'&&/^\d{4}-\d{2}$/.test(body.period_key)?body.period_key:new Date().toISOString().slice(0,7);
       const res=await consumeWorkspaceQuota(db,{
         workspaceId:body.workspace_id.trim(),

@@ -96,7 +96,7 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
     const oauthStatus = new URLSearchParams(window.location.search).get('oauth')
     if (oauthStatus === 'cancelled') setError(ar ? 'تم إلغاء تسجيل الدخول عبر Google. يمكنك المحاولة مرة أخرى أو استخدام البريد الإلكتروني.' : 'Google sign-in was cancelled. You can try again or use email.')
     else if (oauthStatus === 'unavailable') setError(ar ? 'تسجيل الدخول عبر Google غير مفعّل حاليًا في إعدادات Cloudflare. استخدم البريد الإلكتروني وكلمة المرور مؤقتًا.' : 'Google sign-in is not configured on Cloudflare yet. Please use email and password.')
-    else if (oauthStatus === 'conflict') setError(ar ? 'حساب Google هذا مرتبط بالفعل بحساب دعيدر آخر.' : 'This Google account is already linked to another Daidar identity.')
+    else if (oauthStatus === 'conflict') setError(ar ? 'حساب Google هذا مرتبط بالفعل بحساب D_hub آخر.' : 'This Google account is already linked to another Daidar identity.')
     else if (oauthStatus === 'failed') setError(ar ? 'تعذر إكمال تسجيل Google. حاول مرة أخرى أو استخدم البريد الإلكتروني.' : 'Google sign-in could not be completed. Try again or use email.')
     try {
       const saved = localStorage.getItem('daidar-hub-choices')
@@ -237,7 +237,7 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
         <section className="space-y-5">
           {!user ? <>{needsIdentityLink&&<section className={card+' p-6'}>
             <h2 className="text-xl font-black">{ar?'متابعة إلى دعيدر فلو':'Continue to Daidar Flow'}</h2>
-            <p className="mt-3 text-sm leading-7">{ar?'أنشئ ملف هب بحساب دعيدر الحالي لمتابعة طلب الاشتراك، بدون شراء تلقائي. لو عندك حساب هب قديم، استخدم خيار الربط أدناه.':'Create a Hub profile using your current identity without purchasing a subscription. For an existing Hub account, use the linking option below.'}</p>
+            <p className="mt-3 text-sm leading-7">{ar?'أنشئ ملف هب بحساب D_hub الحالي لمتابعة طلب الاشتراك، بدون شراء تلقائي. لو عندك حساب هب قديم، استخدم خيار الربط أدناه.':'Create a Hub profile using your current identity without purchasing a subscription. For an existing Hub account, use the linking option below.'}</p>
             <button type="button" disabled={busy} className="mt-5 rounded-xl bg-sky-700 px-5 py-3 font-bold text-white disabled:opacity-60" onClick={async()=>{
               setBusy(true)
               setError('')
@@ -247,7 +247,7 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
                 setShowAccount(false)
               } catch (e) { setError(e instanceof Error ? e.message : t.error) }
               finally { setBusy(false) }
-            }}>{ar?'المتابعة بحساب دعيدر':'Continue with Daidar'}</button>
+            }}>{ar?'المتابعة بحساب D_hub':'Continue with D_hub'}</button>
             {error && !showLegacyLogin && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
             <button type="button" onClick={()=>setShowLegacyLogin(v=>!v)} className="mt-4 block text-sm text-sky-700 underline">{ar?'لدي حساب هب بكلمة مرور':'I have a Hub account with a password'}</button></section>}{(!needsIdentityLink||showLegacyLogin)&&<AuthPanel legacyLink={needsIdentityLink} {...{ ar, t, mode, setMode, submitAuth, busy, error, notice, card, locale }} />}</> : embedded && !flowReady ? <p role="status">{error || (ar ? 'جارٍ مراجعة اشتراكك…' : 'Checking your subscription…')}</p>
           : embedded && !showAccount && !flowDetails ? <FlowStart ar={ar} plans={subscriptions} pending={pendingFlow} release={releases[0]} now={clock} open={() => {
@@ -508,8 +508,8 @@ function AuthPanel({ legacyLink = false, ar, t, mode, setMode, submitAuth, busy,
                 />
                 <span>
                   {ar
-                    ? 'ربط حساب دعيدر القديم وأنظمته بحسابي الحالي بعد إثبات كلمة المرور'
-                    : 'Connect my existing Daidar account and its systems after verifying its password'}
+                    ? 'ربط حساب D_hub القديم وأنظمته بحسابي الحالي بعد إثبات كلمة المرور'
+                    : 'Connect my existing D_hub account and its systems after verifying its password'}
                 </span>
               </label>
             ) : (
@@ -619,7 +619,7 @@ function AuthPanel({ legacyLink = false, ar, t, mode, setMode, submitAuth, busy,
 
         <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-400">
           <ShieldCheck size={14} className="shrink-0 text-sky-600" />
-          <span>{ar ? 'حساب دعيدر الموحد لإدارة متجرك وأنظمتك بأمان' : 'Unified Daidar account to manage your store and systems securely'}</span>
+          <span>{ar ? 'حساب D_hub الموحد لإدارة متجرك وأنظمتك بأمان' : 'Unified D_hub account to manage your store and systems securely'}</span>
         </p>
       </div>
     </section>

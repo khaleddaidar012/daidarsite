@@ -1,3 +1,4 @@
+import { membership } from '../../lib/dhub'
 import { flowPos } from '../../lib/flow-pos'
 import { flowSale } from '../../lib/flow-sale'
 import { flowCatalog } from '../../lib/flow-catalog'
@@ -23,7 +24,9 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
   const path = new URL(request.url).pathname.replace(/^\/api\/hub\/?/, '').replace(/\/$/, '')
   const now = Date.now()
   try {
+    if(path==='membership/webhook' && request.method==='POST')return await membership(request,env,true)
     if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'طلب غير مسموح' }, 403)
+    if(path==='membership' && ['GET','POST'].includes(request.method))return await membership(request,env)
     if (path === 'onboarding' && request.method === 'POST') {
       const user = await currentUser(request, env)
       if (!user) return json({ error: 'Session expired' }, 401)

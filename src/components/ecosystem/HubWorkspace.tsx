@@ -1,5 +1,6 @@
 'use client';
 
+import Membership from '../hub/Membership'
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -560,6 +561,7 @@ export default function HubWorkspace({
       }
     >
       <div className="space-y-6 pb-8">
+        {isAuthenticated && (section==='subscriptions'||section==='account'||section==='my-services'||section==='dashboard') && <Membership ar={ar} />}
         {/* Non-blocking Error Banner */}
         {error && (
           <ErrorStateCard
@@ -810,7 +812,7 @@ export default function HubWorkspace({
             <section className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-6 space-y-6 shadow-xs max-w-3xl">
               <PageSectionHeader
                 title={text('إعدادات الحساب', 'Account Settings')}
-                subtitle={text('بيانات حساب دعيدر الموحد وربط الحسابات السابقة.', 'Your unified Daidar profile and linked accounts.')}
+                subtitle={text('بيانات حساب D_hub الموحد وربط الحسابات السابقة.', 'Your unified Daidar profile and linked accounts.')}
               />
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="rounded-xl border border-slate-200/80 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] p-4">

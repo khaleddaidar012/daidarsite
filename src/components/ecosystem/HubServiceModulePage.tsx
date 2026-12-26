@@ -149,7 +149,7 @@ export function HubServiceModulePage({
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
             <span>
               {service.requiresAuth
-                ? text('يتطلب حساب دعيدر', 'Requires Daidar Account')
+                ? text('يتطلب حساب D_hub', 'Requires D_hub Account')
                 : text('متاح مباشرة بدون تسجيل دخول', 'Open directly without sign-in')}
             </span>
           </span>
@@ -286,8 +286,8 @@ export function HubServiceModulePage({
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl">
                 {text(
-                  'بعد تسجيل الدخول بحساب دعيدر الموحد، سنعيدك تلقائيًا إلى هذه الخدمة نفسها لاستكمال عملك فورًا.',
-                  'After signing in with your unified Daidar account, you will return directly to this exact service.'
+                  'بعد تسجيل الدخول بحساب D_hub الموحد، سنعيدك تلقائيًا إلى هذه الخدمة نفسها لاستكمال عملك فورًا.',
+                  'After signing in with your unified D_hub account, you will return directly to this exact service.'
                 )}
               </p>
             </div>

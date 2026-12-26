@@ -50,6 +50,12 @@ export function isPaidStoreSubscription(subscription: StoreSubscription): boolea
   ) {
     return false;
   }
+  if (subscription.plan_name === 'D_hub' && subscription.status === 'active') {
+    try {
+      const meta=JSON.parse(subscription.notes || '{}')
+      if (meta.payment_provider==='dhub' && /^dhub-[0-9a-f-]{36}$/.test(meta.dhub_id)) return true
+    } catch { return false }
+  }
   const price = Number(subscription.price);
   return Number.isFinite(price) && price > 0;
 }
@@ -111,6 +117,7 @@ export function displayStorePlan(subscription: StoreSubscription, ar = true) {
     return trialStorePlanName(ar);
   }
   if (!isPaidStoreSubscription(subscription)) return freeStorePlanName(ar);
+  if(subscription?.plan_name==='D_hub')return 'D_hub'
   const notes = parseSubscriptionNotes(subscription!.notes);
   if (Array.isArray(notes.features) && notes.features.length) {
     return storePlanName(notes.features, ar);

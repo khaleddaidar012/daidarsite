@@ -710,6 +710,8 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
     if (path === 'payments/kashier/session' && method === 'POST') {
       if (!actor) return fail('يرجى تسجيل الدخول', 401);
       if (actor.role !== 'merchant' || !actor.store_id) return fail('الدفع الإلكتروني للاشتراك متاح لصاحب المتجر فقط', 403);
+      const latestPlan = await db.prepare('SELECT plan_name,status,end_date FROM subscriptions WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(actor.store_id).first() as any;
+      if(latestPlan?.plan_name==='D_hub' && latestPlan.status==='active' && Date.parse(latestPlan.end_date)>Date.now())return fail('متجرك مشمول في اشتراك D_hub الحالي',409);
       await rateLimit(db, request, 'kashier_session', 15, 900000);
       const body = await request.json().catch(() => ({})) as any;
       if (requestsRetiredProtection(body)) return fail('إضافة الحماية والمتابعة لم تعد متاحة للشراء. احتفظنا بالاشتراكات المدفوعة السابقة كما هي.',400);

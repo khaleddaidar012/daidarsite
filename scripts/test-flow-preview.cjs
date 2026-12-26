@@ -135,7 +135,7 @@ async function browserTest(){
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
    await page.goto(site.origin+'/ar/hub/systems',{waitUntil:'domcontentloaded',timeout:45000})
    try{
-     await page.getByText('المتابعة بحساب دعيدر',{exact:true}).click()
+     await page.getByText('المتابعة بحساب D_hub',{exact:true}).click()
      await page.getByText('ابدأ مع دعيدر فلو',{exact:true}).waitFor()
      await page.getByText('ربط فلو بمتجري',{exact:true}).waitFor()
      assert.ok(!page.url().includes('store_owner'))

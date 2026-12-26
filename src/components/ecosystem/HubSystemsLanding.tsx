@@ -60,7 +60,7 @@ export function HubSystemsLanding({ locale, authenticated, loginHref }: HubSyste
     {
       icon: ShieldCheck,
       title: text('صلاحيات واضحة وتشغيل مستقر', 'Clear Roles & Reliable Operation'),
-      desc: text('يعمل محليًا على جهازك دون توقف عند انقطاع الإنترنت مع ربط الاشتراك بحساب دعيدر هب.', 'Runs reliably on your local Windows machine even offline, synced with Hub billing.'),
+      desc: text('يعمل محليًا على جهازك دون توقف عند انقطاع الإنترنت مع ربط الاشتراك بحساب D_hub هب.', 'Runs reliably on your local Windows machine even offline, synced with Hub billing.'),
     },
   ];
 
@@ -186,8 +186,8 @@ export function HubSystemsLanding({ locale, authenticated, loginHref }: HubSyste
           <div className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-6 shadow-xs space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {[
-                { n: '1', title: text('سجّل الدخول بحساب دعيدر', 'Sign in to Daidar Hub'), desc: text('بحسابك الموحد أو عبر Google في ثوانٍ.', 'Use your unified account or Google in seconds.') },
-                { n: '2', title: text('اختر نشاطك والباقة', 'Pick Activity & Plan'), desc: text('راجع تفاصيل الباقة الشهرية أو السنوية بوضوح قبل تأكيد الطلب.', 'Review monthly or yearly plan terms transparently.') },
+                { n: '1', title: text('سجّل الدخول بحساب D_hub', 'Sign in to Daidar Hub'), desc: text('بحسابك الموحد أو عبر Google في ثوانٍ.', 'Use your unified account or Google in seconds.') },
+                { n: '2', title: text('اشترك في D_hub','Subscribe to D_hub'), desc: text('٤٥٠ جنيه شهريًا لكل خدمات هب. ادفع إلكترونيًا عبر Kashier.', 'EGP 450 per month for all Hub services. Pay online with Kashier.') },
                 { n: '3', title: text('التثبيت والتشغيل', 'Install & Go Live'), desc: text('يُفعّل اشتراكك وتبدأ التشغيل بدعم فني من فريق دعيدر.', 'Activation completes with guided setup from Daidar support.') },
               ].map((step) => (
                 <div key={step.n} className="rounded-xl border border-slate-200/80 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] p-4 space-y-1.5">

@@ -770,7 +770,7 @@ export function canAccessHubService(
   }
 
   const matchingEnts = (ctx.entitlements || []).filter(
-    (e) => e.system === svc.legacySystem || e.system === svc.key
+    (e) => e.system === svc.legacySystem || e.system === svc.key || (ctx.authenticated && e.system === 'd_hub' && e.plan === 'D_hub' && e.status === 'active' && !!e.expires_at)
   );
   const hasLiveEnt = matchingEnts.some((e) => isEntitlementLive(e, nowMs));
   const hasExpiredEnt = !hasLiveEnt && matchingEnts.length > 0;

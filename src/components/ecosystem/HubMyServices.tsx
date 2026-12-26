@@ -126,8 +126,8 @@ export function HubMyServices({
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
               {text(
-                'سجّل الدخول بحساب دعيدر الموحد لإدارة متاجرك وأنظمتك واشتراكاتك من مكان واحد.',
-                'Sign in with your unified Daidar account to manage your stores, systems, and subscriptions.'
+                'سجّل الدخول بحساب D_hub الموحد لإدارة متاجرك وأنظمتك واشتراكاتك من مكان واحد.',
+                'Sign in with your unified D_hub account to manage your stores, systems, and subscriptions.'
               )}
             </p>
           </div>

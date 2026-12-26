@@ -98,7 +98,7 @@ export function HubSignIn({lang}:{lang:Language}) {
       forgot?t('اكتب البريد المسجّل لاستلام رابط الاستعادة.','Enter your registered email for a recovery link.'):
       reset||handover?t('استخدم ١٢ حرفًا على الأقل.','Use at least 12 characters.'):
       signup?t('حساب مجاني لخدمات دعيدر، بدون اشتراك تلقائي.','One free account. No automatic subscriptions.'):
-      t('أدخل بيانات حسابك للوصول إلى خدماتك.','Access your services with your Daidar account.')}</p>
+      t('أدخل بيانات حسابك للوصول إلى خدماتك.','Access your services with your D_hub account.')}</p>
     {target && <div className="he-note">{t('بعد الدخول هترجع إلى ','After sign-in you’ll return to ')}<bdi dir="ltr">{target.split('?')[0]}</bdi></div>}
     {(expired||query.has('expired'))&&mode==='login'&&<div role="alert">{t('انتهت جلستك. سجّل الدخول للمتابعة.','Session expired. Sign in to continue.')}</div>}
     {oauth&&<div role="alert">{oauth==='cancelled'?t('ألغيت تسجيل الدخول عبر Google.','Google sign-in cancelled.'):t('تعثّر دخول Google. أعد المحاولة أو استخدم كلمة المرور.','Google sign-in failed. Retry or use your password.')}</div>}

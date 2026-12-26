@@ -70,7 +70,7 @@ export function HubEntry({ locale, setup=false, unavailable=false }: { locale: L
     <aside>
       <Brand lang={lang}/>
       <div className="he-story">
-        <small>{setup?t('إعداد مساحة العمل','Set up your workspace'):t('حساب واحد لكل خدماتك','One Daidar account')}</small>
+        <small>{setup?t('إعداد مساحة العمل','Set up your workspace'):t('حساب واحد لكل خدماتك','One D_hub account')}</small>
         <h1>{setup?t('خلّي مساحة العمل تناسب نشاطك','Make this workspace yours'):t('حساب واحد لإدارة متجرك وأنظمة أعمالك','One home for your store and business')}</h1>
         <p>{t('تابع خدماتك واشتراكاتك، وافتح أدوات شغلك من مكان واحد.','Manage your services, subscriptions and everyday tools in one place.')}</p>
         {[[Store,t('متجري','D Store'),t('منتجاتك وطلبات عملائك','Products and orders')],

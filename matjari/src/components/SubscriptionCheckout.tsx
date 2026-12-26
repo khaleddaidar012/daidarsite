@@ -334,6 +334,13 @@ export const SubscriptionCheckout: React.FC<Props> = ({
     return url.toString();
   })();
 
+  if(subscription?.plan_name==='D_hub' && subscription.status==='active' && Date.parse(subscription.end_date||'')>Date.now()){
+    return <section className="rounded-2xl bg-slate-900 p-6 text-white">
+      <h2 className="text-xl font-bold">{ar?'متجرك مشمول في اشتراك D_hub':'Your store is included with D_hub'}</h2>
+      <p className="mt-2">{ar?'لا تحتاج إلى دفع اشتراك منفصل للمتجر.':'No separate store payment is required.'}</p>
+      <a className="mt-4 inline-block rounded-xl bg-cyan-300 px-4 py-2 font-bold text-slate-950" href={ar?'/ar/hub/subscriptions':'/en/hub/subscriptions'}>{ar?'إدارة الاشتراك':'Manage membership'}</a>
+    </section>
+  }
   return (
     <section className="space-y-4" aria-labelledby="subscription-options-title">
       {/* Protected Kashier Checkout Modal (Shield Layer: never strands customer on a broken Kashier screen) */}
