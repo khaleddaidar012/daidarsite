@@ -216,6 +216,20 @@ app
       }
     });
     const ecosystemAccount=new EcosystemAccount({directory:app.getPath('userData'),origin:process.env.DAIDAR_ECOSYSTEM_ORIGIN||'https://daidarsoluations.com',encrypt(value){if(!safeStorage.isEncryptionAvailable())throw Error('التخزين الآمن غير متاح');return safeStorage.encryptString(value)},decrypt(value){if(!safeStorage.isEncryptionAvailable())throw Error('التخزين الآمن غير متاح');return safeStorage.decryptString(value)},open:async url=>{await shell.openExternal(url)}});
+    ipcMain.handle('inventory:sync', async(event,id?:string,approval?:string)=>{
+      trusted(event)
+      try {
+        if(id && typeof id==='string'){
+          const catalog=await ecosystemAccount.flowData(id) as import('../shared/catalog').Catalog
+          return {preview:inventory().sync(catalog,approval)}
+        }
+        const data=await ecosystemAccount.flowData() as {stores:{id:string;name:string}[];history:{id:string;branch:string;store_id:string;closed_at:number|null}[]}
+        return {links:data.history.filter(h=>h.closed_at===null).map(h=>({id:h.id,label:data.stores.find(s=>s.id===h.store_id)?.name+' · '+h.branch}))}
+      }catch(e){
+        const code=(e as Error).message
+        return {error:code==='stale'?'تغيرت البيانات، أعد المعاينة قبل الحفظ.':code==='413'?'الحد الحالي 5000 صنف ومتغير.':'تعذرت المزامنة. تأكد من تسجيل الدخول واتصال الإنترنت وربط المتجر في هب.'}
+      }
+    })
     ipcMain.handle('ecosystem:status',event=>{trusted(event);return ecosystemAccount.status()});
     ipcMain.handle('ecosystem:start',async event=>{trusted(event);const license=await licensing.status();return ecosystemAccount.start(license.deviceId||'')});
     ipcMain.handle('ecosystem:complete',event=>{trusted(event);return ecosystemAccount.complete()});

@@ -1,3 +1,4 @@
+import { syncCatalog } from './catalog'
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -74,6 +75,9 @@ export class ProductsStore {
       this.db.close();
       throw error;
     }
+  }
+  sync(data: import('../../shared/catalog').Catalog, approval?:string) {
+    return syncCatalog(this.db,data,approval)
   }
   close() {
     this.db.close();

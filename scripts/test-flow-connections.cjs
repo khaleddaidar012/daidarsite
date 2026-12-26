@@ -32,10 +32,28 @@ async function main(){
   assert.equal((await call('owner',body)).status,200)
   assert.equal((await call('owner',body)).status,409)
   const id=(await call('owner')).data.history[0].id
+  const catalog={}
+  const json=(data,status=200)=>Response.json(data,{status})
+  new Function('require','exports',ts.transpileModule(fs.readFileSync('functions/lib/flow-catalog.ts','utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+  }).outputText)(name=>name==='./store'?{json}:{flowConnections:async(_,user)=>{const r=await call(user);return json(r.data,r.status)}},catalog)
+  const read=user=>catalog.flowCatalog({ECOSYSTEM_STORE_DB:adapter},user,new URL('https://test/?id='+id))
+  db.exec(`ALTER TABLE stores ADD COLUMN currency TEXT DEFAULT 'EGP';
+    CREATE TABLE products(id TEXT,store_id TEXT,name TEXT,price REAL,is_available INTEGER);
+    INSERT INTO products VALUES ('p','A','A',50,1),('q','B','B',100,1),('z','A','Hidden',25,0);`)
+  assert.equal((await read('staff')).status,403)
+  assert.equal((await read('other')).status,403)
+  assert.equal((await (await read('owner')).json()).rows.length,1)
+  db.exec(`CREATE TABLE inventory_product_settings(store_id TEXT,product_id TEXT,unit TEXT);
+    CREATE TABLE inventory_variants(store_id TEXT,product_id TEXT,id TEXT,is_default INTEGER,name TEXT,options_json TEXT,barcode TEXT,sale_price_minor INTEGER,archived_at TEXT);
+    INSERT INTO inventory_variants VALUES ('A','p','red',0,'Red','{}','001',1599,NULL),('A','p','old',0,'Old','{}','002',100,'2026'),('B','p','wrong',0,'Wrong','{}','003',0,NULL);`)
+  const rows=(await (await read('owner')).json()).rows
+  assert.deepEqual(rows.map(r=>[r.variant,r.barcode,r.minor]),[['red','001',1599]])
   const close={action:'disconnect',id,store:'A'}
   assert.equal((await call('other',{...close,store:'D'})).status,409)
   assert.equal((await call('owner',{...close,store:'B'})).status,409)
   assert.equal((await call('owner',close)).status,200)
+  assert.equal((await read('owner')).status,403)
   assert.ok((await call('owner')).data.history[0].closed_at)
   assert.equal((await call('owner',close)).status,409)
   db.exec(`CREATE TABLE inventory_warehouses(id TEXT,store_id TEXT,name TEXT,archived_at TEXT,is_default INTEGER);

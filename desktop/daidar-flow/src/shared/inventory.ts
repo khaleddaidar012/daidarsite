@@ -40,6 +40,7 @@ export type InventoryResult<T> =
   | { ok: true; data: T }
   | { ok: false; message: string };
 export interface InventoryBridge {
+  sync(id?:string, approval?:string): Promise<import('./catalog').SyncResponse>;
   list(input: {
     search: string;
     page: number;

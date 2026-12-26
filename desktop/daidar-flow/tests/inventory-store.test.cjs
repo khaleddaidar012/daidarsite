@@ -135,7 +135,7 @@ test("schema, SQLite constraints, exact storage, nullable/unique text barcode an
     const raw = new DatabaseSync(file);
     assert.equal(
       raw.prepare("SELECT count(*) n FROM schema_migrations").get().n,
-      1,
+      2,
     );
     assert.throws(() =>
       raw.prepare("UPDATE products SET selling_price=-1 WHERE id=?").run(p.id),

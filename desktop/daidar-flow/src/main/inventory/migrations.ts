@@ -16,4 +16,8 @@ CREATE UNIQUE INDEX products_barcode_unique ON products(barcode) WHERE barcode I
 CREATE INDEX products_active_created ON products(is_active,created_at DESC,id DESC);
 `,
   },
+  {
+    version:2,
+    sql: "CREATE TABLE catalog_map(source TEXT PRIMARY KEY,local_id TEXT NOT NULL UNIQUE REFERENCES products(id),last_name TEXT NOT NULL,last_price INTEGER NOT NULL,last_barcode TEXT,last_unit TEXT NOT NULL) STRICT;"
+  },
 ];

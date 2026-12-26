@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Package, Plus, Search, RefreshCw } from "lucide-react";
 import type { ProductPage, Product, ProductDraft } from "../shared/inventory";
+import {CatalogSync} from './CatalogSync'
 import "./inventory.css";
 import ProductCard from "./ProductCard";
 import ProductForm from "./ProductForm";
@@ -165,6 +166,7 @@ function Inventory({ onBack }: { onBack: () => void }) {
           <Plus size={18} /> إضافة منتج
         </button>
       </div>
+      <CatalogSync reload={load}/>
       <ProductForm
         epoch={formEpoch}
         open={formOpen}

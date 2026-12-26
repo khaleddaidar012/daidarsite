@@ -1,3 +1,4 @@
+import { flowCatalog } from '../../lib/flow-catalog'
 import { flowConnections } from '../../lib/flow-connections'
 import { enroll, progress, updateProgress } from '../../lib/hub-onboarding'
 import { safeHubReturn } from '../../../shared/hub-navigation'
@@ -239,6 +240,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
     }
     const user = await currentUser(request, env)
     if (!user) return json({ error: 'سجل دخولك للمتابعة.' }, 401)
+    if(path==='flow-catalog' && request.method==='GET') return await flowCatalog(env,user.id,new URL(request.url))
     if (path === 'flow-connections' && (request.method === 'GET' || request.method === 'POST')) {
       return await flowConnections(env, user.id, request.method === 'POST' ? await readBody(request) : undefined)
     }
