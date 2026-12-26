@@ -121,6 +121,16 @@ async function main() {
   const ent = eco.one("SELECT * FROM ec_entitlements WHERE system='d_hub'")
   const ctx = { authenticated: true, hasStore: true, entitlements: [ent] }
   assert.equal(canAccessHubService('d_flow', ctx).is_subscribed, true)
+  const { HUB_SERVICE_REGISTRY } = require('../shared/hub-service-registry')
+  for (const service of HUB_SERVICE_REGISTRY) {
+    const access = canAccessHubService(service.key, { ...ctx, country: 'EG' })
+    const ready = ['live', 'beta'].includes(service.readiness)
+    console.log(service.key, access.reason_code)
+    assert.equal(access.allowed, ready, service.key)
+    if (ready) assert.ok(access.is_subscribed, service.key)
+    if (service.requiresStore)
+      assert.equal(canAccessHubService(service.key, { ...ctx, hasStore: false }).allowed, false)
+  }
   ent.expires_at = Date.now() - 100
   assert.equal(canAccessHubService('d_flow', ctx).is_subscribed, false)
   console.log(
