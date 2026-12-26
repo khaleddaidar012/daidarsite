@@ -1,5 +1,6 @@
 'use client'
 
+import FlowStart from './FlowStart'
 import SystemManagementService from './SystemManagementService'
 import { CRO_PREVIEW_ORIGIN } from '../../../shared/cro-preview'
 import { growthHandoff } from '../../../shared/growth-context'
@@ -50,6 +51,9 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [view, setView] = useState<'home' | 'systems' | 'services'>(entry?'systems':'home')
+  const [flowDetails, setFlowDetails] = useState(false)
+  const [flowReady, setFlowReady] = useState(false)
+  const pendingFlow = orders.find(order => ['awaiting_transfer','under_review','needs_info'].includes(order.status))
   const [showAccount, setShowAccount] = useState(false)
   const [needsIdentityLink, setNeedsIdentityLink] = useState(false)
   const [showLegacyLogin, setShowLegacyLogin] = useState(false)
@@ -63,6 +67,8 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
 
   const loadAccount = useCallback(async () => {
     const data = await api('session')
+    setFlowDetails(false)
+    setFlowReady(false)
     setUser(data.user)
     setNeedsIdentityLink(!!data.linkRequired)
     if(data.user&&entry==='login'&&!new URLSearchParams(location.search).has('ecosystem_link')&&!new URLSearchParams(location.search).has('ecosystem_resume')){location.assign(safeHubReturn(new URLSearchParams(location.search).get('return_to'))||`/${locale}/hub/dashboard`);return}
@@ -78,6 +84,7 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
     setFocusOrder((current: Order | null) => current || mapped.find((o: Order) => ['awaiting_transfer','under_review','needs_info'].includes(o.status)) || null)
     setSubscriptions(account.subscriptions)
     setReleases(account.releases || [])
+    setFlowReady(true)
   }, [api,entry,locale])
 
   useEffect(() => {
@@ -241,13 +248,19 @@ export default function HubPortal({ locale,entry,embedded=false }: { locale: Loc
               finally { setBusy(false) }
             }}>{ar?'المتابعة بحساب دعيدر':'Continue with Daidar'}</button>
             {error && !showLegacyLogin && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-            <button type="button" onClick={()=>setShowLegacyLogin(v=>!v)} className="mt-4 block text-sm text-sky-700 underline">{ar?'لدي حساب هب بكلمة مرور':'I have a Hub account with a password'}</button></section>}{(!needsIdentityLink||showLegacyLogin)&&<AuthPanel legacyLink={needsIdentityLink} {...{ ar, t, mode, setMode, submitAuth, busy, error, notice, card, locale }} />}</> : showAccount ? <AccountPanel {...{ ar, t, card, orders, subscriptions, releases, onOpenOrder: (order:Order) => { setFocusOrder({ ...order, orderNumber:order.orderNumber || (order as any).order_number }); setShowAccount(false) }, onRenew: (id:string) => { const sub=subscriptions.find((x:Subscription)=>x.id===id); setRenewSubscriptionId(id); if(sub){setActivityId((sub.snapshot as any).activityId||'');setAddons(((sub.snapshot as any).addons||[]).map((x:any)=>x.id))}; setShowAccount(false); setStep('system') } }} /> : <>
+            <button type="button" onClick={()=>setShowLegacyLogin(v=>!v)} className="mt-4 block text-sm text-sky-700 underline">{ar?'لدي حساب هب بكلمة مرور':'I have a Hub account with a password'}</button></section>}{(!needsIdentityLink||showLegacyLogin)&&<AuthPanel legacyLink={needsIdentityLink} {...{ ar, t, mode, setMode, submitAuth, busy, error, notice, card, locale }} />}</> : embedded && !flowReady ? <p role="status">{error || (ar ? 'جارٍ مراجعة اشتراكك…' : 'Checking your subscription…')}</p>
+          : embedded && !showAccount && !flowDetails ? <FlowStart ar={ar} plans={subscriptions} pending={pendingFlow} release={releases[0]} now={clock} open={() => {
+            setFocusOrder(pendingFlow || null)
+            if (pendingFlow && pendingFlow.snapshot.plan !== 'basic') setShowAccount(true)
+            else setFlowDetails(true)
+          }} />
+          : showAccount ? <AccountPanel {...{ ar, t, card, orders, subscriptions, releases, onOpenOrder: (order:Order) => { setFocusOrder({ ...order, orderNumber:order.orderNumber || (order as any).order_number }); setShowAccount(false) }, onRenew: (id:string) => { const sub=subscriptions.find((x:Subscription)=>x.id===id); setRenewSubscriptionId(id); if(sub){setActivityId((sub.snapshot as any).activityId||'');setAddons(((sub.snapshot as any).addons||[]).map((x:any)=>x.id))}; setShowAccount(false); setStep('system') } }} /> : <>
             <BasicOrderFlow key={focusOrder?.snapshot.plan === 'basic' ? focusOrder.id : 'new-basic'} ar={ar} initialOrder={focusOrder?.snapshot.plan === 'basic' ? focusOrder : null} onOrder={order => { setFocusOrder(order); setOrders(current => [order, ...current.filter(item => item.id !== order.id)]) }} />
           </>}
         </section>
 
         <aside className="space-y-5">
-          {user && <div className={card + ' p-5'}><p className="font-bold">{user.name}</p><p className="mt-1 break-all text-sm text-slate-500">{user.email}</p><button onClick={() => setShowAccount(v => !v)} className="mt-4 text-sm font-bold text-sky-700 dark:text-sky-300">{showAccount ? t.chooseSystem : t.account}</button>{showAccount && <button onClick={logout} className="mt-4 block text-xs text-slate-500 underline">{t.logout}</button>}</div>}
+          {user && <div className={card + ' p-5'}><p className="font-bold">{user.name}</p><p className="mt-1 break-all text-sm text-slate-500">{user.email}</p><button onClick={() => { setFlowDetails(false); setShowAccount(v => !v) }} className="mt-4 text-sm font-bold text-sky-700 dark:text-sky-300">{showAccount ? (embedded ? (ar ? 'العودة إلى فلو' : 'Back to Flow') : t.chooseSystem) : t.account}</button>{showAccount && <button onClick={logout} className="mt-4 block text-xs text-slate-500 underline">{t.logout}</button>}</div>}
           {showAccount && focusOrder && focusOrder.snapshot.plan !== 'basic' && <div className={`${card} p-5`}><h2 className="flex items-center gap-2 font-extrabold"><Clock3 className="text-sky-600" />{t.payment}</h2><p className="mt-3 text-xs font-bold text-slate-500">{focusOrder.snapshot.paymentMode === 'demo' ? t.demo : 'InstaPay'} · {focusOrder.orderNumber}</p>{focusOrder.snapshot.paymentMode === 'demo' ? <div className="mt-4 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">{t.demoInfo}</div> : <div className="mt-4 rounded-xl bg-sky-50 p-4 text-sm leading-6 dark:bg-sky-950/40"><p>{t.instapaySteps}</p><div className="mt-3 flex items-center justify-between rounded-lg border border-sky-200 bg-white p-3 dark:border-sky-900 dark:bg-slate-900"><b dir="ltr">01092912431</b><button onClick={() => navigator.clipboard.writeText('01092912431').then(() => setNotice(t.copied))} className="text-xs font-bold text-sky-700">{t.copy}</button></div></div>}<p className="mt-3 text-sm"><b>{t.status}:</b> {t[focusOrder.status as keyof typeof t] || focusOrder.status}</p>{focusOrder.status === 'under_review' && <p className="mt-2 rounded-xl bg-sky-50 p-3 text-sm dark:bg-sky-950/40">{focusOrder.snapshot.paymentMode === 'demo' ? t.reviewInfo : (ar ? 'طلبك قيد المراجعة. يرجى التأكد من إرسال صورة التحويل على واتساب.' : 'Your order is under review. Please make sure you sent the transfer image on WhatsApp.')}</p>}{focusOrder.status === 'awaiting_transfer' && <><div className="my-4 rounded-xl border border-slate-200 p-4 text-center dark:border-slate-700"><span className="text-sm text-slate-500">{t.wait}</span><div className="mt-1 text-3xl font-black tabular-nums text-sky-600">{remaining(focusOrder, clock, t)}</div></div><p className="mb-3 text-xs leading-5 text-slate-500">{t.waitInfo}</p>{focusOrder.snapshot.paymentMode !== 'demo' && <p className="mb-3 text-xs leading-5 text-slate-500">{t.whatsappNote}</p>}<button onClick={focusOrder.snapshot.paymentMode === 'demo' ? simulateProof : requestProof} disabled={busy || clock < focusOrder.proofAvailableAt} className="w-full rounded-xl bg-[#0c3156] px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-300 dark:disabled:bg-slate-700">{busy ? t.saving : focusOrder.snapshot.paymentMode === 'demo' ? t.demoProof : t.whatsapp}</button></>}</div>}
         </aside>
       </div>

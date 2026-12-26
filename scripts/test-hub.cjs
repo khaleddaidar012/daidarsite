@@ -202,6 +202,10 @@ async function test() {
   env.HUB_FILES={async get(){return {body:new Blob(['private installer bytes']).stream()}}}
   const noAccess=await hubCall(`download/${releaseId}`,'GET',undefined,userB)
   assert.equal(noAccess.status,403)
+  sqlite.exec('SAVEPOINT expired_test')
+  sqlite.prepare("UPDATE hub_subscriptions SET status='active',expires_at=?").run(Date.now()-1000)
+  assert.equal((await hubCall(`download/${releaseId}`,'GET',undefined,userA)).status,403)
+  sqlite.exec('ROLLBACK TO expired_test; RELEASE expired_test')
   const file=await hubCall(`download/${releaseId}`,'GET',undefined,userA)
   assert.equal(file.status,200)
   assert.equal(await file.text(),'private installer bytes')

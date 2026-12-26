@@ -241,7 +241,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
     if (path.startsWith('download/') && request.method === 'GET') {
       if (!env.HUB_FILES) return json({ error: 'التخزين الخاص غير مضبوط.' }, 503)
       const id = path.slice('download/'.length)
-      const allowed = await env.DB.prepare("SELECT 1 AS ok FROM hub_subscriptions s JOIN hub_releases r ON r.published=1 WHERE s.user_id=? AND s.status IN ('active','awaiting_activation') AND r.id=? LIMIT 1").bind(user.id, id).first()
+      const allowed = await env.DB.prepare("SELECT 1 AS ok FROM hub_subscriptions s JOIN hub_releases r ON r.published=1 WHERE s.user_id=? AND s.status IN ('active','awaiting_activation') AND s.product_id='daidar-flow' AND (s.starts_at IS NULL OR s.starts_at<=?) AND (s.expires_at IS NULL OR s.expires_at>?) AND r.id=? LIMIT 1").bind(user.id, now, now, id).first()
       if (!allowed) return json({ error: 'لا تملك صلاحية تنزيل هذا الإصدار.' }, 403)
       const release = await env.DB.prepare('SELECT object_key,filename FROM hub_releases WHERE id=? AND published=1').bind(id).first<{ object_key: string; filename: string }>()
       const object = release && await env.HUB_FILES.get(release.object_key)
@@ -306,7 +306,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
     if (path === 'orders' && request.method === 'GET') {
       const rows = await env.DB.prepare('SELECT id,order_number,snapshot,status,proof_requested_at,created_at,updated_at,rejection_reason,admin_note FROM hub_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(user.id).all<Record<string, unknown>>()
       const subs = await env.DB.prepare('SELECT id,source_order_id,snapshot,status,starts_at,expires_at,allowed_devices FROM hub_subscriptions WHERE user_id=? ORDER BY created_at DESC').bind(user.id).all<Record<string, unknown>>()
-      const releases = subs.results.length ? (await env.DB.prepare('SELECT id,version,filename,created_at FROM hub_releases WHERE published=1 ORDER BY created_at DESC').all()).results : []
+      const releases = env.HUB_FILES && subs.results.length ? (await env.DB.prepare('SELECT id,version,filename,created_at FROM hub_releases WHERE published=1 ORDER BY created_at DESC').all()).results : []
       return json({ serverNow: now, orders: rows.results.map(r => ({ ...r, proof_available_at: Number(r.created_at) + 120000, snapshot: JSON.parse(String(r.snapshot)) })), subscriptions: subs.results.map(r => ({ ...r, snapshot: JSON.parse(String(r.snapshot)), ...(typeof r.expires_at === 'number' && r.expires_at <= now && r.status === 'active' ? { status: 'expired' } : {}) })), releases })
     }
     if (path === 'orders/basic' && request.method === 'POST') {
