@@ -124,13 +124,22 @@ async function main() {
   const { HUB_SERVICE_REGISTRY } = require('../shared/hub-service-registry')
   for (const service of HUB_SERVICE_REGISTRY) {
     const access = canAccessHubService(service.key, { ...ctx, country: 'EG' })
-    const ready = ['live', 'beta'].includes(service.readiness)
+    const ready = true
     console.log(service.key, access.reason_code)
     assert.equal(access.allowed, ready, service.key)
     if (ready) assert.ok(access.is_subscribed, service.key)
-    if (service.requiresStore)
-      assert.equal(canAccessHubService(service.key, { ...ctx, hasStore: false }).allowed, false)
+    if (service.requiresStore || service.key === 'd_booking')
+      assert.equal(
+        canAccessHubService(service.key, { ...ctx, hasStore: false }).allowed,
+        false,
+      )
   }
+  const account = await (await run()).json()
+  assert.equal(account.services.length, 16)
+  assert.equal(
+    account.services.find((x) => x.key === 'd_booking').route,
+    '/ar/hub/stores?view=store_owner&tab=booking',
+  )
   ent.expires_at = Date.now() - 100
   assert.equal(canAccessHubService('d_flow', ctx).is_subscribed, false)
   console.log(

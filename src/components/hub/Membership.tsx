@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { Layers, CheckCircle2, ArrowUpRight } from 'lucide-react'
 
 type State = {
+  services?: { key: string; route: string; label: string }[]
+  hasStore?: boolean
   enabled?: boolean
   active?: boolean
   pending?: boolean
@@ -117,6 +119,33 @@ export default function Membership({ ar }: { ar: boolean }) {
         >
           {t('تحديث حالة الدفع', 'Refresh payment status')}
         </button>
+      )}
+      {state.active && state.services && (
+        <nav
+          aria-label={t('الخدمات المشمولة', 'Included services')}
+          className="mt-5 border-t border-white/20 pt-4"
+        >
+          {!state.hasStore && (
+            <p className="mb-3 text-sm text-amber-100">
+              {t(
+                'أنشئ متجرك أو اربطه من متجري لفتح خدمات المتجر والحجوزات.',
+                'Create or link your store to open store services and bookings.',
+              )}
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
+            {state.services.map((service) => (
+              <a
+                className="flex items-center justify-between gap-2 rounded-xl bg-white/10 p-3 text-sm font-bold hover:bg-white/20"
+                key={service.key}
+                href={service.route}
+              >
+                {service.label}
+                <ArrowUpRight className="shrink-0 text-cyan-200" size={16} />
+              </a>
+            ))}
+          </div>
+        </nav>
       )}
       {state.active && (
         <a

@@ -1,3 +1,4 @@
+import { resolveUserHubCatalog } from '../../shared/hub-service-registry'
 import { ecoUser, ecoLocalId, ecoPublish } from '../../shared/ecosystem'
 import { storeAdapter } from '../../matjari/lib/ecosystem'
 import { hubAdapter } from './ecosystem'
@@ -260,7 +261,41 @@ export async function membership(
   if (p?.state === 'paid') {
     if (p.mode !== config.mode) return json({ error: 'mode' }, 409)
     await provision(e, p)
-    return json({ active: p.until_ms! > now, until: p.until_ms })
+    if (hook) return json({ success: true })
+    const link = await ecoLocalId(e, 'store', p.identity_id)
+    const hasStore =
+      !!link &&
+      !!(await e.ECOSYSTEM_STORE_DB.prepare(
+        "SELECT 1 FROM users u JOIN stores s ON s.id=u.store_id WHERE u.id=? AND u.role='merchant' AND u.is_active=1 AND s.is_active=1 AND NOT EXISTS (SELECT 1 FROM deleted_stores WHERE store_id=s.id AND restored_at IS NULL)",
+      )
+        .bind(link)
+        .first())
+    const catalog = resolveUserHubCatalog(
+      {
+        authenticated: true,
+        hasStore,
+        entitlements: [
+          {
+            system: 'd_hub',
+            resource_id: p.id,
+            status: 'active',
+            plan: 'D_hub',
+            starts_at: p.paid,
+            expires_at: p.until_ms,
+          },
+        ],
+      },
+      url.searchParams.get('lang') === 'en' ? 'en' : 'ar',
+    )
+    const services = catalog.my_services
+      .filter((item) => item.allowed)
+      .map(({ key, label, route }) => ({ key, label, route }))
+    return json({
+      active: p.until_ms! > now,
+      until: p.until_ms,
+      services,
+      hasStore,
+    })
   }
   if (hook || request.method === 'GET') return json({ enabled, active: false })
   if (!enabled) return json({ error: 'gateway' }, 503)

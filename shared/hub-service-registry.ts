@@ -757,7 +757,9 @@ export function canAccessHubService(
   );
 
   // Hide non-ready services from non-admins and block direct access
-  if ((svc.readiness === 'coming_soon' || svc.readiness === 'internal_only') && !isAdmin) {
+  const storeBooking = svc.key === 'd_booking' && ctx.authenticated && ctx.hasStore &&
+    ctx.entitlements?.some(e => e.system === 'd_hub' && e.plan === 'D_hub' && e.status === 'active' && !!e.expires_at && isEntitlementLive(e, nowMs));
+  if (((svc.readiness === 'coming_soon' && !storeBooking) || svc.readiness === 'internal_only') && !isAdmin) {
     return {
       service_key: svc.key,
       allowed: false,
@@ -1007,6 +1009,7 @@ export function resolveUserHubCatalog(ctx: HubAccessContext, locale: 'ar' | 'en'
     const decision = canAccessHubService(svc.key, ctx);
     if (!decision.visible) continue;
 
+    const booking = svc.key === 'd_booking' && decision.allowed && ctx.hasStore;
     const item = {
       key: svc.key,
       slug: svc.slug,
@@ -1015,11 +1018,11 @@ export function resolveUserHubCatalog(ctx: HubAccessContext, locale: 'ar' | 'en'
       data_owner: svc.dataOwner,
       label: locale === 'ar' ? svc.labelAr : svc.labelEn,
       tagline: locale === 'ar' ? svc.taglineAr : svc.taglineEn,
-      readiness: svc.readiness,
+      readiness: booking ? 'beta' : svc.readiness,
       availability_status: svc.availabilityStatus,
-      requires_store: svc.requiresStore,
-      route: svc.route(locale),
-      public_details_route: svc.publicDetailsRoute(locale),
+      requires_store: booking || svc.requiresStore,
+      route: booking ? `/${locale}/hub/stores?view=store_owner&tab=booking` : svc.route(locale),
+      public_details_route: booking ? `/${locale}/hub/stores?view=store_owner&tab=booking` : svc.publicDetailsRoute(locale),
       allowed: decision.allowed,
       is_subscribed: decision.is_subscribed,
       reason_code: decision.reason_code,
