@@ -1,0 +1,73 @@
+import { hash, json, type Env } from './store'
+import { flowConnections } from './flow-connections'
+import { flowSale } from './flow-sale'
+
+const money=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=1e12
+type Receipt={digest:string;lines:string;shift:string}
+export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
+  const access=await flowConnections(env,user)
+  if(!access.ok)return access
+  const {history}=await access.json() as {history:{id:string;store_id:string;warehouse_id:string|null;closed_at:number|null}[]}
+  const link=history.find(x=>x.id===b.id && x.closed_at===null)
+  if(!link?.warehouse_id)return json({error:'warehouse_required'},403)
+  const db=env.ECOSYSTEM_STORE_DB!,store=link.store_id
+  const bad=(error='invalid',status=400)=>json({error},status)
+  const scope=[store,link.id,user]
+  const where='store_id=? AND link=? AND actor=?'
+  const expected="opening+coalesce((SELECT SUM(subtotal-discount) FROM flow_receipts WHERE shift=flow_shifts.id AND method='cash'),0)"
+  if(b.action==='state'){
+    const stock=await flowSale(env,user,{action:'stock',id:b.id})
+    if(!stock.ok)return stock
+    const shift=await db.prepare(`SELECT *,${expected} AS balance FROM flow_shifts WHERE ${where} ORDER BY rowid DESC LIMIT 1`).bind(...scope).first()
+    const grant=await db.prepare('SELECT max_percent FROM flow_discount_grants WHERE store_id=? AND actor=?').bind(store,user).first()
+    const last=shift?await db.prepare('SELECT * FROM flow_receipts WHERE shift=? ORDER BY rowid DESC LIMIT 1').bind(shift.id).first():null
+    return json({...await stock.json() as object,shift,last,max:grant?.max_percent||0})
+  }
+  if(b.action==='open' && money(b.amount)){
+    const opened=await db.prepare('INSERT INTO flow_shifts(id,store_id,link,actor,warehouse,opening) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id')
+      .bind(crypto.randomUUID(),...scope,link.warehouse_id,b.amount).first()
+    return opened?json({ok:true}):bad('already_open',409)
+  }
+  if(typeof b.shift!=='string')return bad()
+  if(b.action==='close'&&money(b.amount)){
+    const result=await db.prepare(`UPDATE flow_shifts SET counted=?,expected=${expected},closed_at=CURRENT_TIMESTAMP
+      WHERE ${where} AND id=? AND closed_at IS NULL RETURNING counted,expected`).bind(b.amount,...scope,b.shift).first()
+    return result?json({ok:true,...result}):bad('shift_closed',409)
+  }
+  const {lines,method,paid,discount,reference}=b
+  if(b.action!=='checkout'||!Array.isArray(lines)||!lines.length||lines.length>100||!money(discount)||!money(paid)||
+    !['cash','card'].includes(String(method))||typeof reference!=='string'||!/^pos-[a-f0-9-]{36}$/.test(reference))return bad()
+  const shift=await db.prepare(`SELECT id FROM flow_shifts WHERE ${where} AND id=?`).bind(...scope,b.shift).first()
+  if(!shift)return bad('forbidden',403)
+  const digest=await hash(JSON.stringify([b.shift,lines,method,paid,discount]))
+  const prior=()=>db.prepare('SELECT * FROM flow_receipts WHERE store_id=? AND reference=?').bind(store,reference).first<Receipt>()
+  const replay=(r:Receipt)=>r.digest===digest?json({ok:true,receipt:r}):bad('reference_conflict',409)
+  const previous=await prior()
+  if(previous)return replay(previous)
+  const ids=lines.map(l=>l?.variant)
+  if(new Set(ids).size!==lines.length||ids.some(id=>typeof id!=='string'))return bad()
+  const prices=await db.prepare(`SELECT v.id,v.product_id,p.name,v.name AS label,coalesce(v.sale_price_minor,round(p.price*100)) AS price
+    FROM inventory_variants v JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id
+    WHERE v.store_id=? AND v.id IN (${ids.map(()=>'?').join(',')}) AND v.archived_at IS NULL`).bind(store,...ids).all()
+  let subtotal=0
+  const items=[]
+  for(const line of lines){
+    const v=prices.results.find(row=>row.id===line.variant)
+    if(!v||!money(v.price)||line.price!==v.price)return bad('price_changed',409)
+    if(!Number.isSafeInteger(line.qty)||line.qty<=0||!Number.isSafeInteger(line.qty*v.price))return bad()
+    const total=Math.round(line.qty*v.price/1000)
+    subtotal+=total
+    items.push({product:v.product_id,variant:v.id,name:v.name,label:v.label,qty:line.qty,price:v.price,total})
+  }
+  if(!money(subtotal)||discount>subtotal||paid<subtotal-discount||(method==='card'&&paid!==subtotal-discount))return bad()
+  try{
+    const receipt=await db.prepare(`INSERT INTO flow_receipts(store_id,reference,shift,digest,lines,subtotal,discount,method,paid)
+      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(store_id,reference) DO NOTHING RETURNING *`)
+      .bind(store,reference,b.shift,digest,JSON.stringify(items),subtotal,discount,method,paid).first<Receipt>()
+    return replay(receipt||(await prior())!)
+  }catch(e){
+    const code=String(e).match(/discount_denied|shift_closed|price_changed|reference_conflict|flow_stock_unavailable/)
+    if(code)return bad(code[0],409)
+    throw e
+  }
+}

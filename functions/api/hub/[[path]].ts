@@ -1,3 +1,4 @@
+import { flowPos } from '../../lib/flow-pos'
 import { flowSale } from '../../lib/flow-sale'
 import { flowCatalog } from '../../lib/flow-catalog'
 import { flowConnections } from '../../lib/flow-connections'
@@ -241,6 +242,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
     }
     const user = await currentUser(request, env)
     if (!user) return json({ error: 'سجل دخولك للمتابعة.' }, 401)
+    if(path==='flow-pos' && request.method==='POST') return await flowPos(env,user.id,await readBody(request))
     if(path==='flow-sale' && request.method==='POST') return await flowSale(env,user.id,await readBody(request))
     if(path==='flow-catalog' && request.method==='GET') return await flowCatalog(env,user.id,new URL(request.url))
     if (path === 'flow-connections' && (request.method === 'GET' || request.method === 'POST')) {

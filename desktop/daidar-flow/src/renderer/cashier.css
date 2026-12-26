@@ -1,0 +1,27 @@
+.flowpos{--ink:#102c48;--line:#d7e3ed;color:var(--ink);background:#f3f7fb;padding:16px;border-radius:18px;font-size:14px}
+.flowpos :is(input,button,select){min-width:0;max-width:100%;padding:9px 12px;min-height:42px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);font:inherit}
+.flowpos button{font-weight:700;cursor:pointer}
+.flowpos button:disabled{opacity:.48;cursor:default}
+.flowpos :focus-visible{outline:3px solid #00a3c4}
+.flowpos button:not(:disabled):hover{border-color:#00a3c4}
+.flowpos .primary{background:#006b85;color:white;width:100%;font-weight:800}
+.posbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.posbar strong{margin-inline-end:auto;font-size:19px}
+.poslayout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:16px;align-items:start}
+.positems{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.positems button{display:grid;text-align:start;gap:6px;overflow-wrap:anywhere}
+.positems small{color:#526982}
+.positems b,.flowpos h2{color:#00617c}
+.poslayout aside,.posshift,.posreceipt{display:grid;gap:12px;background:white;padding:18px;border-radius:16px;border:1px solid var(--line)}
+.poslayout aside{position:sticky;top:6px;max-height:calc(100vh - 100px);overflow:auto}
+.poslayout aside :is(h2,h3){margin:0}
+.poslines{max-height:32vh;overflow:auto;overflow-wrap:anywhere}
+.poslines>div{border-bottom:1px solid var(--line);padding:6px 0}
+.poslines input{width:90px;text-align:center}
+.poslines button{min-width:42px}
+.posshift,.posreceipt{max-width:430px;margin:32px auto;overflow-wrap:anywhere}
+.flowpos label{display:grid;gap:6px}
+.flowpos .possearch{width:100%}
+.flowpos [role=alert]{color:#a02917}
+@media(max-width:680px){.poslayout{grid-template-columns:1fr}.positems{max-height:25vh;overflow:auto}.poslayout aside{position:static;max-height:none}}
+@media print{body *{visibility:hidden}.posreceipt,.posreceipt *{visibility:visible}.posreceipt{position:absolute;top:0;left:0;width:76mm;margin:0;border:none}.posreceipt button{display:none}html,body,body *{overflow:visible!important;height:auto!important}}

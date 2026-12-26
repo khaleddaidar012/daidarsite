@@ -13,7 +13,7 @@ function sale(ref,qty=1000,more=[]){
 const update=(id,status)=>db.prepare('UPDATE orders SET status=? WHERE id=?').run(status,id)
 const balance=()=>Object.values(db.prepare("SELECT on_hand_milli,reserved_milli,stock_value_minor FROM inventory_items WHERE id='i'").get())
 async function run(){
- for(const name of ['0001_initial_schema','0011_inventory_foundation','0035_flow_stock']) db.exec(fs.readFileSync('matjari/migrations/'+name+'.sql','utf8'))
+ for(const name of ['0001_initial_schema','0011_inventory_foundation','0035_flow_stock','0036_flow_pos']) db.exec(fs.readFileSync('matjari/migrations/'+name+'.sql','utf8'))
  db.exec(`
  INSERT INTO stores(id,name,activity_type) VALUES('s','Store','general');
  INSERT INTO products(id,store_id,name,price,image_data) VALUES('p','s','item',1,'');
@@ -69,6 +69,7 @@ async function run(){
  assert.deepEqual(balance(),[0,0,0])
  assert.equal(db.prepare('SELECT count(*) n FROM inventory_movements').get().n,3)
  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0)
+ await testPos(store,access,json,api)
  console.log('Last unit race, retries, cancellation, delivery, valuation and atomic basket passed')
 }
 if(isMainThread){
@@ -82,4 +83,45 @@ if(isMainThread){
  catch(e){if(!e.message.includes('flow_stock_unavailable'))throw e;result='blocked'}
  db.close()
  require('node:worker_threads').parentPort.postMessage(result)
+}
+async function testPos(store,access,json,stock){
+ const pos={},ts=require('typescript')
+ const deps={'./store':{json,hash:s=>require('node:crypto').createHash('sha256').update(s).digest('hex')},'./flow-connections':{flowConnections:access},'./flow-sale':stock}
+ new Function('require','exports',ts.transpileModule(fs.readFileSync('functions/lib/flow-pos.ts','utf8'),{
+   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+ }).outputText)(name=>deps[name],pos)
+ const call=(action,extra={},user='owner')=>pos.flowPos({ECOSYSTEM_STORE_DB:store},user,{id:'link',action,...extra})
+ db.exec(`UPDATE inventory_items SET on_hand_milli=5000;
+ INSERT INTO inventory_variants(store_id,id,product_id,name,barcode,sale_price_minor) VALUES('s','blue','p','Blue','000123',250);
+ INSERT INTO inventory_items(store_id,id,variant_id,warehouse_id,on_hand_milli) VALUES('s','j','blue','w',1000);`)
+ assert.equal((await call('open',{amount:500})).status,200)
+ assert.equal((await call('open',{amount:500})).status,409)
+ const state=await (await call('state')).json()
+ const shift=state.shift.id
+ assert.equal(state.items.length,2)
+ const sale={shift,reference:'pos-'+crypto.randomUUID(),discount:45,paid:500,method:'cash',
+ lines:[{variant:'v',qty:2000,price:100},{variant:'blue',qty:1000,price:250}]}
+ const check=(extra={})=>call('checkout',{...sale,...extra})
+ assert.equal((await call('checkout',sale,'another')).status,403)
+ assert.equal((await check()).status,409)
+ assert.equal(balance()[0],5000)
+ db.exec("INSERT INTO flow_discount_grants VALUES('s','owner',10)")
+ assert.equal((await check({discount:46})).status,409)
+ assert.equal((await check({paid:1})).status,400)
+ assert.equal((await check({lines:[{variant:'v',qty:1000,price:1}]})).status,409)
+ assert.equal((await check()).status,200)
+ assert.equal((await check()).status,200)
+ assert.equal((await check({paid:600})).status,409)
+ assert.equal(db.prepare('SELECT count(*) n FROM flow_receipts').get().n,1)
+ assert.equal(balance()[0],3000)
+ assert.equal((await check({reference:'pos-'+crypto.randomUUID()})).status,409)
+ assert.equal(balance()[0],3000)
+ const card={reference:'pos-'+crypto.randomUUID(),method:'card',lines:[sale.lines[0]],discount:0,paid:200}
+ assert.equal((await check(card)).status,200)
+ const closed=await (await call('close',{shift,amount:900})).json()
+ assert.equal(closed.expected,905)
+ assert.equal(closed.counted-closed.expected,-5)
+ assert.equal((await check({...card,reference:'pos-'+crypto.randomUUID()})).status,409)
+ assert.equal((await check()).status,200)
+ console.log('POS: shift, grants, variants, payment, replay and till variance passed')
 }

@@ -10,7 +10,7 @@ export async function flowSale(env:Env,user:string,body:Record<string,unknown>) 
     const link=history.find(h=>h.id===id && h.closed_at===null)
     if(!link?.warehouse_id) return json({error:'warehouse_required'},403)
     const rows=await env.ECOSYSTEM_STORE_DB!.prepare(`SELECT v.product_id AS product,v.id AS variant,p.name,v.name AS label,
-        v.barcode,ip.unit,ip.quantity_step_milli AS step,i.on_hand_milli-i.reserved_milli AS available,w.name AS warehouse
+        coalesce(v.sale_price_minor,round(p.price*100)) AS price,v.barcode,ip.unit,ip.quantity_step_milli AS step,i.on_hand_milli-i.reserved_milli AS available,w.name AS warehouse
       FROM inventory_items i
       JOIN inventory_settings s ON s.store_id=i.store_id AND s.basic_enabled=1
       JOIN inventory_warehouses w ON w.store_id=i.store_id AND w.id=i.warehouse_id AND w.archived_at IS NULL

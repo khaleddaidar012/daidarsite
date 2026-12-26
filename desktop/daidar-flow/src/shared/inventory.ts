@@ -43,6 +43,7 @@ export type StockItem={product:string;variant:string;name:string;label:string;ba
 export type StockRequest={id:string;action:'stock'}|{id:string;action:'sale';reference:string;lines:{product:string;variant:string;qty:number}[]}
 export type StockReply={items?:StockItem[];error?:string;ok?:boolean;replayed?:boolean}
 export interface InventoryBridge {
+  pos(input:import('./pos').Request):Promise<import('./pos').Reply>
   stock(input:StockRequest):Promise<StockReply>;
   sync(id?:string, approval?:string): Promise<import('./catalog').SyncResponse>;
   list(input: {
