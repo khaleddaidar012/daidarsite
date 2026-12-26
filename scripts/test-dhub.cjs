@@ -70,10 +70,11 @@ async function main() {
         assert.equal(data.amount, '450.00')
         assert.equal(data.currency, 'EGP')
         return Response.json({
-          id: 'test-session',
+          id: 'test-session#checkout-fragment',
           sessionUrl: 'https://test.kashier.io/pay',
         })
       }
+      assert.ok(url.endsWith('/test-session/payment'))
       return Response.json(result)
     },
   }
@@ -107,6 +108,8 @@ async function main() {
   assert.equal((await run()).status, 409)
   assert.equal(hub.one('select count(*) n from hub_subscriptions').n, 0)
   result.currency = 'EGP'
+  delete result.transactionId
+  result.orderId='order-123'
   for (const r of await Promise.all([run(), run(), run('POST')]))
     assert.equal((await r.json()).active, true)
   assert.equal(calls, 1)

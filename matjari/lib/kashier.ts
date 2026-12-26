@@ -235,9 +235,12 @@ export async function fetchKashierSessionStatus(
   kashierSessionId: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<KashierVerifiedStatus> {
+  // Hosted checkout can append a browser fragment. Only the session ID belongs in API paths.
+  const sessionId = kashierSessionId.split('#', 1)[0];
+  if (!sessionId) throw new Error('Missing Kashier session ID');
   const endpoints = [
-    `${config.baseUrl}/v3/payment/sessions/${encodeURIComponent(kashierSessionId)}/payment`,
-    `${config.baseUrl}/v3/payment/sessions/${encodeURIComponent(kashierSessionId)}`,
+    `${config.baseUrl}/v3/payment/sessions/${encodeURIComponent(sessionId)}/payment`,
+    `${config.baseUrl}/v3/payment/sessions/${encodeURIComponent(sessionId)}`,
   ];
 
   let lastStatus = 0;
@@ -273,6 +276,8 @@ export async function fetchKashierSessionStatus(
         ''
     );
     const amountRaw = data?.amount ?? data?.totalAmount ?? data?.orderAmount;
+    if ((data?.merchantId && data.merchantId !== config.merchantId) ||
+        (data?.sessionId && data.sessionId !== sessionId)) throw new Error('Unexpected Kashier session');
     const amount = amountRaw !== undefined && amountRaw !== null && Number.isFinite(Number(amountRaw)) ? Number(amountRaw) : null;
     const currency = typeof data?.currency === 'string' ? data.currency.toUpperCase() : null;
     const transactionId =
@@ -280,7 +285,7 @@ export async function fetchKashierSessionStatus(
         ? data.transactionId
         : typeof data?.kashierOrderId === 'string'
           ? data.kashierOrderId
-          : null;
+          : typeof data?.orderId === 'string' && data.orderId !== 'NA' ? data.orderId : null;
     const paymentMethod =
       typeof data?.method === 'string'
         ? data.method
@@ -288,7 +293,7 @@ export async function fetchKashierSessionStatus(
           ? data.paymentMethod
           : null;
     return {
-      paid: isPaidStatusString(rawStatus),
+      paid: url.endsWith('/payment') && isPaidStatusString(rawStatus),
       rawStatus: rawStatus || 'UNKNOWN',
       amount,
       currency,

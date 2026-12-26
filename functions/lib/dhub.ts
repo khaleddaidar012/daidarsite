@@ -195,7 +195,8 @@ export async function membership(
       config,
       p.session_id,
       gateway,
-    )
+    ).catch(() => null)
+    if (!result) return json({error:'verification_unavailable'},503)
     if (result.paid) {
       if (
         result.amount !== price ||
