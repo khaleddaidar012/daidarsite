@@ -25,3 +25,8 @@
 .flowpos [role=alert]{color:#a02917}
 @media(max-width:680px){.poslayout{grid-template-columns:1fr}.positems{max-height:25vh;overflow:auto}.poslayout aside{position:static;max-height:none}}
 @media print{body *{visibility:hidden}.posreceipt,.posreceipt *{visibility:visible}.posreceipt{position:absolute;top:0;left:0;width:76mm;margin:0;border:none}.posreceipt button{display:none}html,body,body *{overflow:visible!important;height:auto!important}}
+.posorders{display:grid;gap:10px;margin-block:16px}
+.posorders button{display:grid;gap:10px;text-align:start;grid-template-columns:1fr 1.5fr 1fr auto;align-items:center;overflow-wrap:anywhere}
+.posorders b{color:#00617c}
+.poslayout .posreceipt{width:100%;margin:0}
+@media(max-width:850px){.posorders button{grid-template-columns:1fr 1fr}}

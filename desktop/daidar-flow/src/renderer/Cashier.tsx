@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {OrderDesk} from './OrderDesk'
 import type {Link} from '../shared/catalog'
 import type {Item,Receipt,Reply,Request,Sale} from '../shared/pos'
 import './cashier.css'
@@ -9,6 +10,7 @@ const api=window.daidar.inventory
 export function Cashier({back}:{back:()=>void}){
   const [en,language]=useState(false)
   const t=(a:string,b:string)=>en?b:a
+  const [desk,openDesk]=useState(false)
   const [links,setLinks]=useState<Link[]>([])
   const [id,select]=useState('')
   const [state,set]=useState<Reply>({})
@@ -84,6 +86,7 @@ export function Cashier({back}:{back:()=>void}){
     void send({action:'checkout',id,shift:shift.id,reference:'pos-'+crypto.randomUUID(),discount:cut,method:card?'card':'cash',paid,
       lines:basket.map(i=>({variant:i.variant,price:i.price,qty:cart[i.variant]}))})
   }
+  if(desk)return <OrderDesk id={id} en={en} branch={links.find(l=>l.id===id)?.label||''} back={()=>{openDesk(false);void choose(id)}}/>
   return <section className="flowpos" dir={en?'ltr':'rtl'} onKeyDown={e=>{
     if(busy||e.repeat)return
     if(e.key==='F2'){e.preventDefault();scan.current?.focus()}
@@ -98,6 +101,7 @@ export function Cashier({back}:{back:()=>void}){
       </select>
       <button onClick={()=>language(!en)}>{en?'عربي':'EN'}</button>
       {id&&<button disabled={busy||!!basket.length} onClick={()=>choose(id)}>{t('تحديث','Refresh')}</button>}
+      {id&&!basket.length&&!busy&&!pending&&!receipt&&!closing&&<button onClick={()=>openDesk(true)}>{t('الطلبات والفواتير','Orders & invoices')}</button>}
       {state.last&&!basket.length&&<button onClick={()=>show(state.last)}>{t('آخر إيصال','Last receipt')}</button>}
       {active&&!closing&&!pending&&!receipt&&<button disabled={busy||!!basket.length} onClick={()=>{enter('');close(true)}}>{t('إغلاق الوردية','Close shift')}</button>}
     </div>

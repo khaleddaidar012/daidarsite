@@ -13,7 +13,7 @@ function sale(ref,qty=1000,more=[]){
 const update=(id,status)=>db.prepare('UPDATE orders SET status=? WHERE id=?').run(status,id)
 const balance=()=>Object.values(db.prepare("SELECT on_hand_milli,reserved_milli,stock_value_minor FROM inventory_items WHERE id='i'").get())
 async function run(){
- for(const name of ['0001_initial_schema','0011_inventory_foundation','0035_flow_stock','0036_flow_pos']) db.exec(fs.readFileSync('matjari/migrations/'+name+'.sql','utf8'))
+ for(const name of ['0001_initial_schema','0011_inventory_foundation','0035_flow_stock','0036_flow_pos','0037_flow_returns']) db.exec(fs.readFileSync('matjari/migrations/'+name+'.sql','utf8'))
  db.exec(`
  INSERT INTO stores(id,name,activity_type) VALUES('s','Store','general');
  INSERT INTO products(id,store_id,name,price,image_data) VALUES('p','s','item',1,'');
@@ -87,6 +87,10 @@ if(isMainThread){
 async function testPos(store,access,json,stock){
  const pos={},ts=require('typescript')
  const deps={'./store':{json,hash:s=>require('node:crypto').createHash('sha256').update(s).digest('hex')},'./flow-connections':{flowConnections:access},'./flow-sale':stock}
+ deps['./flow-orders']={}
+ new Function('require','exports',ts.transpileModule(fs.readFileSync('functions/lib/flow-orders.ts','utf8'),{
+   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+ }).outputText)(name=>deps[name],deps['./flow-orders'])
  new Function('require','exports',ts.transpileModule(fs.readFileSync('functions/lib/flow-pos.ts','utf8'),{
    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
  }).outputText)(name=>deps[name],pos)
@@ -123,5 +127,34 @@ async function testPos(store,access,json,stock){
  assert.equal(closed.counted-closed.expected,-5)
  assert.equal((await check({...card,reference:'pos-'+crypto.randomUUID()})).status,409)
  assert.equal((await check()).status,200)
+ await testReturns(call,sale,card)
  console.log('POS: shift, grants, variants, payment, replay and till variance passed')
+}
+async function testReturns(call,sale,card){
+ const ref={channel:'pos',reference:sale.reference}
+ const invoice=await (await call('invoice',ref)).json()
+ assert.deepEqual(invoice.items.map(x=>x.net),[180,225])
+ const first={...ref,token:'ret-'+crypto.randomUUID(),amount:90,lines:[{line:0,previous:0,qty:1000,restock:1000}]}
+ assert.equal((await call('refund',first)).status,409)
+ await call('open',{amount:1000})
+ const before=balance()[0]
+ assert.equal((await call('refund',first)).status,200)
+ assert.equal((await call('refund',first)).status,200)
+ assert.equal(balance()[0],before+1000)
+ assert.equal((await call('refund',{...first,amount:91})).status,409)
+ const rest={...ref,token:'ret-'+crypto.randomUUID(),amount:315,lines:[{line:0,previous:1000,qty:1000,restock:0},{line:1,previous:0,qty:1000,restock:1000}]}
+ assert.equal((await call('refund',rest)).status,200)
+ assert.equal(balance()[0],before+1000)
+ assert.equal((await call('refund',{...first,token:'ret-'+crypto.randomUUID()})).status,409)
+ assert.equal((await call('refund',{...ref,reference:card.reference,token:'ret-'+crypto.randomUUID(),amount:200,lines:[{line:0,previous:0,qty:2000,restock:0}]})).status,200)
+ assert.equal((await (await call('state')).json()).shift.balance,595)
+ const web={channel:'web',reference:'web-test',net:100}
+ db.prepare("INSERT INTO orders(id,store_id,customer_name,customer_phone,items_json,total_price) VALUES('web-test','s','buyer','0',?,1)").run(JSON.stringify([{product:{id:'p',name:'Product',price:1},quantity:1}]))
+ assert.equal((await call('collect',web)).status,409)
+ for(const [from,to] of [['new','preparing'],['preparing','delivered']])assert.equal((await call('progress',{...web,from,to})).status,200)
+ for(let i=0;i<2;i++)assert.equal((await call('collect',web)).status,200)
+ assert.equal(db.prepare('SELECT count(*) n FROM flow_web_invoices').get().n,1)
+ assert.equal((await call('refund',{...web,token:'ret-'+crypto.randomUUID(),amount:100,lines:first.lines})).status,200)
+ assert.equal((await (await call('inbox')).json()).orders.filter(o=>o.reference==='web-test').length,1)
+ console.log('PASS web invoice, partial/full returns, replay, damaged stock and cash isolation')
 }

@@ -21,6 +21,12 @@ async function test(){
       pos:async r=>{
         if(r.action==='open'){shift={id:'first',balance:0};return {ok:true}}
         if(r.action==='state')return {items:[{name:'قميص',label:'أزرق',price:1250,variant:'x',barcode:'012345',step:1000,available:4000}],shift}
+        if(r.action==='inbox')return {orders:[{channel:'pos',reference:'sample',net:2500,paid:1,status:'delivered'}]}
+        if(r.action==='invoice')return {items:[{name:'قميص',qty:2000,net:2500,tracked:true}],method:'cash'}
+        if(r.action==='refund'){
+          if(!window.refund){window.refund=r;return {error:'network'}}
+          window.retried=r;return {ok:true,amount:r.amount}
+        }
         if(r.action==='checkout'){
           if(!window.first){window.first=r;return {error:'network'}}
           window.second=r
@@ -45,6 +51,22 @@ async function test(){
   const [a,c]=await p.evaluate(()=>[window.first,window.second])
   assert.deepEqual(a,c);assert.equal(a.paid,2500);assert.equal(a.lines[0].qty,2000)
   console.log('PASS',width,en?'EN':'AR','keyboard sale + retry')
+  await p.locator('.posreceipt button').last().click()
+  await p.getByText(en?'Orders & invoices':'الطلبات والفواتير',{exact:true}).click()
+  await p.locator('.posorders button').click()
+  const fields=p.locator('.poslines input')
+  await fields.first().fill('1')
+  await fields.last().fill('1')
+  await p.getByText(en?/Review refund/:/مراجعة الرد/).click()
+  await p.getByText(en?'Confirm':'تأكيد',{exact:true}).click()
+  await p.getByText(en?/Retry return/:/استكمال المرتجع/).click()
+  await p.getByText(en?/Return recorded/:/تم تسجيل المرتجع/).waitFor()
+  const [original,retry]=await p.evaluate(()=>[window.refund,window.retried])
+  assert.deepEqual(original,retry)
+  assert.equal(original.amount,1250)
+  assert.equal(original.lines[0].restock,1000)
+  assert.ok(await p.evaluate(()=>document.body.scrollWidth<=innerWidth))
+  console.log('PASS',width,'partial refund + network retry')
   await p.close()
  }}finally{await b.close()}
 }

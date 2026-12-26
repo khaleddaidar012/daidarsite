@@ -1,3 +1,4 @@
+import { flowOrders } from './flow-orders'
 import { hash, json, type Env } from './store'
 import { flowConnections } from './flow-connections'
 import { flowSale } from './flow-sale'
@@ -10,11 +11,12 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   const {history}=await access.json() as {history:{id:string;store_id:string;warehouse_id:string|null;closed_at:number|null}[]}
   const link=history.find(x=>x.id===b.id && x.closed_at===null)
   if(!link?.warehouse_id)return json({error:'warehouse_required'},403)
+  if(['inbox','invoice','collect','progress','refund'].includes(String(b.action)))return flowOrders(env,user,link,b)
   const db=env.ECOSYSTEM_STORE_DB!,store=link.store_id
   const bad=(error='invalid',status=400)=>json({error},status)
   const scope=[store,link.id,user]
   const where='store_id=? AND link=? AND actor=?'
-  const expected="opening+coalesce((SELECT SUM(subtotal-discount) FROM flow_receipts WHERE shift=flow_shifts.id AND method='cash'),0)"
+  const expected="opening+coalesce((SELECT SUM(subtotal-discount) FROM flow_receipts WHERE shift=flow_shifts.id AND method='cash'),0)-coalesce((SELECT SUM(amount) FROM flow_returns WHERE shift=flow_shifts.id),0)"
   if(b.action==='state'){
     const stock=await flowSale(env,user,{action:'stock',id:b.id})
     if(!stock.ok)return stock
