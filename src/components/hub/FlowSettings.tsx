@@ -46,20 +46,22 @@ export function ShiftManager({
   data,
   t,
   busy,
-  open,
+  active,
+  feedback,
   save,
 }: {
   data: Settings
   t: T
   busy: boolean
-  open: boolean
+  active?: string | null
+  feedback: string
   save: (payload: Record<string, unknown>) => Promise<void>
 }) {
   const [editing, edit] = useState<string>()
   useEffect(() => {
     edit(undefined)
     setConfirm(false)
-  }, [data.revision, open])
+  }, [data.revision, active])
   const plan = data.plans.find((p) => p.id === editing)
   const [confirm, setConfirm] = useState(false)
   const locked = plan?.lockOpen || plan?.lockClose
@@ -102,7 +104,7 @@ export function ShiftManager({
                 .filter(Boolean)
                 .join(' · ') || t('بدون كلمة مرور', 'No password')}
             </small>
-            {!open && (
+            {p.id !== active && (
               <button
                 disabled={busy}
                 className="ms-auto underline"
@@ -113,14 +115,15 @@ export function ShiftManager({
             )}
           </div>
         ))}
-        {open ? (
-          <p className="font-semibold">
+        {active !== undefined && (
+          <p>
             {t(
-              'اقفل الوردية الحالية قبل تعديل الجدول.',
-              'Close the current shift before editing.',
+              'يمكن إضافة ورديات جديدة. لتعديل الوردية المفتوحة نفسها، اقفلها أولًا.',
+              'You may add shifts. Close the active one before editing it.',
             )}
           </p>
-        ) : editing === undefined ? (
+        )}
+        {editing === undefined ? (
           <button className={btn} disabled={busy} onClick={() => start('')}>
             {t('+ إضافة وردية', '+ Add shift')}
           </button>
@@ -137,8 +140,8 @@ export function ShiftManager({
                 plan: editing,
                 remove: confirm,
                 name: form.get('name'),
-                start: form.get('start'),
-                end: form.get('end'),
+                start: String(form.get('start')).slice(0,5),
+                end: String(form.get('end')).slice(0,5),
                 lockOpen: form.has('lockOpen'),
                 lockClose: form.has('lockClose'),
                 password: form.get('password'),
@@ -224,7 +227,6 @@ export function ShiftManager({
                 className={field}
                 type="password"
                 name="newPassword"
-                minLength={6}
                 maxLength={128}
                 autoComplete="new-password"
                 placeholder={
@@ -238,6 +240,7 @@ export function ShiftManager({
               />
             </label>
             <div className="flex flex-wrap items-center gap-4">
+              {feedback && <p className="w-full text-red-600">{feedback}</p>}
               <button className={btn} disabled={busy}>
                 {confirm
                   ? t('تأكيد حذف الوردية', 'Confirm deletion')

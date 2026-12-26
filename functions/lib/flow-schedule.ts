@@ -83,7 +83,14 @@ export async function schedule(
     if (!allowed) return fail('shift_wait')
     if (!(await verifyPassword(password, p.secret)))
       return fail('shift_password')
-    await db.prepare('UPDATE flow_schedule SET attempts=0 WHERE '+where+' AND revision=?').bind(...scope,revision).first()
+    await db
+      .prepare(
+        'UPDATE flow_schedule SET attempts=0 WHERE ' +
+          where +
+          ' AND revision=?',
+      )
+      .bind(...scope, revision)
+      .first()
     return null
   }
   async function save(b: Record<string, unknown>) {
@@ -156,7 +163,7 @@ export async function schedule(
     const guard =
       'NOT EXISTS (SELECT 1 FROM flow_shifts WHERE ' +
       where +
-      ' AND closed_at IS NULL)'
+      ' AND closed_at IS NULL AND plan_id=?)'
     const data = [crypto.randomUUID(), JSON.stringify(next)]
     const saved = revision
       ? await db
@@ -167,7 +174,7 @@ export async function schedule(
               guard +
               ' RETURNING revision',
           )
-          .bind(...data, ...scope, revision, ...scope)
+          .bind(...data, ...scope, revision, ...scope, old?.id || null)
           .first()
       : await db
           .prepare(
@@ -175,9 +182,16 @@ export async function schedule(
               guard +
               ' ON CONFLICT DO NOTHING RETURNING revision',
           )
-          .bind(...scope, ...data, ...scope)
+          .bind(...scope, ...data, ...scope, old?.id || null)
           .first()
-    return saved ? json({ ok: true }) : fail('shift_changed')
+    if (!saved) return fail('shift_changed')
+    const persisted = await db
+      .prepare('SELECT revision FROM flow_schedule WHERE ' + where)
+      .bind(...scope)
+      .first<{ revision: string }>()
+    return persisted?.revision === data[0]
+      ? json({ ok: true, revision: data[0] })
+      : fail('shift_changed')
   }
   return {
     plans,

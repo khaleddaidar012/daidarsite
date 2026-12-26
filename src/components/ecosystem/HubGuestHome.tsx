@@ -89,7 +89,7 @@ export function HubGuestHome({
 
             <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-bold tracking-tight text-white leading-[1.35]">
               {text(
-                'كل ما يحتاجه مشروعك للنمو، في مكان واحد',
+                'منظومة تنمي شغلك بجد ...',
                 'Everything your business needs to grow, in one place'
               )}
             </h1>

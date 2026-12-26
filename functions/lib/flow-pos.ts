@@ -1,3 +1,4 @@
+import {manageStock} from './flow-inventory'
 import {schedule,windowDay} from './flow-schedule'
 import { flowReport } from './flow-report'
 import { flowOrders } from './flow-orders'
@@ -27,6 +28,7 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   const scope=[store,link.id,user]
   const where='store_id=? AND link=? AND actor=?'
   const expected="opening+coalesce((SELECT SUM(subtotal-discount) FROM flow_receipts WHERE shift=flow_shifts.id AND method='cash'),0)-coalesce((SELECT SUM(amount) FROM flow_returns WHERE shift=flow_shifts.id),0)"
+  if(b.action==='count'||b.action==='threshold')return manageStock(db,user,store,link.warehouse_id,b)
   const config=await schedule(db,scope)
   if(b.action==='schedule')return config.save(b)
   if(b.action==='state'){
@@ -37,7 +39,8 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
     const last=shift?await db.prepare('SELECT * FROM flow_receipts WHERE shift=? ORDER BY rowid DESC LIMIT 1').bind(shift.id).first():null
     const shop=await db.prepare('SELECT name,logo_data FROM stores WHERE id=?').bind(store).first()
     const recent=(await db.prepare(`SELECT plan_name,opened_at,closed_at,opening,counted,expected FROM flow_shifts WHERE ${where} ORDER BY rowid DESC LIMIT 12`).bind(...scope).all()).results
-    return json({...await stock.json() as object,shop,recent,plans:config.publicPlans,revision:config.revision,shift,last,max:grant?.max_percent||0})
+    const adjustments=(await db.prepare(`SELECT m.created_at,m.before_milli,m.after_milli,m.reason,p.name,v.name AS label FROM inventory_movements m JOIN inventory_items i ON i.store_id=m.store_id AND i.id=m.item_id JOIN inventory_variants v ON v.store_id=i.store_id AND v.id=i.variant_id JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id WHERE i.store_id=? AND i.warehouse_id=? AND m.kind='adjustment' ORDER BY m.rowid DESC LIMIT 20`).bind(store,link.warehouse_id).all()).results
+    return json({...await stock.json() as object,shop,recent,adjustments,plans:config.publicPlans,revision:config.revision,shift,last,max:grant?.max_percent||0})
   }
   if(b.action==='open' && money(b.amount)){
     const plan=config.plans.find(p=>p.id===b.plan)

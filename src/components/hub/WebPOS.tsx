@@ -5,6 +5,7 @@ import {
   Ticket,
   type Settings,
 } from './FlowSettings'
+import { Inventory, type InventoryItem, type Adjustment } from './FlowInventory'
 import { useState, useEffect } from 'react'
 import {
   ShoppingCart,
@@ -25,7 +26,7 @@ type Link = {
   warehouse_id: string | null
   closed_at: number | null
 }
-type Stock = {
+type Stock = InventoryItem & {
   variant: string
   name: string
   label: string
@@ -54,6 +55,7 @@ type Till = Settings & {
     balance: number
   }
   items: Stock[]
+  adjustments: Adjustment[]
   last?: Receipt
 }
 type Sale = {
@@ -117,12 +119,27 @@ export default function WebPOS({ ar }: { ar: boolean }) {
       setWidth(58)
     }
   }, [printKey])
+  const [panel, setPanel] = useState('')
+  const [stockVersion, updateStock] = useState(0)
   const branch = links.find((l) => l.id === id)
   const open = till?.shift && !till.shift.closed_at
   const plan = till?.plans.find(
     (p) => p.id === (open ? till?.shift?.plan_id : choice),
   )
   const shiftMessages: Record<string, string> = {
+    inventory_reserved: t(
+      'الكمية أقل من المحجوز للطلبات',
+      'Count is below reservations',
+    ),
+    inventory_changed: t(
+      'الرصيد اتغير. حدّث بيانات الفرع وراجع الجرد.',
+      'Stock changed. Refresh and recount.',
+    ),
+    inventory_invalid: t(
+      'راجع الكمية ووحدة الصنف والسبب',
+      'Check quantity, unit and reason',
+    ),
+    inventory_same: t('لا يوجد فرق جرد', 'No count difference'),
     shift_invalid: t(
       'راجع الاسم والمواعيد. لازم وقت البداية والنهاية يكونوا مختلفين.',
       'Check the name and times. Start and end must differ.',
@@ -145,7 +162,7 @@ export default function WebPOS({ ar }: { ar: boolean }) {
       'Use at least six characters for protection.',
     ),
     shift_changed: t(
-      'حدّث الجدول وأقفل أي وردية مفتوحة قبل التعديل.',
+      'حدّث الجدول. لا يمكن تغيير الوردية المفتوحة نفسها.',
       'Refresh and close any open shift before editing.',
     ),
     shift_overlap: t(
@@ -212,7 +229,7 @@ export default function WebPOS({ ar }: { ar: boolean }) {
       setBusy(false)
     }
   }
-  async function load(next = id) {
+  async function load(next = id, expectedRevision?: string) {
     const data = await api('hub/flow-connections')
     const list: Link[] = data.history.filter((x: Link) => !x.closed_at)
     const link = list.find((x) => x.id === next) || list[0]
@@ -234,6 +251,8 @@ export default function WebPOS({ ar }: { ar: boolean }) {
     const saved = sessionStorage.getItem('sale-' + link.id)
     setPending(saved ? JSON.parse(saved) : undefined)
     const state = await api('hub/flow-pos', { action: 'state', id: link.id })
+    if (expectedRevision && state.revision !== expectedRevision)
+      throw Error('shift_changed')
     setTill(state)
     choose(
       state.plans.find((p: Settings['plans'][number]) => p.available)?.id ||
@@ -432,17 +451,46 @@ export default function WebPOS({ ar }: { ar: boolean }) {
       )}
       {branch?.warehouse_id && till && (
         <>
+          <Inventory
+            key={id}
+            version={stockVersion}
+            items={till.items}
+            history={till.adjustments}
+            warehouse={
+              warehouses.find((w) => w.id === branch.warehouse_id)?.name ||
+              branch.branch
+            }
+            t={t}
+            busy={busy || !!pending}
+            error={panel === 'stock' ? error : ''}
+            notice={panel === 'stock' ? info : ''}
+            save={(payload) =>
+              run(async () => {
+                setPanel('stock')
+                await api('hub/flow-pos', { id, ...payload })
+                await load()
+                updateStock((v) => v + 1)
+                setInfo(
+                  payload.action === 'count'
+                    ? t('تم تسجيل فرق الجرد', 'Count recorded')
+                    : t('تم حفظ حد التنبيه', 'Alert saved'),
+                )
+              })
+            }
+          />
           <div className="grid items-start gap-3 lg:grid-cols-2">
             <ShiftManager
               key={id}
               data={till}
-              open={!!open}
+              active={open ? till.shift?.plan_id : undefined}
+              feedback={panel === 'shift' ? error : ''}
               busy={busy || !!pending}
               t={t}
               save={(payload) =>
                 run(async () => {
-                  await api('hub/flow-pos', { id, ...payload })
-                  await load()
+                  setPanel('shift')
+                  const saved = await api('hub/flow-pos', { id, ...payload })
+                  await load(id, saved.revision)
                   setInfo(t('تم تحديث جدول الورديات', 'Schedule updated'))
                 })
               }
