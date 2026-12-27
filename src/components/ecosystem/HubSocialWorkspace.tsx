@@ -1,5 +1,7 @@
 'use client';
 
+import { SocialStart } from './SocialStart'
+import { ConnectedAccounts } from './ConnectedAccounts'
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -31,7 +33,7 @@ import {
   EmptyStateCard,
   ErrorStateCard,
   FilterPills,
-  IntegrationRequirementCard,
+
   PageSectionHeader,
   StatCard,
   StatusBadge,
@@ -543,6 +545,8 @@ export function HubSocialWorkspace({
 
   return (
     <div className="space-y-6">
+      <SocialStart ar={ar} compose={()=>setActiveTab('compose')}/>
+      <ConnectedAccounts ar={ar} source="social"/>
       <PageSectionHeader
         title={text('النشر المتزامن وتقويم المحتوى (D Social)', 'Multi-Channel Composer & Calendar (D Social)')}
         subtitle={text(
@@ -573,39 +577,6 @@ export function HubSocialWorkspace({
             </button>
           </div>
         }
-      />
-
-      {/* Honest Integration Boundary Notice */}
-      <IntegrationRequirementCard
-        isArabic={ar}
-        title={text('حالة النشر التلقائي الخارجي على منصات التواصل (D Social)', 'External Auto-Publishing Requirements (D Social)')}
-        summary={text(
-          'لإرسال المنشورات تلقائيًا من دعيدر هب إلى صفحاتك على فيسبوك وإنستجرام وتيك توك، يلزم إتمام ربط OAuth الرسمي واعتماد التطبيق لدى المنصات.',
-          'To auto-publish posts from Daidar Hub to Facebook, Instagram & TikTok, official OAuth App Review is required.'
-        )}
-        worksNow={text(
-          'المحرر الموحّد، التخصيص لكل قناة، المعاينة الحية، فحص الصور والروابط، استيراد منتجات متجري وحارس تغيّر السعر، حفظ المسودات، والتقويم الشهري تعمل فعليًا الآن.',
-          'Unified composer, per-channel overrides, live preview, media & URL checks, store product import with price-drift guard, drafts & calendar work today.'
-        )}
-        requirements={[
-          {
-            provider: text('Meta Pages & Instagram Graph API (فيسبوك وإنستجرام)', 'Meta Pages & Instagram Graph API'),
-            requirement: text(
-              'تسجيل تطبيق Meta Business واجتياز App Review لصلاحيات النشر ثم حفظ بيانات التطبيق في Cloudflare Secrets.',
-              'Register a Meta Business App, pass App Review for publishing scopes, and set server secrets.'
-            ),
-            envOrScope: 'META_APP_ID · META_APP_SECRET · pages_manage_posts · instagram_content_publish',
-          },
-          {
-            provider: text('TikTok Content Posting API (المرحلة الثانية — 288)', 'TikTok Content Posting API (Phase 2 — 288)'),
-            requirement: text(
-              'اعتماد TikTok for Developers لتفعيل النشر التلقائي لقناة تيك توك للأعمال.',
-              'TikTok for Developers App Review to enable TikTok Business auto-posting.'
-            ),
-            envOrScope: 'TIKTOK_CLIENT_KEY · TIKTOK_CLIENT_SECRET · video.publish',
-          },
-        ]}
-        costNote={text('تكلفة API الرسمية لـ Meta وTikTok مجانية (تتطلب فقط اعتماد App Review رسمي).', 'Meta & TikTok publishing APIs are free; official App Review is required.')}
       />
 
       {/* KPI Cards */}
@@ -839,7 +810,7 @@ export function HubSocialWorkspace({
               </div>
               <textarea
                 rows={4}
-                value={baseCaption}
+                id="social-caption" aria-label={text('نص المنشور','Post caption')} value={baseCaption}
                 onChange={(e) => setBaseCaption(e.target.value)}
                 placeholder={text(
                   'اكتب وصف العرض أو المنتج هنا... يمكنك تخصيص نسخة مختلفة لكل قناة بالأسفل.',
@@ -897,7 +868,7 @@ export function HubSocialWorkspace({
                 <input
                   type="url"
                   dir="ltr"
-                  value={mediaUrl}
+                  id="social-image" aria-label={text('رابط الصورة','Image URL')} value={mediaUrl}
                   onChange={(e) => setMediaUrl(e.target.value)}
                   placeholder="https://daidarsoluations.com/..."
                   className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] px-3 text-xs text-[#081525] dark:text-white focus:border-[#08BCD4] focus:outline-none"
@@ -939,7 +910,7 @@ export function HubSocialWorkspace({
                   <input
                     type="datetime-local"
                     aria-label={text('موعد الجدولة', 'Schedule Date & Time')}
-                    value={scheduleInput}
+                    id="social-time" value={scheduleInput}
                     onChange={(e) => setScheduleInput(e.target.value)}
                     className="min-h-[36px] rounded-lg border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#081525] px-2 text-xs text-[#081525] dark:text-white"
                   />
@@ -1008,7 +979,7 @@ export function HubSocialWorkspace({
           </section>
 
           {/* Right 5 cols: Live Channel Preview + Ineligible Reasons (Screen 089) */}
-          <aside className="xl:col-span-5 space-y-5">
+          <aside id="social-preview" tabIndex={-1} className="xl:col-span-5 space-y-5">
             <div className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 space-y-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm sm:text-base font-bold text-[#081525] dark:text-white">

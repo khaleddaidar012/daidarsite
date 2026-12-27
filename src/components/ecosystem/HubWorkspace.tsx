@@ -680,10 +680,12 @@ export default function HubWorkspace({
           />
         )}
 
-        {account && (section==='social'||section==='inbox'||section==='ads') &&
+        {account && (section==='inbox'||section==='ads') &&
           <ConnectedAccounts key={account.user.id+section} ar={ar} source={section}/>}
-        {section === 'social' && (
-          <HubSocialWorkspace
+        {section === 'social' && account && !included.has('d_social') && !account.user.platform_admin ? (
+          <a className="block rounded-xl bg-cyan-100 p-5 font-bold text-slate-900" href={href('subscriptions')}>{text('راجع اشتراكك لاستخدام D Social','Review your subscription to use D Social')}</a>
+        ) : section === 'social' && (
+          <HubSocialWorkspace key={account?.user.id}
             locale={locale}
             authStatus={authStatus}
             loginHref={loginHref('social')}

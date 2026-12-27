@@ -162,13 +162,16 @@ async function run(){
  const crm='ecosystem/stores/workspace/crm/contacts'
  const gate='ecosystem/services/d_crm/access'
  await api(crm,null,403)
+ await api('social/posts',null,403)
  await api(gate,null,403)
  await eco.prepare("INSERT INTO ec_entitlements(system,resource_id,user_id,status,starts_at,expires_at,plan,updated_at) VALUES('d_hub','a','test','active',1,?,'D_hub',1)").bind(expires).run()
  assert.ok((await api(gate)).allowed)
  assert.ok((await api('ecosystem/customer')).entitlements.some(x=>x.system==='d_hub'&&x.status==='active'))
+ await api('social/posts')
  await api(crm,{full_name:'Test contact',phone:'01000000001'},201)
  await hub.prepare("UPDATE hub_subscriptions SET status='suspended' WHERE id='a'").run()
  await api(gate,null,403)
+ await api('social/posts',null,403)
  await api(crm,null,403)
  await hub.prepare("UPDATE hub_subscriptions SET status='active',expires_at=2 WHERE id='a'").run()
  await api(gate,null,403)
@@ -261,6 +264,21 @@ async function browserTest(active=false){
        await page.setViewportSize({width,height:865})
        const url=site.origin+'/'+locale+'/hub/'
        await page.goto(url+source,{waitUntil:'domcontentloaded',timeout:45000})
+       if(source==='social'){
+         const hero=page.locator('[data-social-start]')
+         await hero.waitFor({timeout:30000})
+         for(const size of [390,1366]){
+           await page.setViewportSize({width:size,height:865})
+           await page.evaluate(()=>document.fonts.ready)
+           if(process.env.CONNECT_SHOTS)await hero.screenshot({path:process.env.CONNECT_SHOTS+'/editor-'+locale+'-'+size+'.png'})
+           for(const field of ['social-preview','social-caption','social-image','social-time']){
+             await hero.locator('[aria-controls="'+field+'"]').click()
+             await page.locator('#'+field+':focus').waitFor()
+           }
+         }
+         await page.setViewportSize({width,height:865})
+         console.log('PASS social editor shortcuts',locale)
+       }
        const banner=page.locator('[data-connections="'+source+'"]')
        const link=banner.locator('a')
        await link.waitFor({timeout:30000})

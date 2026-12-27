@@ -104,7 +104,7 @@ export async function ecoPublish(e:EcoEnv,system:string,userId:string,resource:s
 }
 export async function ecoLimit(e:EcoEnv,r:Request,kind:string,max:number,ms:number){const key=await ecoHash(kind+':'+(r.headers.get('CF-Connecting-IP')||'unknown')+':'+Math.floor(Date.now()/ms));const db=e.ECOSYSTEM_DB!;await db.prepare('INSERT INTO ec_rate_limits(key,hits,expires_at) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET hits=hits+1').bind(key,Date.now()+ms).run();const row=await db.prepare('SELECT hits FROM ec_rate_limits WHERE key=?').bind(key).first();if(row.hits>max)reject('محاولات كثيرة، حاول لاحقاً',429)}
 async function identityByFamily(e:EcoEnv,family:string):Promise<Identity|null>{return e.ECOSYSTEM_DB!.prepare(`SELECT u.id,u.email,u.name,f.id AS family,EXISTS(SELECT 1 FROM ec_roles WHERE user_id=u.id AND role='platform_admin') AS platform_admin FROM ec_families f JOIN ec_users u ON u.id=f.user_id WHERE f.id=? AND f.revoked=0 AND f.expires_at>? AND u.active=1`).bind(family,Date.now()).first()}
-async function accountEntitlements(e:EcoEnv,user:Identity){
+export async function accountEntitlements(e:EcoEnv,user:Identity){
   const records=(await e.ECOSYSTEM_DB!.prepare('SELECT system,resource_id,status,plan,starts_at,expires_at FROM ec_entitlements WHERE user_id=?').bind(user.id).all()).results;
   if(!records.some((r:any)=>r.system==='d_hub'||(r.system==='flow'&&r.plan==='D_hub')))return records;
   const hub=e.ECOSYSTEM_HUB_DB, owner=await ecoLocalId(e,'hub',user.id);
