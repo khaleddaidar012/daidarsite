@@ -205,7 +205,7 @@ async function browserTest(active=false){
      await page.getByPlaceholder('اسم الصنف').fill('Web test')
      for(const [name,value] of [['price','20'],['qty','3'],['cost','10'],['barcode','987654321']])await page.locator('input[name='+name+']').fill(value)
      await page.getByRole('button',{name:'نشر المنتج وحفظ الرصيد'}).click()
-     await page.getByText('Web test',{exact:true}).first().waitFor()
+     await page.getByRole('button',{name:/Web test/}).waitFor()
      await page.locator('input[name=amount]').fill('10')
      await page.getByRole('button',{name:'فتح الوردية'}).click()
      await page.getByRole('button',{name:/Web test/}).waitFor()
