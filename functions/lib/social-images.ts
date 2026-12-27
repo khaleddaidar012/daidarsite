@@ -42,6 +42,11 @@ function dimensions(bytes: Uint8Array) {
         if (marker !== 0 && !(marker >= 0xd0 && marker <= 0xd7)) return
       }
       return
+    } else if (type === 0xe2) {
+      // Browser canvas encoders may retain a single bounded ICC colour profile.
+      if (length < 16 || length > 16384 ||
+          new TextDecoder().decode(bytes.subarray(i+2,i+14)) !== 'ICC_PROFILE\0' ||
+          bytes[i+14] !== 1 || bytes[i+15] !== 1) return
     } else if (type !== 0xdd && !(type === 0xe0 && length === 16)) return
     i += length
   }
