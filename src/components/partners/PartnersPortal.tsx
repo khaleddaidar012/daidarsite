@@ -43,7 +43,7 @@ const dhikr = [
   ['لا حول ولا قوة إلا بالله', 'There is no power or strength except through Allah'],
 ]
 
-export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
+export function PartnersPortal({ locale, applicationOnly=false }: { applicationOnly?:boolean; locale: 'ar' | 'en' }) {
   const ar = locale === 'ar'
   const [tab, setTab] = useState<PartnerTab>('overview')
   const [journey, setJourney] = useState<(PartnerJourneyPayload & { is_platform_admin?: boolean }) | null>(null)
@@ -205,6 +205,8 @@ export function PartnersPortal({ locale }: { locale: 'ar' | 'en' }) {
   ) : null
 
   // Mandatory Verification & Admin Approval Gate
+  if (journey.partner.status !== 'active' && journey.partner.approval_status === 'approved') return <p>{ar?'الحساب غير متاح حاليًا':'Account unavailable'}</p>
+  if (applicationOnly && journey.partner.approval_status === 'approved') return <a href={`/${locale}/hub/partners`}>{ar?'تحديث صلاحيات الحساب':'Refresh account access'}</a>
   if (journey.partner.approval_status !== 'approved' || (isPlatformAdmin && adminPreviewMode === 'onboarding')) {
     return (
       <div dir={ar ? 'rtl' : 'ltr'} className="space-y-5">

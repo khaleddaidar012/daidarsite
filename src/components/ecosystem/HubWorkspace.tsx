@@ -149,7 +149,9 @@ export default function HubWorkspace({
   const setup = state === 'ONBOARDING_REQUIRED' || state === 'ONBOARDING_IN_PROGRESS';
   const owned=account?.services.find(s=>s.system==='store'&&s.can_access)
   const nav=useHubNavigation(locale,initialSection,!!account&&!setup&&!['admin','login'].includes(initialSection),!!owned)
-  const section=nav.section
+  const partner=account?.user.partner===true
+  const applying=typeof window!=='undefined' && new URLSearchParams(window.location.search).get('apply')==='1'
+  const section=nav.section==='partners' && account && !partner && !applying ? 'services' : nav.section
   const inStore=section==='stores'&&!!owned
   const [storeShell,publish]=useState<DaidarAppShellProps>()
   const [visited,setVisited]=useState({store:false,flow:false})
@@ -375,7 +377,7 @@ export default function HubWorkspace({
     (s) => s.system === 'store' && ['active', 'trial'].includes(s.status)
   ).length;
   const subscribedKeys=subscribedHubKeys({
-    authenticated:isAuthenticated,platformAdmin:!!account?.user.platform_admin,hasStore:userStoreCount>0,
+    partner,authenticated:isAuthenticated,platformAdmin:!!account?.user.platform_admin,hasStore:userStoreCount>0,
     entitlements:[...(account?.entitlements||[]),...(account?.services||[]).filter(s=>['store','flow'].includes(s.system)).map(s=>({system:s.system,resource_id:s.id,status:s.status,starts_at:s.start,expires_at:s.end}))]
   });
 
@@ -434,13 +436,13 @@ export default function HubWorkspace({
       id: 'support',
       label: text('الدعم والإعدادات', 'Support & Settings'),
       items: [
-        {
+        ...(partner ? [{
           id: 'partners',
           label: text('شركاء دعيدر', 'Daidar Partners'),
           icon: Sparkles,
           href: href('partners'),
           active: section === 'partners',
-        },
+        }] : []),
         {
           id: 'help',
           label: text('مركز المساعدة', 'Help Center'),
@@ -759,7 +761,7 @@ export default function HubWorkspace({
           (isAuthLoading ? (
             <WorkspaceSkeleton />
           ) : isAuthenticated ? (
-            <PartnersPortal locale={locale} />
+            <PartnersPortal applicationOnly={!partner} key={account!.user.id} locale={locale} />
           ) : (
             <section className="overflow-hidden rounded-3xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] shadow-xs">
               <div className="bg-gradient-to-br from-[#081525] via-[#0C2034] to-[#102A40] p-6 sm:p-9 text-white space-y-4">
@@ -807,21 +809,21 @@ export default function HubWorkspace({
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <Link
-                    href={loginHref('partners') + '&mode=signup'}
+                    href={(loginHref('partners')+'%3Fapply%3D1') + '&mode=signup'}
                     className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-6 text-sm font-bold text-[#081525]"
                   >
                     <span>{text('إنشاء حساب شريك جديد', 'Register as a Partner')}</span>
                     <Arrow className="w-4 h-4" />
                   </Link>
                   <Link
-                    href={loginHref('partners')}
+                    href={(loginHref('partners')+'%3Fapply%3D1')}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#132945] px-5 text-sm font-semibold text-[#081525] dark:text-slate-100"
                   >
                     {text('تسجيل الدخول', 'Sign In')}
                   </Link>
                   {config?.google && (
                     <a
-                      href={'/api/ecosystem/google?return_to=' + encodeURIComponent(href('partners'))}
+                      href={'/api/ecosystem/google?return_to=' + encodeURIComponent(href('partners')+'?apply=1')}
                       className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-cyan-200 dark:border-[#08BCD4]/30 bg-cyan-50 dark:bg-[#08BCD4]/10 px-5 text-sm font-bold text-[#066C7F] dark:text-[#4DD8E8]"
                     >
                       <CheckCircle2 className="w-4 h-4" />

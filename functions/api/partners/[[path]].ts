@@ -351,7 +351,7 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
       await ensurePartnersLevelsSchema(db);
       if (!await activeInviter(db, code)) return json({ error: 'الدعوة غير متاحة.' }, 404);
       const existing = readCookie(request, 'daidar_friend_invite');
-      const destination = '/' + locale + '/hub/partners';
+      const destination = '/' + locale + '/hub/partners?apply=1';
       const identity = await resolvePartnerIdentity(request, env);
       const location = identity ? destination : '/' + locale + '/hub/login?' + new URLSearchParams({ mode: 'signup', return_to: destination });
       const headers = new Headers({ Location: location, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
@@ -367,7 +367,7 @@ export async function onRequest({ request, env: rawEnv }: { request: Request; en
       await ensureEmployeeInvites(db);
       const active = await db.prepare('SELECT i.code FROM employee_partner_invites i JOIN employees e ON e.id=i.employee_id AND e.active=1 WHERE i.code=?').bind(code).first();
       if (!active) return json({ error: 'رابط الإحالة غير متاح.' }, 404);
-      const location = '/'+locale+'/hub/login?' + new URLSearchParams({ mode: 'signup', return_to: '/'+locale+'/hub/partners' });
+      const location = '/'+locale+'/hub/login?' + new URLSearchParams({ mode: 'signup', return_to: '/'+locale+'/hub/partners?apply=1' });
       return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store', 'Set-Cookie': 'daidar_employee_invite=' + code + '; Path=/api/partners; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000' } });
     }
 

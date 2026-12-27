@@ -178,8 +178,23 @@ async function run(){
  await eco.prepare("DELETE FROM ec_links WHERE system='store' AND user_id='test'").run()
  assert.ok((await api(gate)).allowed)
  assert.ok(JSON.stringify(await api(crm)).includes('Test contact'))
+ const partnerGate='ecosystem/services/d_partners/access'
+ await api('partners/journey')
+ async function checkPartner(approved){
+   assert.equal((await api('ecosystem/customer')).user.partner,approved)
+   assert.equal((await api(partnerGate,null,approved?200:403)).visible,approved)
+   assert.equal(JSON.stringify(await api('ecosystem/catalog')).includes('d_partners'),approved)
+ }
+ await checkPartner(false)
+ await hub.prepare("UPDATE partners SET status='active',approval_status='approved' WHERE global_user_id='test'").run()
+ await checkPartner(true)
  if(process.env.FLOW_PREVIEW_URL)await browserTest('standalone')
  await eco.prepare("INSERT INTO ec_links VALUES('store','merchant','test')").run()
+ await checkPartner(true)
+ if(process.env.FLOW_PREVIEW_URL)await browserTest('roles')
+ await hub.prepare("UPDATE partners SET status='suspended' WHERE global_user_id='test'").run()
+ await checkPartner(false)
+ console.log('PASS partner role with and without store and after suspension')
  console.log('PASS D_hub access, suspension, expiry, renewal and standalone CRM')
  await setup('prepare',{id:'wrong'},403)
  await store.prepare("UPDATE subscriptions SET start_date='2020-01-01',end_date='2099-01-01',price=200 WHERE store_id='s'").run()
@@ -218,6 +233,24 @@ async function browserTest(active=false){
      return route.fulfill({status:res.status,body:await res.text(),contentType:'application/json'})
    })
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
+   if(active==='roles'){
+     const db=await mf.getD1Database('DB')
+     for(const width of [1366,390]){
+       await page.setViewportSize({width,height:850})
+       for(const approved of [true,false]){
+         await db.prepare("UPDATE partners SET approval_status=? WHERE global_user_id='test'").bind(approved?'approved':'pending_verification').run()
+         await page.goto(site.origin+'/ar/hub/services',{waitUntil:'domcontentloaded',timeout:45000})
+         await page.getByText(/D CRM/).first().waitFor()
+         assert.equal((await page.locator('body').innerText()).includes('D Partners'),approved)
+         await page.goto(site.origin+'/ar/hub/partners',{waitUntil:'domcontentloaded',timeout:45000})
+         await page.getByText(approved?/مستواي وتطوري|منظومة شركاء دعيدر/:/D CRM/).first().waitFor()
+         assert.equal((await page.locator('body').innerText()).includes('منظومة شركاء دعيدر'),approved)
+       }
+     }
+     await db.prepare("UPDATE partners SET approval_status='approved' WHERE global_user_id='test'").run()
+     console.log('PASS partner catalog and direct route desktop and mobile')
+     return
+   }
    if(active==='standalone'){
      await page.goto(site.origin+'/ar/hub/crm',{waitUntil:'domcontentloaded',timeout:45000})
      await page.getByRole('button',{name:/ملفات العملاء/}).first().click()

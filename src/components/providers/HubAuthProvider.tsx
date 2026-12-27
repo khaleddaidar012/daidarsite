@@ -10,6 +10,7 @@ export interface HubAccountUser {
   id: string;
   name: string;
   email: string;
+  partner?: boolean;
   platform_admin: boolean;
 }
 

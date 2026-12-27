@@ -9,7 +9,14 @@ import { canAccessHubService, resolveUserHubCatalog } from './hub-service-regist
 import { consumeWorkspaceQuota, HUB_PLAN_CATALOG, resolveRenewalQuote, type QuotaMetric } from './hub-entitlements';
 // Shared server-only identity and subscription registry. No email-based merges.
 export interface EcoDB { prepare(sql:string):any; batch(statements:any[]):Promise<any> }
+export async function approvedPartner(env:EcoEnv,userId?:string):Promise<boolean>{
+  if(!env.DB||!userId)return false;
+  try {
+    return !!await env.DB.prepare("SELECT 1 FROM partners WHERE global_user_id=? AND status='active' AND approval_status='approved'").bind(userId).first();
+  } catch { return false }
+}
 export interface EcoEnv {
+  DB?: EcoDB;
   ECOSYSTEM_DB?: EcoDB; ECOSYSTEM_CLIENT?: string; ECOSYSTEM_HUB_ORIGIN?: string; ECOSYSTEM_STORE_ORIGIN?: string;
   ECOSYSTEM_STORE_DB?: EcoDB; ECOSYSTEM_HUB_DB?: EcoDB;
   ECOSYSTEM_OWNER_LOCAL_ID?: string; HUB_GOOGLE_CLIENT_ID?: string; HUB_GOOGLE_CLIENT_SECRET?: string;
@@ -137,8 +144,8 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
     }
     if(path==='customer'&&request.method==='GET'){
       if(!user)return response({error:'سجل الدخول أولاً',expired:!!ecoRead(request)},401);
-      const [overview,onboarding,entitlements]=await Promise.all([customerOverview(e,user),adapter.onboarding?.(user.id),accountEntitlements(e,user)]);
-      return response({...overview,onboarding,entitlements:entitlements.filter((r:any)=>r.system.startsWith('d_')||r.system==='store'||r.system==='flow'),expiresAt:user.expiresAt});
+      const [overview,onboarding,entitlements,partner]=await Promise.all([customerOverview(e,user),adapter.onboarding?.(user.id),accountEntitlements(e,user),approvedPartner(e,user.id)]);
+      return response({...overview,user:{...overview.user,partner},onboarding,entitlements:entitlements.filter((r:any)=>r.system.startsWith('d_')||r.system==='store'||r.system==='flow'),expiresAt:user.expiresAt});
     }
     if(path==='catalog'&&request.method==='GET'){
       const loc:'ar'|'en'=url.searchParams.get('locale')==='en'?'en':'ar';
@@ -147,14 +154,14 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       const hasStore=entitlements.some((ent:any)=>ent.system==='store');
       return response({
         success:true,
-        ...resolveUserHubCatalog({authenticated:!!user,platformAdmin:!!user?.platform_admin,country,hasStore,entitlements},loc),
+        ...resolveUserHubCatalog({authenticated:!!user,partner:await approvedPartner(e,user?.id),platformAdmin:!!user?.platform_admin,country,hasStore,entitlements},loc),
       });
     }
     const svcAccessMatch=path.match(/^services\/([a-z0-9_]+)\/access$/);
     if(svcAccessMatch&&request.method==='GET'){
       const entitlements=user?await accountEntitlements(e,user):[];
       const hasStore=entitlements.some((ent:any)=>ent.system==='store');
-      const decision=canAccessHubService(svcAccessMatch[1],{authenticated:!!user,platformAdmin:!!user?.platform_admin,country:url.searchParams.get('country')||'EG',hasStore,entitlements});
+      const decision=canAccessHubService(svcAccessMatch[1],{authenticated:!!user,partner:await approvedPartner(e,user?.id),platformAdmin:!!user?.platform_admin,country:url.searchParams.get('country')||'EG',hasStore,entitlements});
       return response({success:decision.allowed,...decision},decision.allowed?200:403);
     }
     const entitlementTime=Date.now()

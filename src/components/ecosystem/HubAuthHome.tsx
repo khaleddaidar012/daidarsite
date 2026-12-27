@@ -89,6 +89,8 @@ export function HubAuthHome({
   formatPlan,
   formatDate,
 }: HubAuthHomeProps) {
+  const partner=subscribedKeys.includes('d_partners')
+  const registry=useMemo(()=>HUB_SERVICE_REGISTRY.filter(s=>s.key!=='d_partners'||partner),[partner])
   const ar = locale === 'ar';
   const text = (a: string, e: string) => (ar ? a : e);
   const Arrow = ar ? ArrowLeft : ArrowRight;
@@ -99,7 +101,7 @@ export function HubAuthHome({
 
   const groupCounts = useMemo(() => {
     const counts: Record<CompactGroupId, number> = {
-      all: HUB_SERVICE_REGISTRY.length,
+      all: registry.length,
       commerce: 0,
       operations: 0,
       growth: 0,
@@ -109,11 +111,11 @@ export function HubAuthHome({
       counts[HUB_SERVICE_UI_META[s.key].compactGroup]++;
     }
     return counts;
-  }, []);
+  }, [registry]);
 
   const catalogServices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return HUB_SERVICE_REGISTRY.filter((svc) => {
+    return registry.filter((svc) => {
       const ui = HUB_SERVICE_UI_META[svc.key];
       if (activeGroup !== 'all' && ui.compactGroup !== activeGroup) return false;
       if (!q) return true;
@@ -124,7 +126,7 @@ export function HubAuthHome({
         svc.taglineEn.toLowerCase().includes(q)
       );
     }).sort((a,b) => Number(goals?.includes(b.slug) ?? false) - Number(goals?.includes(a.slug) ?? false));
-  }, [activeGroup, searchQuery, goals]);
+  }, [activeGroup, searchQuery, goals, registry]);
 
   // Approved 013 Section 1: My Services -> Section 2: Quick Actions -> Section 3: Explore Services
   return (
@@ -318,8 +320,7 @@ export function HubAuthHome({
               icon: Sparkles,
               title: text('شركاء دعيدر والأكاديمية', 'Partners & Academy'),
               meta: text('عمولة 20%–30%', '20%–30% Commission'),
-              href: partnersHref,
-              ready: true,
+              href: partnersHref, ready: partner,
             },
           ].filter(act => act.ready).map((act, idx) => (
             <a

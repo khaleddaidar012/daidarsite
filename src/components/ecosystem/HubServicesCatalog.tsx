@@ -49,6 +49,8 @@ export function HubServicesCatalog({
   searchQuery,
   onSearchChange,
 }: HubServicesCatalogProps) {
+  const partner=subscribedServiceKeys.includes('d_partners')
+  const registry=useMemo(()=>HUB_SERVICE_REGISTRY.filter(s=>s.key!=='d_partners'||partner),[partner])
   const ar = locale === 'ar';
   const text = (a: string, e: string) => (ar ? a : e);
   const Arrow = ar ? ArrowLeft : ArrowRight;
@@ -62,7 +64,7 @@ export function HubServicesCatalog({
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return HUB_SERVICE_REGISTRY.filter((svc) => {
+    return registry.filter((svc) => {
       const isSub = subscribedSet.has(svc.key);
       if (hideSubscribed && isSub) return false;
       if (category !== 'all' && svc.category !== category) return false;
@@ -83,7 +85,7 @@ export function HubServicesCatalog({
         svc.taglineEn.toLowerCase().includes(q)
       );
     });
-  }, [category, statusFilter, hideSubscribed, subscribedSet, searchQuery]);
+  }, [registry, category, statusFilter, hideSubscribed, subscribedSet, searchQuery]);
 
   const availableList = filtered.filter((s) =>
     isServiceOperational(s.readiness, s.availabilityStatus)
@@ -217,8 +219,8 @@ export function HubServicesCatalog({
         <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] px-4 py-2 text-xs font-bold text-[#081525] dark:text-white shadow-xs">
           <span>
             {text(
-              `معروض: ${filtered.length} من ${HUB_SERVICE_REGISTRY.length} خدمة`,
-              `Showing ${filtered.length} of ${HUB_SERVICE_REGISTRY.length} services`
+              `معروض: ${filtered.length} من ${registry.length} خدمة`,
+              `Showing ${filtered.length} of ${registry.length} services`
             )}
           </span>
         </span>
@@ -354,7 +356,7 @@ export function HubServicesCatalog({
       )}
 
       {/* ── DETAILS MODAL ── */}
-      {selectedSvc && (
+      {selectedSvc && registry.includes(selectedSvc) && (
         <div
           role="dialog"
           aria-modal="true"

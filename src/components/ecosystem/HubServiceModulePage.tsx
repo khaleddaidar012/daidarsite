@@ -108,7 +108,7 @@ export function HubServiceModulePage({
     service.key === 'd_tools'
       ? `/${locale}/tools`
       : service.key === 'd_academy'
-      ? `/${locale}/hub/partners?tab=academy`
+      ? `/${locale}/hub/academy`
       : userStores.length===1 && ['d_crm','d_booking','d_analytics','d_marketing'].includes(service.key)
         ? storeAccessHref+'&tab='+({d_crm:'crm',d_booking:'booking',d_analytics:'reports',d_marketing:'promotions'} as Record<string,string>)[service.key]
         : service.appRoute(locale, { storeId: activeStoreId });

@@ -209,7 +209,7 @@ export const HUB_SERVICE_REGISTRY: readonly HubServiceDefinition[] = [
     readiness: 'live',
     availabilityStatus: 'available',
     countries: 'ALL',
-    requiredRoles: ['customer', 'merchant', 'partner', 'platform_admin'],
+    requiredRoles: ['partner'],
     requiresAuth: true,
     requiresStore: false,
     requiresPaidOrTrialEntitlement: false,
@@ -259,7 +259,7 @@ export const HUB_SERVICE_REGISTRY: readonly HubServiceDefinition[] = [
     supportedBusinessTypesAr: ['التجار المبتدئون', 'شركاء دعيدر', 'فرق المبيعات'],
     supportedBusinessTypesEn: ['New Merchants', 'Daidar Partners', 'Sales Teams'],
     publicDetailsRoute: (loc) => `/${loc}/hub/academy`,
-    appRoute: (loc) => `/${loc}/hub/partners?tab=academy`,
+    appRoute: (loc) => `/${loc}/hub/academy`,
     route: (loc) => `/${loc}/hub/academy`,
   },
   {
@@ -692,6 +692,7 @@ export interface UserEntitlementRecord {
 export interface HubAccessContext {
   authenticated: boolean;
   platformAdmin?: boolean;
+  partner?:boolean;
   roles?: ServiceRole[];
   country?: string;
   hasStore?: boolean;
@@ -742,6 +743,11 @@ export function canAccessHubService(
     };
   }
 
+  if(svc.key==='d_partners'){
+    const allowed=ctx.authenticated && (ctx.partner===true || !!ctx.roles?.includes('partner'));
+    return {service_key:svc.key,allowed,visible:allowed,is_subscribed:allowed,reason_code:allowed?'ok':'role_missing',
+      reason_ar:allowed?'متاح للاستخدام':'غير متاح لهذا الحساب',reason_en:allowed?'Available':'Unavailable for this account'};
+  }
   const nowMs = ctx.nowMs ?? Date.now();
   const isAdmin = Boolean(ctx.platformAdmin);
   const roles = new Set<ServiceRole>(

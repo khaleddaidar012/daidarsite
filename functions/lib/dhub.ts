@@ -1,5 +1,5 @@
 import { resolveUserHubCatalog } from '../../shared/hub-service-registry'
-import { ecoUser, ecoLocalId, ecoPublish } from '../../shared/ecosystem'
+import { approvedPartner, ecoUser, ecoLocalId, ecoPublish } from '../../shared/ecosystem'
 import { storeAdapter } from '../../matjari/lib/ecosystem'
 import { hubAdapter } from './ecosystem'
 import { json, type Env } from './store'
@@ -303,6 +303,7 @@ export async function membership(
     const catalog = resolveUserHubCatalog(
       {
         authenticated: true,
+        partner: await approvedPartner(e,identity!.id),
         hasStore,
         entitlements: [
           {

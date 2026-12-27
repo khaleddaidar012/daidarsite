@@ -52,7 +52,8 @@ export function ResumeSetup({lang}:{lang:Language}) {
 }
 
 export function HubSetup({lang,progress,name,email}:{lang:Language;progress:HubProgress;name:string;email:string}) {
-  const {setProgress,refreshSession}=useHubAuth()
+  const {account,setProgress,refreshSession}=useHubAuth()
+  const visible=(g:Goal)=>g!=='partners'||!!account?.user.partner
   const t=translate(lang)
   const {step,activity,goals:chosen}=progress
   const [busy,setBusy]=useState(false)
@@ -64,7 +65,7 @@ export function HubSetup({lang,progress,name,email}:{lang:Language;progress:HubP
   const home='/'+lang+'/hub'
   const requested=safeHubReturn(location.pathname+location.search)
   const target=destination(lang)||(requested && !/^\/(ar|en)\/hub\/?$/.test(requested)?requested:progress.destination)
-  const services=chosen.length?chosen:suggested[activity]
+  const services=(chosen.length?chosen:suggested[activity]).filter(visible)
   useEffect(()=>{
     if(!seconds)return
     const id=window.setTimeout(()=>setSeconds(s=>Math.max(0,s-1)),1000)
@@ -120,7 +121,7 @@ export function HubSetup({lang,progress,name,email}:{lang:Language;progress:HubP
       {step===3&&<>
         <h2>{t('عايز تحقق إيه؟','What are your goals?')}</h2>
         <p>{t('اختار هدف واحد أو أكتر.','Choose one or more.')}</p>
-        <div className="he-options">{goals.map(g=><button key={g} disabled={busy} aria-pressed={chosen.includes(g)}
+        <div className="he-options">{goals.filter(visible).map(g=><button key={g} disabled={busy} aria-pressed={chosen.includes(g)}
           onClick={()=>update('save',{goals:chosen.includes(g)?chosen.filter(x=>x!==g):[...chosen,g]})}>
           {chosen.includes(g)?<CheckCircle2 size={19}/>:<Circle size={18}/>}{t(labels[g][0],labels[g][1])}</button>)}</div>
       </>}
