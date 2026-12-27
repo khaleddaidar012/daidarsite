@@ -14,6 +14,7 @@ export interface HubAccountUser {
 }
 
 export interface HubAccountData {
+  entitlements?:Array<import('../../../shared/hub-service-registry').UserEntitlementRecord & {plan:string}>;
   hub_link_required?: boolean;
   onboarding?: HubProgress | null;
   expiresAt?: number;

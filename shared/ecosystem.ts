@@ -1,6 +1,7 @@
 import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from './growth-meta';
 import { recordGrowthAuth } from './growth-server';
 import {subscriptionChange} from './ecosystem-subscriptions';
+import {merchantCrmRoutes} from '../matjari/lib/merchant-crm';
 import {customerOverview} from './ecosystem-customer';
 import {safeHubReturn} from './hub-navigation';
 import {createServiceRequest} from './ecosystem-requests';
@@ -95,6 +96,20 @@ export async function ecoPublish(e:EcoEnv,system:string,userId:string,resource:s
 }
 export async function ecoLimit(e:EcoEnv,r:Request,kind:string,max:number,ms:number){const key=await ecoHash(kind+':'+(r.headers.get('CF-Connecting-IP')||'unknown')+':'+Math.floor(Date.now()/ms));const db=e.ECOSYSTEM_DB!;await db.prepare('INSERT INTO ec_rate_limits(key,hits,expires_at) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET hits=hits+1').bind(key,Date.now()+ms).run();const row=await db.prepare('SELECT hits FROM ec_rate_limits WHERE key=?').bind(key).first();if(row.hits>max)reject('محاولات كثيرة، حاول لاحقاً',429)}
 async function identityByFamily(e:EcoEnv,family:string):Promise<Identity|null>{return e.ECOSYSTEM_DB!.prepare(`SELECT u.id,u.email,u.name,f.id AS family,EXISTS(SELECT 1 FROM ec_roles WHERE user_id=u.id AND role='platform_admin') AS platform_admin FROM ec_families f JOIN ec_users u ON u.id=f.user_id WHERE f.id=? AND f.revoked=0 AND f.expires_at>? AND u.active=1`).bind(family,Date.now()).first()}
+async function accountEntitlements(e:EcoEnv,user:Identity){
+  const records=(await e.ECOSYSTEM_DB!.prepare('SELECT system,resource_id,status,plan,starts_at,expires_at FROM ec_entitlements WHERE user_id=?').bind(user.id).all()).results;
+  if(!records.some((r:any)=>r.system==='d_hub'))return records;
+  const hub=e.ECOSYSTEM_HUB_DB, owner=await ecoLocalId(e,'hub',user.id);
+  const now=Date.now();
+  const live=hub&&owner?(await hub.prepare("SELECT id,expires_at FROM hub_subscriptions WHERE user_id=? AND product_id='daidar-flow' AND status='active' AND starts_at<=? AND expires_at>? AND json_extract(snapshot,'$.plan')='d_hub'").bind(owner,now,now).all()).results:[];
+  return records.map((r:any)=>{
+    if(r.system!=='d_hub'&&!(r.system==='flow'&&r.plan==='D_hub'))return r;
+    const sub=live.find((x:any)=>x.id===r.resource_id);
+    return sub&&Number.isFinite(r.expires_at)&&Number.isFinite(r.starts_at)
+      ? {...r,expires_at:Math.min(r.expires_at,sub.expires_at)}
+      : {...r,status:'expired'};
+  });
+}
 export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Promise<Response>{
   if(!e.ECOSYSTEM_DB)return response({error:'الدخول الموحد غير مهيأ في هذه البيئة'},503);
   const url=new URL(request.url),path=url.pathname.replace(/^\/api\/ecosystem\/?/,'');
@@ -111,15 +126,24 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       await ecoLimit(e,request,'service-requests',20,600000);
       return response(await createServiceRequest(e,user,await request.json()));
     }
+    // Workspace CRM is scoped by the authenticated identity, never a client-supplied store ID.
+    if(path.startsWith('stores/workspace/crm/')){
+      if(!user)return response({error:'auth_required'},401);
+      const access=canAccessHubService('d_crm',{authenticated:true,entitlements:await accountEntitlements(e,user)});
+      if(!access.allowed)return response({error:access.reason_code},403);
+      const scope='workspace-'+encodeURIComponent(user.id);
+      const actor={id:user.id,username:user.name,email:user.email,role:'merchant',store_id:scope,is_active:1,password:''};
+      return await merchantCrmRoutes(request,db,actor,path.replace('stores/workspace/', 'stores/'+encodeURIComponent(scope)+'/'),{'Content-Type':'application/json'},true) || response({error:'not_found'},404);
+    }
     if(path==='customer'&&request.method==='GET'){
       if(!user)return response({error:'سجل الدخول أولاً',expired:!!ecoRead(request)},401);
-      const [overview,onboarding]=await Promise.all([customerOverview(e,user),adapter.onboarding?.(user.id)]);
-      return response({...overview,onboarding,expiresAt:user.expiresAt});
+      const [overview,onboarding,entitlements]=await Promise.all([customerOverview(e,user),adapter.onboarding?.(user.id),accountEntitlements(e,user)]);
+      return response({...overview,onboarding,entitlements:entitlements.filter((r:any)=>r.system.startsWith('d_')||r.system==='store'||r.system==='flow'),expiresAt:user.expiresAt});
     }
     if(path==='catalog'&&request.method==='GET'){
       const loc:'ar'|'en'=url.searchParams.get('locale')==='en'?'en':'ar';
       const country=url.searchParams.get('country')||'EG';
-      const entitlements=user?(await db.prepare('SELECT system,resource_id,status,plan,starts_at,expires_at FROM ec_entitlements WHERE user_id=?').bind(user.id).all()).results:[];
+      const entitlements=user?await accountEntitlements(e,user):[];
       const hasStore=entitlements.some((ent:any)=>ent.system==='store');
       return response({
         success:true,
@@ -128,7 +152,7 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
     }
     const svcAccessMatch=path.match(/^services\/([a-z0-9_]+)\/access$/);
     if(svcAccessMatch&&request.method==='GET'){
-      const entitlements=user?(await db.prepare('SELECT system,resource_id,status,plan,starts_at,expires_at FROM ec_entitlements WHERE user_id=?').bind(user.id).all()).results:[];
+      const entitlements=user?await accountEntitlements(e,user):[];
       const hasStore=entitlements.some((ent:any)=>ent.system==='store');
       const decision=canAccessHubService(svcAccessMatch[1],{authenticated:!!user,platformAdmin:!!user?.platform_admin,country:url.searchParams.get('country')||'EG',hasStore,entitlements});
       return response({success:decision.allowed,...decision},decision.allowed?200:403);
@@ -172,7 +196,7 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
     if(path==='config')return response({enabled:true,google:!!(e.HUB_GOOGLE_CLIENT_ID&&e.HUB_GOOGLE_CLIENT_SECRET),google_missing:[!e.HUB_GOOGLE_CLIENT_ID?'client_id':null,!e.HUB_GOOGLE_CLIENT_SECRET?'client_secret':null].filter(Boolean),hub:allowed.hub,store:allowed.store});
     if(path==='session'&&request.method==='GET'){
       if(user){const id=await ecoLocalId(e,client,user.id);if(id)await adapter.sync(user,id)}
-      const entitlements=user?(await db.prepare('SELECT system,resource_id,status,plan,starts_at,expires_at FROM ec_entitlements WHERE user_id=?').bind(user.id).all()).results:[];
+      const entitlements=user?await accountEntitlements(e,user):[];
       return response({user:user?{id:user.id,email:user.email,name:user.name,platform_admin:!!user.platform_admin}:null,entitlements});
     }
     if(path==='logout'&&request.method==='POST'){

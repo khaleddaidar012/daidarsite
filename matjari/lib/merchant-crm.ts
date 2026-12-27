@@ -152,7 +152,8 @@ export async function merchantCrmRoutes(
   db: EcoDB,
   actor: Actor | null | undefined,
   path: string,
-  headers: Record<string, string>
+  headers: Record<string, string>,
+  standalone = false
 ): Promise<Response | null> {
   const method = request.method;
   const json = (body: unknown, status = 200) =>
@@ -322,6 +323,7 @@ export async function merchantCrmRoutes(
       let linkedOrderId: string | null = null;
       let paidRevenue = 0;
       if (typeof body.linked_order_id === 'string' && body.linked_order_id.trim()) {
+        if(standalone) return json({success:false,error:'لا يوجد متجر مربوط بهذه المساحة'},400);
         const ord = (await db
           .prepare('SELECT id, total_price, status FROM orders WHERE id = ? AND store_id = ?')
           .bind(body.linked_order_id.trim(), storeId)

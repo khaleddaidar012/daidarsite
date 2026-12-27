@@ -27,7 +27,7 @@ import {
   Store,
 } from 'lucide-react';
 import { type HubSection } from '../../../shared/hub-navigation';
-import { getHubServiceBySlug } from '../../../shared/hub-service-registry';
+import { getHubServiceBySlug,subscribedHubKeys } from '../../../shared/hub-service-registry';
 import {
   DaidarAppShell,
   type AppShellBreadcrumb,
@@ -374,9 +374,10 @@ export default function HubWorkspace({
   const userStoreCount = (account?.services || []).filter(
     (s) => s.system === 'store' && ['active', 'trial'].includes(s.status)
   ).length;
-  const subscribedKeys = (account?.services || []).map((s) =>
-    s.system === 'store' ? 'd_store' : s.system === 'flow' ? 'd_flow' : s.system
-  );
+  const subscribedKeys=subscribedHubKeys({
+    authenticated:isAuthenticated,platformAdmin:!!account?.user.platform_admin,hasStore:userStoreCount>0,
+    entitlements:[...(account?.entitlements||[]),...(account?.services||[]).filter(s=>['store','flow'].includes(s.system)).map(s=>({system:s.system,resource_id:s.id,status:s.status,starts_at:s.start,expires_at:s.end}))]
+  });
 
   // Approved 013/014/015 Sidebar Hierarchy
   const hubNavGroups: AppShellNavGroup[] = [
@@ -606,6 +607,7 @@ export default function HubWorkspace({
               locale={locale}
               userName={account.user.name}
               services={account.services}
+              subscribedKeys={subscribedKeys}
               goals={account.onboarding?.goals}
               storeAccessHref={storeAccess}
               dashboardHref={href('dashboard')}

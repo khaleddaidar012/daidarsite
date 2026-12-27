@@ -47,6 +47,7 @@ export interface HubAccountService {
 }
 
 interface HubAuthHomeProps {
+  subscribedKeys:string[];
   locale: 'ar' | 'en';
   userName: string;
   goals?: readonly string[];
@@ -75,7 +76,7 @@ function statusToTone(status: string): BadgeTone {
 export function HubAuthHome({
   locale,
   goals,
-  services,
+  services,subscribedKeys,
   storeAccessHref,
   dashboardHref,
   servicesHref,
@@ -94,7 +95,7 @@ export function HubAuthHome({
   const [activeGroup, setActiveGroup] = useState<CompactGroupId>('all');
 
   const hasStore = services.some((s) => s.system === 'store' && s.can_access);
-  const subscribedSystems = new Set(services.map((s) => (s.system === 'store' ? 'd_store' : s.system === 'flow' ? 'd_flow' : s.system)));
+  const subscribedSystems = new Set(subscribedKeys);
 
   const groupCounts = useMemo(() => {
     const counts: Record<CompactGroupId, number> = {

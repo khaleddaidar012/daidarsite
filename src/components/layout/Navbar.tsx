@@ -124,9 +124,20 @@ export function Navbar({ locale }: NavbarProps) {
         { icon: Star, title: 'Pricing (Egypt · EGP)', desc: 'Official EGP plans & scoped quotes', badge: 'EGP', href: `/${locale}/pricing` },
       ]
 
+  const [viewingReviews,setViewingReviews]=useState(false)
+  useEffect(()=>{
+    setViewingReviews(false)
+    if(pathname!==`/${locale}` || !('IntersectionObserver' in window))return
+    const target=document.getElementById('testimonials')
+    if(!target)return
+    const observer=new IntersectionObserver(([entry])=>setViewingReviews(entry.isIntersecting),{rootMargin:'-20% 0px -45% 0px'})
+    observer.observe(target)
+    return ()=>observer.disconnect()
+  },[pathname,locale])
   const isActive = (href: string) => {
+    if(href.endsWith('#testimonials'))return viewingReviews
     if (href.includes('#')) return false
-    if (href === `/${locale}`) return pathname === href
+    if (href === `/${locale}`) return pathname === href && !viewingReviews
     return pathname === href || pathname.startsWith(`${href}/`)
   }
 
@@ -183,7 +194,7 @@ export function Navbar({ locale }: NavbarProps) {
         </Link>
 
         {/* Desktop Links (Architectural Editorial Nav) */}
-        <div className="hidden xl:flex items-center gap-6">
+        <div className="hidden xl:flex items-center gap-4 2xl:gap-6">
           <Link
             href={`/${locale}`}
             aria-current={isActive(`/${locale}`) ? 'page' : undefined}
@@ -359,6 +370,19 @@ export function Navbar({ locale }: NavbarProps) {
             )}
           >
             {t.nav.articles}
+          </Link>
+
+          <Link
+            href={`/${locale}#testimonials`}
+            aria-current={isActive(`/${locale}#testimonials`) ? 'location' : undefined}
+            className={clsx(
+              'relative py-2.5 text-[13px] font-semibold transition-colors whitespace-nowrap',
+              isActive(`/${locale}#testimonials`)
+                ? 'text-[#081525] dark:text-white font-extrabold after:content-[""] after:absolute after:bottom-[-22px] after:inset-x-1/4 after:h-[3px] after:rounded-full after:bg-[#08bde1]'
+                : 'text-[#11263c] dark:text-[#c7ddf5] hover:text-[#0088c2] dark:hover:text-[#5bdcf1]'
+            )}
+          >
+            {isAr ? 'آراء العملاء' : 'Client Reviews'}
           </Link>
 
           <Link

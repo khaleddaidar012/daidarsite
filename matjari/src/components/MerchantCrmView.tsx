@@ -15,7 +15,7 @@ import {
   Sparkles,
   User as UserIcon,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api as merchantApi,createStoreApi } from '../services/api';
 import { normalizeWhatsAppPhone } from '../../../shared/whatsapp';
 import type {
   MerchantCrmContact,
@@ -27,7 +27,9 @@ import type {
   MerchantCrmStageLog,
 } from '../types';
 
+const workspaceApi=createStoreApi('/api/ecosystem');
 interface Props {
+  standalone?:boolean;
   storeId: string;
   currency: string;
   isArabic: boolean;
@@ -53,7 +55,8 @@ const SOURCE_LABELS: Record<string, { ar: string; en: string }> = {
   import: { ar: 'استيراد', en: 'Import' },
 };
 
-export const MerchantCrmView: React.FC<Props> = ({ storeId, currency, isArabic: ar, onToast }) => {
+export const MerchantCrmView: React.FC<Props> = ({ storeId, currency, isArabic: ar, onToast, standalone }) => {
+  const api=standalone?workspaceApi:merchantApi;
   const text = useCallback((a: string, e: string) => (ar ? a : e), [ar]);
 
   const [subTab, setSubTab] = useState<'pipeline' | 'contacts'>('pipeline');

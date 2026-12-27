@@ -858,6 +858,13 @@ export function canAccessHubService(
   };
 }
 
+export function subscribedHubKeys(ctx:HubAccessContext): string[] {
+  return HUB_SERVICE_REGISTRY.filter(svc=>{
+    const decision=canAccessHubService(svc.key,ctx);
+    return decision.allowed && decision.is_subscribed;
+  }).map(svc=>svc.key);
+}
+
 export type SmartServiceActionKind =
   | 'open_public'
   | 'open_service'

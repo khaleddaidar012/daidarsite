@@ -251,7 +251,7 @@ export function TestimonialsSection({ locale }: TestimonialsSectionProps) {
     <section
       id="testimonials"
       aria-labelledby="testimonials-heading"
-      className="py-20 lg:py-28 bg-[#f6f8fa] dark:bg-[#061326] border-b border-[#dfe7ed] dark:border-[#172e4f] relative overflow-hidden"
+      className="scroll-mt-24 py-20 lg:py-28 bg-[#f6f8fa] dark:bg-[#061326] border-b border-[#dfe7ed] dark:border-[#172e4f] relative overflow-hidden"
     >
       <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Header Row */}

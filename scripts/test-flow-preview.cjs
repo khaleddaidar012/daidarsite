@@ -159,6 +159,28 @@ async function run(){
  const snapshot=JSON.stringify({productId:'daidar-flow',product:'D_hub',period:'monthly',plan:'d_hub',paymentMode:'complimentary',total:0})
  await hub.prepare("INSERT INTO hub_orders(id,order_number,user_id,snapshot,status,created_at,updated_at) VALUES('a','a',?,?,'approved',1,1)").bind(owner,snapshot).run()
  await hub.prepare("INSERT INTO hub_subscriptions(id,user_id,source_order_id,product_id,snapshot,status,starts_at,expires_at,created_at) VALUES('a',?,'a','daidar-flow',?,'active',1,?,1)").bind(owner,snapshot,expires).run()
+ const crm='ecosystem/stores/workspace/crm/contacts'
+ const gate='ecosystem/services/d_crm/access'
+ await api(crm,null,403)
+ await api(gate,null,403)
+ await eco.prepare("INSERT INTO ec_entitlements(system,resource_id,user_id,status,starts_at,expires_at,plan,updated_at) VALUES('d_hub','a','test','active',1,?,'D_hub',1)").bind(expires).run()
+ assert.ok((await api(gate)).allowed)
+ assert.ok((await api('ecosystem/customer')).entitlements.some(x=>x.system==='d_hub'&&x.status==='active'))
+ await api(crm,{full_name:'Test contact',phone:'01000000001'},201)
+ await hub.prepare("UPDATE hub_subscriptions SET status='suspended' WHERE id='a'").run()
+ await api(gate,null,403)
+ await api(crm,null,403)
+ await hub.prepare("UPDATE hub_subscriptions SET status='active',expires_at=2 WHERE id='a'").run()
+ await api(gate,null,403)
+ await hub.prepare("UPDATE hub_subscriptions SET expires_at=? WHERE id='a'").bind(expires).run()
+ assert.ok((await api(gate)).allowed)
+ assert.equal((await api('ecosystem/customer')).entitlements.filter(x=>x.system==='d_hub').length,1)
+ await eco.prepare("DELETE FROM ec_links WHERE system='store' AND user_id='test'").run()
+ assert.ok((await api(gate)).allowed)
+ assert.ok(JSON.stringify(await api(crm)).includes('Test contact'))
+ if(process.env.FLOW_PREVIEW_URL)await browserTest('standalone')
+ await eco.prepare("INSERT INTO ec_links VALUES('store','merchant','test')").run()
+ console.log('PASS D_hub access, suspension, expiry, renewal and standalone CRM')
  await setup('prepare',{id:'wrong'},403)
  await store.prepare("UPDATE subscriptions SET start_date='2020-01-01',end_date='2099-01-01',price=200 WHERE store_id='s'").run()
  if(process.env.FLOW_PREVIEW_URL){
@@ -196,7 +218,17 @@ async function browserTest(active=false){
      return route.fulfill({status:res.status,body:await res.text(),contentType:'application/json'})
    })
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
+   if(active==='standalone'){
+     await page.goto(site.origin+'/ar/hub/crm',{waitUntil:'domcontentloaded',timeout:45000})
+     await page.locator('[data-access-state="workspace-crm"]').getByText('Test contact',{exact:true}).first().waitFor()
+     console.log('PASS workspace CRM without store')
+     return
+   }
    if(active){
+     await page.goto(site.origin+'/ar/hub/crm',{waitUntil:'domcontentloaded',timeout:45000})
+     await page.locator('[data-access-state="ready"] a[href*="tab=crm"]').waitFor()
+     assert.equal(await page.locator('[data-access-state="subscription_required"]').count(),0)
+     console.log('PASS active store CRM access without upgrade')
      await page.goto(site.origin+'/ar/hub/my-services',{waitUntil:'domcontentloaded',timeout:45000})
      await page.getByText('المتجر الإلكتروني',{exact:true}).first().waitFor()
      await page.getByText('d_flow',{exact:true}).first().waitFor()

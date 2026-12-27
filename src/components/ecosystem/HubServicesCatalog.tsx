@@ -55,7 +55,7 @@ export function HubServicesCatalog({
 
   const [category, setCategory] = useState<CatalogCategoryId>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [hideSubscribed, setHideSubscribed] = useState<boolean>(authenticated && subscribedServiceKeys.length > 0);
+  const [hideSubscribed, setHideSubscribed] = useState<boolean>(false);
   const [selectedSvc, setSelectedSvc] = useState<HubServiceDefinition | null>(null);
 
   const subscribedSet = useMemo(() => new Set(subscribedServiceKeys), [subscribedServiceKeys]);

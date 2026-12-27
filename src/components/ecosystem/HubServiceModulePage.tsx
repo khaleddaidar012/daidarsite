@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+const WorkspaceCrm=dynamic(()=>import('../../../matjari/src/components/MerchantCrmView').then(m=>m.MerchantCrmView),{ssr:false});
 import {
   ArrowLeft,
   ArrowRight,
@@ -84,6 +86,7 @@ export function HubServiceModulePage({
     expires_at: s.end,
   }));
 
+  entitlements.push(...(account?.entitlements||[]));
   const isAuthenticated = authStatus === 'authenticated' && Boolean(account);
   const decision = canAccessHubService(service.key, {
     authenticated: isAuthenticated,
@@ -95,7 +98,7 @@ export function HubServiceModulePage({
 
   const badge = getDisplayStatusMeta(service.availabilityStatus, ar, decision.is_subscribed);
   const isIncomplete =
-    service.availabilityStatus === 'coming_soon' || service.availabilityStatus === 'integration_pending';
+    decision.reason_code==='not_ready' || service.availabilityStatus === 'coming_soon' || service.availabilityStatus === 'integration_pending';
   const isPublicFree =
     !service.requiresAuth && !service.requiresStore && !service.requiresPaidOrTrialEntitlement;
 
@@ -105,8 +108,16 @@ export function HubServiceModulePage({
       ? `/${locale}/tools`
       : service.key === 'd_academy'
       ? `/${locale}/hub/partners?tab=academy`
-      : service.appRoute(locale, { storeId: activeStoreId });
+      : userStores.length===1 && ['d_crm','d_booking','d_analytics','d_marketing'].includes(service.key)
+        ? storeAccessHref+'&tab='+({d_crm:'crm',d_booking:'booking',d_analytics:'reports',d_marketing:'promotions'} as Record<string,string>)[service.key]
+        : service.appRoute(locale, { storeId: activeStoreId });
 
+  if(service.key==='d_crm' && isAuthenticated && decision.allowed && decision.is_subscribed && !userStores.length){
+    return <section data-access-state="workspace-crm" className="space-y-4">
+      <h1 className="text-xl font-bold">{text('إدارة العملاء','Customer management')}</h1>
+      <WorkspaceCrm key={account?.user.id} standalone storeId="workspace" currency="EGP" isArabic={ar}/>
+    </section>
+  }
   const classLabel = PRODUCT_CLASS_LABELS[service.productClass];
 
   return (
@@ -434,6 +445,8 @@ export function HubServiceModulePage({
             )}
           </div>
         </section>
+      ) : !decision.allowed ? (
+        <p role="status">{ar?decision.reason_ar:decision.reason_en}</p>
       ) : (
         /* READY & ALLOWED -> Direct Launch into Real Working Service */
         <section
@@ -454,7 +467,7 @@ export function HubServiceModulePage({
             </p>
           </div>
           <a
-            href={service.requiresStore ? storeAccessHref : resolvedAppHref}
+            href={resolvedAppHref}
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-6 text-sm font-bold text-[#081525] shrink-0"
           >
             <span>{text('افتح الخدمة الآن', 'Open Service Now')}</span>
