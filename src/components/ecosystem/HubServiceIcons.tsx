@@ -216,3 +216,9 @@ export function getDisplayStatusMeta(
 export function isServiceOperational(readiness: ServiceReadiness, displayStatus: HubServiceUiMeta['displayStatus']) {
   return readiness === 'live' || displayStatus === 'available' || displayStatus === 'beta';
 }
+
+export function serviceBadge(svc:import('../../../shared/hub-service-registry').HubServiceDefinition,ar:boolean,active:boolean){
+  if(!active && svc.requiresPaidOrTrialEntitlement && (svc.readiness==='live'||svc.readiness==='beta'))
+    return {label:ar?'غير مفعّلة':'Inactive',tone:'neutral' as const,withDot:true}
+  return getDisplayStatusMeta(svc.availabilityStatus,ar,active)
+}

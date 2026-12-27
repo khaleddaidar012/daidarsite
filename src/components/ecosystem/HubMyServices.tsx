@@ -23,6 +23,7 @@ import {
   StatusBadge,
   type BadgeTone,
 } from '../../../shared/DaidarPrimitives';
+import { IncludedService } from './IncludedService'
 import type { HubAccountService } from './HubAuthHome';
 
 interface HubOrder {
@@ -319,6 +320,7 @@ export function HubMyServices({
       ) : (
         <div className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] divide-y divide-slate-100 dark:divide-[#1E3A5F] shadow-xs overflow-hidden">
           {filteredServices.map((s) => {
+            if(s.module)return <IncludedService key={s.id} item={s.module} ar={ar} row/>
             const isStore = s.system === 'store';
             return (
               <div

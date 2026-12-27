@@ -763,7 +763,7 @@ export function canAccessHubService(
   );
 
   // Hide non-ready services from non-admins and block direct access
-  const storeBooking = svc.key === 'd_booking' && ctx.authenticated && ctx.hasStore &&
+  const storeBooking = svc.key === 'd_booking' && ctx.authenticated &&
     ctx.entitlements?.some(e => e.system === 'd_hub' && e.plan === 'D_hub' && e.status === 'active' && !!e.expires_at && isEntitlementLive(e, nowMs));
   if (((svc.readiness === 'coming_soon' && !storeBooking) || svc.readiness === 'internal_only') && !isAdmin) {
     return {
@@ -811,7 +811,7 @@ export function canAccessHubService(
 
   // Role check
   const hasRole = isAdmin || svc.requiredRoles.some((r) => roles.has(r));
-  if (!hasRole) {
+  if (!hasRole && !(hasLiveEnt && ctx.authenticated && !ctx.roles?.length && svc.requiresStore && !ctx.hasStore)) {
     return {
       service_key: svc.key,
       allowed: false,
@@ -824,7 +824,7 @@ export function canAccessHubService(
   }
 
   // Store requirement (note: d_social, d_ads, d_crm, d_tools, d_partners, d_academy do NOT require a store!)
-  if (svc.requiresStore && !ctx.hasStore && !isAdmin) {
+  if ((svc.requiresStore || storeBooking) && !ctx.hasStore && (!isAdmin || storeBooking)) {
     return {
       service_key: svc.key,
       allowed: false,
@@ -867,7 +867,7 @@ export function canAccessHubService(
 export function subscribedHubKeys(ctx:HubAccessContext): string[] {
   return HUB_SERVICE_REGISTRY.filter(svc=>{
     const decision=canAccessHubService(svc.key,ctx);
-    return decision.allowed && decision.is_subscribed;
+    return decision.is_subscribed && (decision.allowed || decision.reason_code==='store_required');
   }).map(svc=>svc.key);
 }
 
@@ -905,6 +905,19 @@ export function resolveSmartServiceAction(
 ): SmartServiceAction {
   const detailsUrl = svc.publicDetailsRoute(locale);
   const isSubscribed = ctx.subscribedKeys.has(svc.key);
+
+  if(ctx.authenticated && isSubscribed){
+    const needsStore=svc.requiresStore || svc.key==='d_store' || svc.key==='d_booking'
+    if(needsStore && !ctx.storeCount)return {
+      kind:'create_store',href:`/${locale}/hub/stores`,labelAr:'إعداد المتجر',labelEn:'Set up store',isPrimary:true
+    }
+    const tabs:Partial<Record<HubServiceKey,string>>={d_marketing:'promotions',d_analytics:'reports',d_booking:'booking',d_crm:'crm'}
+    const tab=tabs[svc.key]
+    const direct=ctx.storeCount===1 && (tab || svc.key==='d_store')
+    return {kind:'open_service',href:direct?`/${locale}/hub/dashboard?workspace=store${tab?'&tab='+tab:''}`:svc.route(locale),
+      labelAr:svc.key==='d_flow'?'فتح الكاشير':svc.key==='d_store'?'إدارة المتجر':'فتح الخدمة',
+      labelEn:svc.key==='d_flow'?'Open POS':svc.key==='d_store'?'Manage store':'Open service',isPrimary:true}
+  }
 
   // Case 5: Incomplete / Integration Pending / Coming Soon -> Dedicated Service Details page
   if (svc.availabilityStatus === 'coming_soon' || svc.availabilityStatus === 'integration_pending') {

@@ -21,7 +21,7 @@ import { EmptyStateCard, FilterPills, StatusBadge } from '../../../shared/Daidar
 import {
   CATALOG_CATEGORIES,
   HUB_SERVICE_UI_META,
-  getDisplayStatusMeta,
+  serviceBadge,
   isServiceOperational,
   type CatalogCategoryId,
 } from './HubServiceIcons';
@@ -99,7 +99,7 @@ export function HubServicesCatalog({
     const Icon = ui.icon;
     const isSub = subscribedSet.has(svc.key);
     const operational = isServiceOperational(svc.readiness, svc.availabilityStatus);
-    const badge = getDisplayStatusMeta(svc.availabilityStatus, ar, isSub);
+    const badge = serviceBadge(svc, ar, isSub);
     const highlights = ar ? svc.highlightsAr : svc.highlightsEn;
 
     // Single Source of Truth: Independent Route + Contextual Button Label (NEVER defaults to /hub/stores!)
@@ -121,8 +121,8 @@ export function HubServicesCatalog({
         key={svc.key}
         data-catalog-service={svc.key}
         className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${
-          operational
-            ? 'border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] shadow-xs hover:border-[#08BCD4] hover:shadow-md'
+          isSub
+            ? 'border-cyan-300 dark:border-cyan-800 bg-cyan-50/40 dark:bg-[#0D1E33] shadow-xs hover:border-[#08BCD4] hover:shadow-md'
             : 'border-slate-200/70 dark:border-[#1E3A5F]/80 bg-white/80 dark:bg-[#0D1E33]/75 hover:border-slate-300 dark:hover:border-[#2A4C7A]'
         }`}
       >
@@ -130,7 +130,7 @@ export function HubServicesCatalog({
           <div className="flex items-start justify-between gap-2">
             <span
               className={`grid h-11 w-11 place-items-center rounded-xl shrink-0 ${
-                operational
+                isSub
                   ? 'bg-[#081525] text-[#4DD8E8]'
                   : 'bg-slate-100 dark:bg-[#132945] text-slate-600 dark:text-slate-300'
               }`}
@@ -370,7 +370,7 @@ export function HubServicesCatalog({
             {(() => {
               const ui = HUB_SERVICE_UI_META[selectedSvc.key];
               const Icon = ui.icon;
-              const badge = getDisplayStatusMeta(selectedSvc.availabilityStatus, ar, subscribedSet.has(selectedSvc.key));
+              const badge = serviceBadge(selectedSvc, ar, subscribedSet.has(selectedSvc.key));
               const operational = isServiceOperational(selectedSvc.readiness, selectedSvc.availabilityStatus);
               const detailRoute = selectedSvc.publicDetailsRoute(locale);
               return (

@@ -28,11 +28,13 @@ import {
 import {
   COMPACT_GROUPS,
   HUB_SERVICE_UI_META,
-  getDisplayStatusMeta,
+  serviceBadge,
   type CompactGroupId,
 } from './HubServiceIcons';
 
+import { IncludedService } from './IncludedService'
 export interface HubAccountService {
+  module?:{def:typeof HUB_SERVICE_REGISTRY[number];action:ReturnType<typeof resolveSmartServiceAction>}
   id: string;
   system: string;
   title: string;
@@ -153,6 +155,7 @@ export function HubAuthHome({
         {services.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {services.map((svc) => {
+              if(svc.module)return <IncludedService key={svc.id} item={svc.module} ar={ar}/>
               const isStore = svc.system === 'store';
               const tone = statusToTone(svc.status);
               return (
@@ -365,7 +368,7 @@ export function HubAuthHome({
             const ui = HUB_SERVICE_UI_META[svc.key];
             const Icon = ui.icon;
             const isSub = subscribedSystems.has(svc.key);
-            const badge = getDisplayStatusMeta(svc.availabilityStatus, ar, isSub);
+            const badge = serviceBadge(svc,ar,isSub);
             const storeCount = services.filter((s) => s.system === 'store' && ['active', 'trial'].includes(s.status)).length;
             const smartAction = resolveSmartServiceAction(
               svc,
@@ -396,8 +399,7 @@ export function HubAuthHome({
                 </span>
               </>
             );
-            const cardCls =
-              'group rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 flex flex-col justify-between gap-3 hover:border-[#08BCD4] hover:shadow-sm transition-all';
+            const cardCls = (isSub?'border-cyan-400 bg-cyan-50/40 dark:bg-cyan-950/30':'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900')+' group rounded-2xl border p-5 flex flex-col justify-between gap-3 hover:border-[#08BCD4] hover:shadow-sm transition-all';
 
             return smartAction.href.includes('/hub/stores') ? (
               <a key={svc.key} href={smartAction.href} className={cardCls}>

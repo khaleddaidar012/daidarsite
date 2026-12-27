@@ -27,7 +27,7 @@ import {
   Store,
 } from 'lucide-react';
 import { type HubSection } from '../../../shared/hub-navigation';
-import { getHubServiceBySlug,subscribedHubKeys } from '../../../shared/hub-service-registry';
+import { getHubServiceBySlug,subscribedHubKeys,HUB_SERVICE_REGISTRY,resolveSmartServiceAction } from '../../../shared/hub-service-registry';
 import {
   DaidarAppShell,
   type AppShellBreadcrumb,
@@ -54,6 +54,7 @@ import { buildDaidarSupportWhatsAppUrl } from '../../../shared/whatsapp';
 import { HubGuestHome } from './HubGuestHome';
 import { HubAuthHome } from './HubAuthHome';
 import { HubServicesCatalog } from './HubServicesCatalog';
+import { HUB_SERVICE_UI_META } from './HubServiceIcons';
 import { HubMyServices } from './HubMyServices';
 import { HubSystemsLanding } from './HubSystemsLanding';
 import { HubServiceModulePage } from './HubServiceModulePage';
@@ -232,17 +233,37 @@ export default function HubWorkspace({
     ? getHubServiceBySlug(section)
     : null;
 
+  const userStoreCount = (account?.services || []).filter(
+    (s) => s.system === 'store' && ['active', 'trial'].includes(s.status)
+  ).length;
+  const subscribedKeys=subscribedHubKeys({
+    partner,authenticated:isAuthenticated,platformAdmin:!!account?.user.platform_admin,hasStore:userStoreCount>0,
+    entitlements:[...(account?.entitlements||[]),...(account?.services||[]).filter(s=>['store','flow'].includes(s.system)).map(s=>({system:s.system,resource_id:s.id,status:s.status,starts_at:s.start,expires_at:s.end}))]
+  });
+
+
+  const included=new Set(subscribedKeys)
+  const linked=account?.services||[]
+  const modules=HUB_SERVICE_REGISTRY.filter(s=>included.has(s.key) &&
+    !linked.some(row=>('d_'+row.system)===s.key && ['active','trial'].includes(row.status)))
+    .map(def=>{
+      const action=resolveSmartServiceAction(def,{authenticated:true,storeCount:userStoreCount,subscribedKeys:included},locale)
+      return {system:def.key,id:def.key,title:text(def.labelAr,def.labelEn),status:'active',plan:'',start:null,end:null,
+        can_access:action.kind!=='create_store',module:{def,action}}
+    })
+  const displayedServices=[...linked,...modules]
+  const activeServiceCount=displayedServices.length
   const hubSectionMeta: Record<string, { ar: string; en: string; subAr: string; subEn: string }> = {
     home: {
       ar: isAuthenticated && account ? `مرحبًا، ${account.user.name}` : 'دعيدر هب',
       en: isAuthenticated && account ? `Welcome, ${account.user.name}` : 'Daidar Hub',
       subAr:
         isAuthenticated && account
-          ? account.services.length ? `لديك ${account.services.length} خدمة مرتبطة بحسابك` : 'اختار أول خدمة تناسب نشاطك'
+          ? activeServiceCount ? `لديك ${activeServiceCount} خدمة مرتبطة بحسابك` : 'اختار أول خدمة تناسب نشاطك'
           : 'منظومة الأعمال والتجارة الإلكترونية الموحدة',
       subEn:
         isAuthenticated && account
-          ? account.services.length ? `${account.services.length} service(s) linked to your account` : 'Choose your first service'
+          ? activeServiceCount ? `${activeServiceCount} service(s) linked to your account` : 'Choose your first service'
           : 'Unified business & e-commerce ecosystem',
     },
     dashboard: {
@@ -372,15 +393,6 @@ export default function HubWorkspace({
           { label: ar ? activeMeta.ar : activeMeta.en },
         ];
 
-  const activeServiceCount = account?.services.length || 0;
-  const userStoreCount = (account?.services || []).filter(
-    (s) => s.system === 'store' && ['active', 'trial'].includes(s.status)
-  ).length;
-  const subscribedKeys=subscribedHubKeys({
-    partner,authenticated:isAuthenticated,platformAdmin:!!account?.user.platform_admin,hasStore:userStoreCount>0,
-    entitlements:[...(account?.entitlements||[]),...(account?.services||[]).filter(s=>['store','flow'].includes(s.system)).map(s=>({system:s.system,resource_id:s.id,status:s.status,starts_at:s.start,expires_at:s.end}))]
-  });
-
   // Approved 013/014/015 Sidebar Hierarchy
   const hubNavGroups: AppShellNavGroup[] = [
     {
@@ -414,7 +426,7 @@ export default function HubWorkspace({
     },
     {
       id: 'products',
-      label: text('المنتجات الأساسية', 'Core Products'),
+      label: text('خدماتي واختصاراتي', 'Service shortcuts'),
       items: [
         {
           id: 'stores',
@@ -430,6 +442,9 @@ export default function HubWorkspace({
           href: href('systems'),
           active: section === 'systems',
         },
+        ...modules.filter(({system})=>!['d_store','d_flow','d_partners'].includes(system)).map(({system,title,module})=>({
+          id:system,label:title,icon:HUB_SERVICE_UI_META[module.def.key].icon,href:module.action.href,active:section===module.def.slug
+        })),
       ],
     },
     {
@@ -533,7 +548,7 @@ export default function HubWorkspace({
       }
       currentWorkspaceBadge={
         isAuthenticated && account
-          ? account.services.length ? text(`${account.services.length} خدمة مرتبطة`, `${account.services.length} linked service(s)`) : text('حساب شخصي', 'Personal account')
+          ? activeServiceCount ? text(`${activeServiceCount} خدمة مرتبطة`, `${activeServiceCount} linked service(s)`) : text('حساب شخصي', 'Personal account')
           : isAuthLoading
           ? undefined
           : text('حساب واحد لكل الخدمات', 'One account for all tools')
@@ -608,7 +623,7 @@ export default function HubWorkspace({
             <HubAuthHome
               locale={locale}
               userName={account.user.name}
-              services={account.services}
+              services={displayedServices}
               subscribedKeys={subscribedKeys}
               goals={account.onboarding?.goals}
               storeAccessHref={storeAccess}
@@ -735,7 +750,7 @@ export default function HubWorkspace({
               locale={locale}
               authenticated={isAuthenticated}
               showOrdersSection={section === 'subscriptions'}
-              services={account?.services || []}
+              services={displayedServices}
               orders={account?.orders || []}
               unavailableNotice={Boolean(account?.unavailable.length)}
               storeAccessHref={storeAccess}

@@ -144,6 +144,14 @@ async function main() {
         false,
       )
   }
+  const { subscribedHubKeys,resolveSmartServiceAction }=require('../shared/hub-service-registry')
+  const standalone=new Set(subscribedHubKeys({...ctx,hasStore:false}))
+  assert.equal(standalone.size,15)
+  assert.equal(standalone.has('d_partners'),false)
+  for(const svc of HUB_SERVICE_REGISTRY.filter(s=>s.requiresStore || ['d_booking','d_store'].includes(s.key))){
+    const action=resolveSmartServiceAction(svc,{authenticated:true,storeCount:0,subscribedKeys:standalone},'ar')
+    assert.equal(action.kind,'create_store',svc.key)
+  }
   const account = await (await run()).json()
   assert.equal(account.services.length, 15)
   assert.equal(
