@@ -190,6 +190,27 @@ async function run(){
  }
  await checkPartner(false)
  await hub.prepare("UPDATE partners SET status='active',approval_status='approved' WHERE global_user_id='test'").run()
+ const jpeg=await require('sharp')({create:{width:120,height:100,channels:3,background:'#008baa'}}).jpeg().toBuffer()
+ const upload=body=>mf.dispatchFetch(origin+'/api/social/images',{method:'POST',headers:{Origin:origin,'Content-Type':'image/jpeg',Cookie:'__Host-daidar_ecosystem='+token},body})
+ assert.equal((await upload(Buffer.from('GIF89a'))).status,422)
+ assert.equal((await upload(Buffer.concat([jpeg,jpeg]))).status,422)
+ const uploaded=await upload(jpeg)
+ assert.equal(uploaded.status,201)
+ const photo=await uploaded.json()
+ const media=photo.url.slice(5)
+ assert.equal(photo.width,120)
+ const imagePost={base_caption:'Photo test',media_url:photo.url,media_width:1,targets:[{channel:'facebook_page'},{channel:'instagram_business',custom_caption:'Another version'}]}
+ const saved=(await api('social/posts',imagePost,201)).post
+ assert.equal(saved.media_width,120)
+ assert.equal(saved.media_height,100)
+ assert.equal((await api('social/posts')).posts.find(p=>p.id===saved.id).media_url,photo.url)
+ await api('social/posts',{...imagePost,status:'scheduled_pending_integration',review_confirmed:true},422)
+ await api(media,null,401,'invalid')
+ await hub.prepare("UPDATE social_images SET owner_id='other' WHERE url=?").bind(photo.url).run()
+ await api(media,null,404)
+ await api('social/posts',imagePost,422)
+ await hub.prepare("UPDATE social_images SET owner_id='test' WHERE url=?").bind(photo.url).run()
+ console.log('PASS social image upload, validation, private retrieval, draft, review gate and isolation')
  const channelPath='ecosystem/connections'
  await api(channelPath,null,401,'invalid')
  await api(channelPath,{provider:'facebook_page'},405)
@@ -253,10 +274,10 @@ async function browserTest(active=false){
      if(url.origin!==site.origin)return route.abort()
      if(!url.pathname.startsWith('/api/'))return req.method()==='GET'?route.continue():route.abort()
      const res=await mf.dispatchFetch(origin+url.pathname+url.search,{
-       method:req.method(),headers:{Origin:origin,'Content-Type':'application/json',Cookie:'__Host-daidar_ecosystem='+token},
-       body:req.postData()||undefined})
+       method:req.method(),headers:{Origin:origin,'Content-Type':req.headers()['content-type']||'application/json',Cookie:'__Host-daidar_ecosystem='+token},
+       body:req.postDataBuffer()||undefined})
      if(res.status>=400)console.log(url.pathname,res.status)
-     return route.fulfill({status:res.status,body:await res.text(),contentType:'application/json'})
+     return route.fulfill({status:res.status,body:Buffer.from(await res.arrayBuffer()),contentType:res.headers.get('content-type')||'application/json'})
    })
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
    if(active==='connections'){
@@ -277,6 +298,32 @@ async function browserTest(active=false){
            }
          }
          await page.setViewportSize({width,height:865})
+         if(locale==='ar'){
+           const input=page.locator('input[type=file]').first()
+           await input.setInputFiles({name:'bad.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')})
+           await page.getByText(/اختر صورة JPG/).waitFor()
+           const png=await require('sharp')({create:{width:400,height:350,channels:3,background:'#08BCD4'}}).png().toBuffer()
+           await input.setInputFiles({name:'test.png',mimeType:'image/png',buffer:png})
+           await page.getByText(/400 × 350/).waitFor()
+           await page.locator('#social-caption').fill('Preview session')
+           for(const key of ['facebook_page','instagram_business','LinkedIn','X','TikTok']){
+             await page.locator('#social-preview button[aria-pressed]').nth(['facebook_page','instagram_business','LinkedIn','X','TikTok'].indexOf(key)).click()
+             await page.locator('[data-social-preview="'+key+'"]').getByText('Preview session').waitFor()
+           }
+           await page.locator('[data-save-draft]').click()
+           await page.getByText(/تم حفظ المسودة داخليًا/).waitFor()
+           await page.reload({waitUntil:'domcontentloaded'})
+           const picker=page.locator('[data-resume-draft]')
+           await picker.locator('option').filter({hasText:'Preview session'}).waitFor({state:'attached'})
+           await picker.selectOption({label:'Preview session'})
+           await page.waitForFunction(()=>document.querySelector('[data-social-preview] img')?.naturalWidth===400)
+           assert.equal(await page.locator('#social-caption').inputValue(),'Preview session')
+           await page.locator('#social-caption').fill('Updated preview')
+           await page.locator('[data-save-draft]').click()
+           await page.getByText(/تم حفظ المسودة داخليًا/).waitFor()
+           assert.ok((await api('social/posts')).posts.some(p=>p.base_caption==='Updated preview'))
+           console.log('PASS photo upload, five previews, restore and edit in browser')
+         }
          console.log('PASS social editor shortcuts',locale)
        }
        const banner=page.locator('[data-connections="'+source+'"]')

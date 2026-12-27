@@ -1,5 +1,6 @@
 'use client';
 
+import { SocialUpload } from './SocialUpload'
 import { SocialStart } from './SocialStart'
 import { ConnectedAccounts } from './ConnectedAccounts'
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -151,6 +152,12 @@ export function HubSocialWorkspace({
   const [customCaptions, setCustomCaptions] = useState<Record<string, string>>({});
   const [linkUrl, setLinkUrl] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
+  const [uploading,setUploading]=useState(false)
+  const [extra,setExtra]=useState('')
+  const privateImage=mediaUrl.startsWith('/api/social/images/')
+  const setImage=(url:string,w='',h='')=>{
+    setMediaUrl(url);setMediaWidth(w);setMediaHeight(h);setReviewConfirmed(false)
+  }
   const [mediaWidth, setMediaWidth] = useState('');
   const [mediaHeight, setMediaHeight] = useState('');
   const [scheduleInput, setScheduleInput] = useState('');
@@ -237,7 +244,7 @@ export function HubSocialWorkspace({
     setBaseCaption('');
     setCustomCaptions({});
     setLinkUrl('');
-    setMediaUrl('');
+    setExtra('');setMediaUrl('');
     setMediaWidth('');
     setMediaHeight('');
     setScheduleInput('');
@@ -257,7 +264,7 @@ export function HubSocialWorkspace({
       : `${prod.name}\nPrice: ${prod.price} ${prod.currency}${prod.description ? `\n\n${prod.description}` : ''}\nOrder now from our store:`;
     setBaseCaption(captionLine);
     setLinkUrl(prod.link_url);
-    if (prod.image_url) setMediaUrl(prod.image_url);
+    if (prod.image_url) setImage(prod.image_url);
     setReviewConfirmed(false);
     setNotice(
       text(
@@ -274,6 +281,7 @@ export function HubSocialWorkspace({
   };
 
   const handleSave = async (targetStatus: 'draft' | 'scheduled_pending_integration') => {
+    if(busy||uploading)return
     setBusy(true);
     setError('');
     setNotice('');
@@ -355,6 +363,7 @@ export function HubSocialWorkspace({
         : null
     );
     setEditingDrift(post.product_drift.status !== 'none' && post.product_drift.status !== 'ok' ? post.product_drift : null);
+    setExtra('');setPreviewChannel(post.targets.find(t=>SOCIAL_CHANNEL_SPECS[t.channel]?.composerSupported)?.channel||'facebook_page');
     setSelectedChannels(post.targets.map((t) => t.channel));
     setBaseCaption(post.base_caption);
     const nextOverrides: Record<string, string> = {};
@@ -566,7 +575,7 @@ export function HubSocialWorkspace({
             </button>
             <button
               type="button"
-              onClick={() => {
+              disabled={uploading||busy} onClick={() => {
                 resetComposer();
                 setActiveTab('compose');
               }}
@@ -579,6 +588,14 @@ export function HubSocialWorkspace({
         }
       />
 
+      {posts.some(p=>p.status==='draft')&&<label className="flex flex-wrap items-center gap-3 text-sm font-bold">
+        {text('استكمال مسودة محفوظة','Resume a saved draft')}
+        <select data-resume-draft="" className="min-w-0 max-w-full flex-1 basis-48 rounded-xl border border-slate-200 bg-white p-3 dark:bg-slate-900" value="" disabled={busy||uploading}
+          onChange={e=>{const p=posts.find(item=>item.id===e.target.value);if(p)handleLoadPostIntoComposer(p)}}>
+          <option value="">{text('اختر مسودة…','Choose a draft…')}</option>
+          {posts.filter(p=>p.status==='draft').map(p=><option key={p.id} value={p.id}>{p.base_caption.slice(0,70)||text('صورة · ','Image · ')+p.id.slice(-6)}</option>)}
+        </select>
+      </label>}
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
@@ -763,7 +780,7 @@ export function HubSocialWorkspace({
                       disabled={disabled}
                       onClick={() => {
                         toggleChannel(ch);
-                        if (!checked) setPreviewChannel(ch);
+                        if (!checked) {setExtra('');setPreviewChannel(ch)}
                       }}
                       className={`text-start rounded-xl border p-3 transition-all ${
                         disabled
@@ -861,6 +878,12 @@ export function HubSocialWorkspace({
             {/* Media URL & Link URL */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
+                <SocialUpload ar={ar} disabled={busy} onBusy={setUploading} onChange={setImage}/>
+                {privateImage?<div className="space-y-2 rounded-xl bg-slate-100 p-3 text-xs dark:bg-slate-800">
+                  <img src={mediaUrl} alt={text('الصورة المرفوعة','Uploaded image')} className="max-h-40 w-full rounded-lg object-contain"/>
+                  <p>{mediaWidth} × {mediaHeight} px · {text('خاصة بالمسودة، تحتاج مراجعة قبل الجدولة','Private draft · Review required before scheduling')}</p>
+                  <button type="button" disabled={busy||uploading} className="font-bold text-red-600 dark:text-red-300" onClick={()=>setImage('')}>{text('إزالة الصورة','Remove image')}</button>
+                </div>:<fieldset disabled={uploading||busy} className="min-w-0 space-y-2">
                 <label className="flex items-center gap-1.5 text-xs font-bold text-[#081525] dark:text-slate-200">
                   <ImageIcon className="w-3.5 h-3.5 text-[#08BCD4]" />
                   <span>{text('رابط الصورة الحالية (HTTPS / JPG-PNG-WEBP)', 'Existing Image URL (HTTPS / JPG-PNG-WEBP)')}</span>
@@ -868,8 +891,8 @@ export function HubSocialWorkspace({
                 <input
                   type="url"
                   dir="ltr"
-                  id="social-image" aria-label={text('رابط الصورة','Image URL')} value={mediaUrl}
-                  onChange={(e) => setMediaUrl(e.target.value)}
+                  aria-label={text('رابط الصورة','Image URL')} value={mediaUrl}
+                  onChange={(e) => setImage(e.target.value)}
                   placeholder="https://daidarsoluations.com/..."
                   className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] px-3 text-xs text-[#081525] dark:text-white focus:border-[#08BCD4] focus:outline-none"
                 />
@@ -891,6 +914,7 @@ export function HubSocialWorkspace({
                     className="min-h-[36px] rounded-lg border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#081525] px-2.5 text-xs text-[#081525] dark:text-white"
                   />
                 </div>
+                </fieldset>}
               </div>
 
               <div className="space-y-1.5">
@@ -950,7 +974,7 @@ export function HubSocialWorkspace({
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy||uploading} data-save-draft=""
                   onClick={() => void handleSave('draft')}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] hover:bg-slate-50 dark:hover:bg-[#132945] px-5 text-xs sm:text-sm font-bold text-[#081525] dark:text-white cursor-pointer"
                 >
@@ -962,7 +986,7 @@ export function HubSocialWorkspace({
                   type="button"
                   disabled={
                     busy ||
-                    !reviewConfirmed ||
+                    uploading || privateImage || !reviewConfirmed ||
                     eligibleSelectedCount === 0 ||
                     !scheduleInput ||
                     editingDrift?.status === 'deleted' ||
@@ -985,16 +1009,16 @@ export function HubSocialWorkspace({
                 <h3 className="text-sm sm:text-base font-bold text-[#081525] dark:text-white">
                   {text('معاينة حية حسب القناة', 'Live Preview by Channel')}
                 </h3>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {(['facebook_page', 'instagram_business'] as SocialChannelId[]).map((ch) => {
                     const spec = SOCIAL_CHANNEL_SPECS[ch];
                     return (
                       <button
                         key={ch}
                         type="button"
-                        onClick={() => setPreviewChannel(ch)}
+                        aria-pressed={!extra&&previewChannel===ch} onClick={() => {setExtra('');setPreviewChannel(ch)}}
                         className={`min-h-[34px] rounded-lg px-3 text-xs font-bold cursor-pointer ${
-                          previewChannel === ch
+                          !extra && previewChannel === ch
                             ? 'bg-[#081525] dark:bg-[#08BCD4] text-white dark:text-[#081525]'
                             : 'bg-slate-100 dark:bg-[#132945] text-slate-600 dark:text-slate-300'
                         }`}
@@ -1003,6 +1027,8 @@ export function HubSocialWorkspace({
                       </button>
                     );
                   })}
+                  {['LinkedIn','X','TikTok'].map(name=><button key={name} type="button" aria-pressed={extra===name}
+                    onClick={()=>setExtra(name)} className="min-h-9 rounded-lg bg-slate-100 px-3 text-xs font-bold text-slate-700 aria-pressed:bg-cyan-400 aria-pressed:text-slate-950">{name}</button>)}
                 </div>
               </div>
 
@@ -1018,22 +1044,23 @@ export function HubSocialWorkspace({
                         {sourceProduct?.store_name || text('نشاطك التجاري', 'Your Business')}
                       </strong>
                       <span className="text-[11px] text-slate-500">
-                        {ar
+                        {extra|| (ar
                           ? SOCIAL_CHANNEL_SPECS[activePreview.channel].labelAr
-                          : SOCIAL_CHANNEL_SPECS[activePreview.channel].labelEn}
+                          : SOCIAL_CHANNEL_SPECS[activePreview.channel].labelEn)}
                         {' · '}
                         {text('معاينة مسودة', 'Draft Preview')}
                       </span>
                     </div>
                   </div>
                   <span dir="ltr" className="text-[11px] font-mono text-slate-500">
-                    {activePreview.captionLength}/{activePreview.maxCaptionLength}
+                    {extra ? baseCaption.length : activePreview.captionLength+'/'+activePreview.maxCaptionLength}
                   </span>
                 </div>
 
-                <div className="p-4 space-y-3">
+                <div data-social-preview={extra||activePreview.channel} className="flex flex-col gap-3 p-4">
+                  {extra&&<p className="text-xs text-cyan-700 dark:text-cyan-200">{text('معاينة للنص المشترك فقط، بدون جدولة أو نشر','Shared caption preview only · No scheduling or publishing')}</p>}
                   {mediaUrl ? (
-                    <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] aspect-video flex items-center justify-center">
+                    <div className={"rounded-xl overflow-hidden border border-slate-200 dark:border-[#1E3A5F] flex items-center justify-center "+(extra==="TikTok"?"aspect-[9/16] max-h-80 mx-auto bg-slate-950":!extra&&previewChannel==="instagram_business"?"aspect-square":"aspect-video")}>
                       <img
                         src={mediaUrl}
                         alt={text('معاينة صورة المنشور', 'Post media preview')}
@@ -1042,14 +1069,14 @@ export function HubSocialWorkspace({
                     </div>
                   ) : (
                     <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#1E3A5F] p-5 text-center text-xs text-slate-500">
-                      {activePreview.channel === 'instagram_business'
+                      {extra?text('بدون صورة','No image'):activePreview.channel === 'instagram_business'
                         ? text('لم تُرفق صورة بعد — إنستجرام يتطلب صورة متوافقة.', 'No image attached — Instagram requires a compatible image.')
                         : text('منشور نصي بدون صورة (مسموح على فيسبوك).', 'Text-only post (allowed on Facebook Page).')}
                     </div>
                   )}
 
-                  <p className="text-sm text-[#081525] dark:text-slate-100 whitespace-pre-wrap leading-relaxed break-words">
-                    {activePreview.effectiveCaption ||
+                  <p className={"text-sm text-[#081525] dark:text-slate-100 whitespace-pre-wrap leading-relaxed break-words "+(extra==="TikTok"||(!extra&&previewChannel==="instagram_business")?"":"order-first")}>
+                    {(extra?baseCaption:activePreview.effectiveCaption) ||
                       text('اكتب النص في المحرر لتظهر المعاينة هنا فورًا...', 'Type your caption on the left to preview live...')}
                   </p>
 
@@ -1062,14 +1089,14 @@ export function HubSocialWorkspace({
                     </div>
                   )}
 
-                  {!activePreview.eligible && (
+                  {!extra && !activePreview.eligible && (
                     <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 p-3 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-start gap-2">
                       <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>{ar ? activePreview.ineligibleReasonAr : activePreview.ineligibleReasonEn}</span>
                     </div>
                   )}
 
-                  {(ar ? activePreview.warningsAr : activePreview.warningsEn).map((w, idx) => (
+                  {!extra && (ar ? activePreview.warningsAr : activePreview.warningsEn).map((w, idx) => (
                     <div
                       key={idx}
                       className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2"

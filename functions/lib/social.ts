@@ -1,3 +1,4 @@
+import {ownedImage,socialImage} from './social-images'
 // Task 285 (+ internal calendar foundation from 287):
 // D Social Backend Engine — Unified Post Composer, Per-Channel Preview,
 // Drafts, Timezone-Safe Content Calendar & Store Product Import/Drift Guard.
@@ -106,6 +107,9 @@ export async function ensureSocialSchema(db: SocialDb): Promise<void> {
     `)
     .run();
 
+  await db.prepare(`CREATE TABLE IF NOT EXISTS social_images(
+    owner_id TEXT NOT NULL,url TEXT NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,
+    content BLOB NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(owner_id,url))`).run()
   if (db && typeof db === 'object') ensuredDbs.add(db as object);
 }
 
@@ -361,6 +365,8 @@ export async function handleSocialRequest(
     return json({ error: 'يرجى تسجيل الدخول للوصول إلى مساحة النشر المتزامن D Social.' }, 401);
   }
 
+  if(subPath==='images'||subPath.startsWith('images/'))return socialImage(request,db,actor.id)
+
   // 2. Importable Store Products for this authenticated user: GET /api/social/products
   if (subPath === 'products' && method === 'GET') {
     const products = await resolveProducts(actor.id, env);
@@ -457,9 +463,9 @@ export async function handleSocialRequest(
     }
 
     const mediaUrl = typeof body.media_url === 'string' ? body.media_url.trim().slice(0, 1000) : '';
-    const mediaMime = typeof body.media_mime === 'string' ? body.media_mime.trim().slice(0, 64) : '';
-    const mediaWidth = body.media_width != null && Number(body.media_width) > 0 ? Math.round(Number(body.media_width)) : null;
-    const mediaHeight = body.media_height != null && Number(body.media_height) > 0 ? Math.round(Number(body.media_height)) : null;
+    let mediaMime = typeof body.media_mime === 'string' ? body.media_mime.trim().slice(0, 64) : '';
+    let mediaWidth = body.media_width != null && Number(body.media_width) > 0 ? Math.round(Number(body.media_width)) : null;
+    let mediaHeight = body.media_height != null && Number(body.media_height) > 0 ? Math.round(Number(body.media_height)) : null;
 
     const rawTargets = Array.isArray(body.targets) ? body.targets : [];
     const selectedChannels: SocialChannelId[] = [];
@@ -476,7 +482,13 @@ export async function handleSocialRequest(
 
     const desiredStatus: SocialPostStatus =
       body.status === 'scheduled_pending_integration' ? 'scheduled_pending_integration' : 'draft';
-    const reviewConfirmed = Boolean(body.review_confirmed);
+    const image=await ownedImage(db,actor.id,mediaUrl)
+    if(image===false)return json({error:'الصورة غير متاحة'},422)
+    if(image){
+      if(desiredStatus!=='draft')return json({error:'الصورة تحتاج مراجعة قبل الجدولة'},422)
+      mediaWidth=image.width;mediaHeight=image.height;mediaMime='image/jpeg'
+    }
+    const reviewConfirmed = !image && Boolean(body.review_confirmed);
     const scheduledAtUtc = normalizeIsoUtc(body.scheduled_at_utc);
     const scheduledTimezone = normalizeTimezone(body.scheduled_timezone);
 
@@ -706,15 +718,15 @@ export async function handleSocialRequest(
 
       const nextMediaUrl =
         body.media_url !== undefined ? String(body.media_url || '').trim().slice(0, 1000) : existing.media_url;
-      const nextMediaMime =
+      let nextMediaMime =
         body.media_mime !== undefined ? String(body.media_mime || '').trim().slice(0, 64) : existing.media_mime;
-      const nextMediaWidth =
+      let nextMediaWidth =
         body.media_width !== undefined
           ? body.media_width && Number(body.media_width) > 0
             ? Math.round(Number(body.media_width))
             : null
           : existing.media_width;
-      const nextMediaHeight =
+      let nextMediaHeight =
         body.media_height !== undefined
           ? body.media_height && Number(body.media_height) > 0
             ? Math.round(Number(body.media_height))
@@ -759,7 +771,13 @@ export async function handleSocialRequest(
           ? (body.status as SocialPostStatus)
           : existing.status;
 
-      const nextReviewConfirmed =
+      const image=await ownedImage(db,actor.id,nextMediaUrl)
+      if(image===false)return json({error:'الصورة غير متاحة'},422)
+      if(image){
+        if(nextStatus==='scheduled_pending_integration')return json({error:'الصورة تحتاج مراجعة قبل الجدولة'},422)
+        nextMediaWidth=image.width;nextMediaHeight=image.height;nextMediaMime='image/jpeg'
+      }
+      const nextReviewConfirmed = image ? false :
         body.review_confirmed !== undefined ? Boolean(body.review_confirmed) : Boolean(existing.review_confirmed);
       const nextScheduledAtUtc =
         body.scheduled_at_utc !== undefined ? normalizeIsoUtc(body.scheduled_at_utc) : existing.scheduled_at_utc;

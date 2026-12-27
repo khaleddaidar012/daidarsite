@@ -25,7 +25,7 @@ export function SocialStart({
       ImagePlus,
       'social-image',
       t('ارفع', 'Upload'),
-      t('أضف صورة برابط مباشر', 'Add an image by URL'),
+      t('صورة من جهازك أو رابط', 'Device image or link'),
     ],
     [
       Send,
