@@ -187,6 +187,29 @@ async function run(){
  }
  await checkPartner(false)
  await hub.prepare("UPDATE partners SET status='active',approval_status='approved' WHERE global_user_id='test'").run()
+ const channelPath='ecosystem/connections'
+ await api(channelPath,null,401,'invalid')
+ await api(channelPath,{provider:'facebook_page'},405)
+ const list=async()=> (await api(channelPath)).accounts
+ assert.deepEqual(await list(),[])
+ await eco.prepare("INSERT INTO ec_users VALUES('other','other@example.test','Other',1,1)").run()
+ const asset=(id,owner,end)=>eco.prepare("INSERT INTO ec_connected_accounts VALUES(?,?,'facebook_page','page','Demo',1,?,NULL)").bind(id,owner,end).run()
+ await asset('theirs','other',expires)
+ await asset('mine','test',expires)
+ await assert.rejects(asset('dup','test',expires),/UNIQUE/)
+ for(const [p,end] of [['publish',expires],['messages',1]])await eco.prepare("INSERT INTO ec_channel_grants VALUES('mine',?,?)").bind(p,end).run()
+ assert.deepEqual(await list(),[{id:'mine',provider:'facebook_page',label:'Demo',expiresAt:expires,permissions:['publish'],status:'verified'}])
+ await eco.prepare("UPDATE ec_connected_accounts SET expires_at=1 WHERE id='mine'").run()
+ assert.equal((await list())[0].status,'expired')
+ assert.deepEqual((await list())[0].permissions,[])
+ await eco.prepare("UPDATE ec_connected_accounts SET expires_at=? WHERE id='mine'").bind(expires).run()
+ const remove=async id=>(await mf.dispatchFetch(origin+'/api/'+channelPath,{method:'DELETE',headers:{Origin:origin,'Content-Type':'application/json',Cookie:'__Host-daidar_ecosystem='+token},body:JSON.stringify({id})})).status
+ assert.equal(await remove('theirs'),404)
+ assert.equal(await remove('mine'),200)
+ assert.equal(await remove('mine'),404)
+ assert.deepEqual(await list(),[])
+ console.log('PASS channel ownership, duplicate, permission separation, expiry, renewal and disconnect')
+ if(process.env.FLOW_PREVIEW_URL)await browserTest('connections')
  await checkPartner(true)
  if(process.env.FLOW_PREVIEW_URL)await browserTest('standalone')
  await eco.prepare("INSERT INTO ec_links VALUES('store','merchant','test')").run()
@@ -233,6 +256,32 @@ async function browserTest(active=false){
      return route.fulfill({status:res.status,body:await res.text(),contentType:'application/json'})
    })
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
+   if(active==='connections'){
+     for(const [locale,width,source] of [['ar',1366,'social'],['en',390,'inbox'],['ar',390,'ads'],['en',1366,'social']]){
+       await page.setViewportSize({width,height:865})
+       const url=site.origin+'/'+locale+'/hub/'
+       await page.goto(url+source,{waitUntil:'domcontentloaded',timeout:45000})
+       const banner=page.locator('[data-connections="'+source+'"]')
+       const link=banner.locator('a')
+       await link.waitFor({timeout:30000})
+       const target=await link.getAttribute('href')
+       assert.equal(target,'/'+locale+'/hub/account?from='+source+'#connections')
+       assert.equal(await link.getAttribute('target'),'_blank')
+       await page.evaluate(()=>document.fonts.ready)
+       if(process.env.CONNECT_SHOTS)await banner.screenshot({path:process.env.CONNECT_SHOTS+'/'+source+'-'+locale+'.png'})
+       await page.goto(site.origin+target,{waitUntil:'domcontentloaded',timeout:45000})
+       const center=page.locator('#connections')
+       await center.locator('[data-provider]').first().waitFor({timeout:30000})
+       assert.equal(await center.locator('[data-provider]').count(),6)
+       assert.ok(await center.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+       await page.evaluate(()=>document.fonts.ready)
+       if(process.env.CONNECT_SHOTS)await center.screenshot({path:process.env.CONNECT_SHOTS+'/center-'+locale+'-'+width+'.png'})
+       await center.locator('a').click()
+       await banner.waitFor({timeout:30000})
+       console.log('PASS connected accounts return',locale,width,source)
+     }
+     return
+   }
    if(active==='roles'){
      const db=await mf.getD1Database('DB')
      for(const width of [1366,390]){

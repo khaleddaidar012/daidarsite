@@ -55,6 +55,7 @@ import { HubGuestHome } from './HubGuestHome';
 import { HubAuthHome } from './HubAuthHome';
 import { HubServicesCatalog } from './HubServicesCatalog';
 import { HUB_SERVICE_UI_META } from './HubServiceIcons';
+import { ConnectedAccounts } from './ConnectedAccounts';
 import { HubMyServices } from './HubMyServices';
 import { HubSystemsLanding } from './HubSystemsLanding';
 import { HubServiceModulePage } from './HubServiceModulePage';
@@ -679,6 +680,8 @@ export default function HubWorkspace({
           />
         )}
 
+        {account && (section==='social'||section==='inbox'||section==='ads') &&
+          <ConnectedAccounts key={account.user.id+section} ar={ar} source={section}/>}
         {section === 'social' && (
           <HubSocialWorkspace
             locale={locale}
@@ -859,6 +862,7 @@ export default function HubWorkspace({
                 title={text('إعدادات الحساب', 'Account Settings')}
                 subtitle={text('بيانات حساب D_hub الموحد وربط الحسابات السابقة.', 'Your unified Daidar profile and linked accounts.')}
               />
+              <ConnectedAccounts key={account.user.id} ar={ar}/>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="rounded-xl border border-slate-200/80 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] p-4">
                   <dt className="text-xs font-semibold text-slate-500 dark:text-slate-400">{text('الاسم', 'Name')}</dt>

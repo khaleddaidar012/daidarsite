@@ -2,6 +2,7 @@ import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from './growth-m
 import { recordGrowthAuth } from './growth-server';
 import {subscriptionChange} from './ecosystem-subscriptions';
 import {merchantCrmRoutes} from '../matjari/lib/merchant-crm';
+import {connections,disconnect} from './connected-accounts';
 import {customerOverview} from './ecosystem-customer';
 import {safeHubReturn} from './hub-navigation';
 import {createServiceRequest} from './ecosystem-requests';
@@ -128,6 +129,18 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       if(!request.headers.get('Content-Type')?.startsWith('application/json'))reject('يلزم JSON',415);
     }
     const user=await ecoUser(request,e);
+    if(path==='connections' && client==='hub'){
+      if(!user)reject('سجل الدخول أولاً',401);
+      if(request.method==='GET')return response({accounts:await connections(db,user.id)});
+      if(request.method==='DELETE'){
+        if(request.headers.get('Origin')!==url.origin)reject('طلب غير مسموح',403);
+        const {id}=await request.json() as {id?:string};
+        if(typeof id!=='string'||!id||id.length>128)reject('معرف غير صالح');
+        if(!await disconnect(db,user.id,id))reject('الحساب غير موجود',404);
+        return response({success:true});
+      }
+      reject('لا يتوفر ربط خارجي حاليًا',405);
+    }
     if(path==='requests'&&request.method==='POST'){
       if(!user)reject('سجل الدخول أولاً',401);
       await ecoLimit(e,request,'service-requests',20,600000);
