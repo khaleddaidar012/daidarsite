@@ -98,7 +98,7 @@ export async function ecoLimit(e:EcoEnv,r:Request,kind:string,max:number,ms:numb
 async function identityByFamily(e:EcoEnv,family:string):Promise<Identity|null>{return e.ECOSYSTEM_DB!.prepare(`SELECT u.id,u.email,u.name,f.id AS family,EXISTS(SELECT 1 FROM ec_roles WHERE user_id=u.id AND role='platform_admin') AS platform_admin FROM ec_families f JOIN ec_users u ON u.id=f.user_id WHERE f.id=? AND f.revoked=0 AND f.expires_at>? AND u.active=1`).bind(family,Date.now()).first()}
 async function accountEntitlements(e:EcoEnv,user:Identity){
   const records=(await e.ECOSYSTEM_DB!.prepare('SELECT system,resource_id,status,plan,starts_at,expires_at FROM ec_entitlements WHERE user_id=?').bind(user.id).all()).results;
-  if(!records.some((r:any)=>r.system==='d_hub'))return records;
+  if(!records.some((r:any)=>r.system==='d_hub'||(r.system==='flow'&&r.plan==='D_hub')))return records;
   const hub=e.ECOSYSTEM_HUB_DB, owner=await ecoLocalId(e,'hub',user.id);
   const now=Date.now();
   const live=hub&&owner?(await hub.prepare("SELECT id,expires_at FROM hub_subscriptions WHERE user_id=? AND product_id='daidar-flow' AND status='active' AND starts_at<=? AND expires_at>? AND json_extract(snapshot,'$.plan')='d_hub'").bind(owner,now,now).all()).results:[];
@@ -157,7 +157,9 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       const decision=canAccessHubService(svcAccessMatch[1],{authenticated:!!user,platformAdmin:!!user?.platform_admin,country:url.searchParams.get('country')||'EG',hasStore,entitlements});
       return response({success:decision.allowed,...decision},decision.allowed?200:403);
     }
-    const bundled=user && path.startsWith('entitlements/') && await db.prepare("SELECT 1 FROM ec_entitlements WHERE user_id=? AND system='d_hub' AND plan='D_hub' AND status='active' AND starts_at<=? AND expires_at>?").bind(user.id,Date.now(),Date.now()).first()
+    const entitlementTime=Date.now()
+    const bundled=user && path.startsWith('entitlements/') && (await accountEntitlements(e,user)).some((ent:any)=>
+      ent.system==='d_hub'&&ent.plan==='D_hub'&&ent.status==='active'&&ent.starts_at<=entitlementTime&&ent.expires_at>entitlementTime)
     if(path==='entitlements/summary'&&request.method==='GET'){
       if(!user)reject('سجل الدخول أولاً',401);
       if(bundled)return response({success:true,plan:{...HUB_PLAN_CATALOG.gold,plan_id:'d_hub',monthly_price_egp:450,quotas:{...HUB_PLAN_CATALOG.gold.quotas,stores:1}},renewal_quote:{...resolveRenewalQuote({planId:'gold',isExistingAccount:false}),plan_id:'d_hub',list_monthly_price:450,renewal_monthly_price:450}})

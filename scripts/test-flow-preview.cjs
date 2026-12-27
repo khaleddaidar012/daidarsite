@@ -220,6 +220,7 @@ async function browserTest(active=false){
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
    if(active==='standalone'){
      await page.goto(site.origin+'/ar/hub/crm',{waitUntil:'domcontentloaded',timeout:45000})
+     await page.getByRole('button',{name:/ملفات العملاء/}).first().click()
      await page.locator('[data-access-state="workspace-crm"]').getByText('Test contact',{exact:true}).first().waitFor()
      console.log('PASS workspace CRM without store')
      return

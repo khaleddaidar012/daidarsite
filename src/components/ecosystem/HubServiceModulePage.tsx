@@ -75,9 +75,10 @@ export function HubServiceModulePage({
   const userStores = (account?.services || []).filter(
     (s) => s.system === 'store' && ['active', 'trial'].includes(s.status)
   );
+  const [personalCrm,setPersonalCrm]=useState(false);
   const [selectedStoreId, setSelectedStoreId] = useState<string>(userStores[0]?.id || '');
 
-  const entitlements: UserEntitlementRecord[] = (account?.services || []).map((s) => ({
+  const entitlements: UserEntitlementRecord[] = (account?.services || []).filter(s=>s.system==='flow'||s.system==='store').map((s) => ({
     system: s.system,
     resource_id: s.id,
     status: s.status,
@@ -112,9 +113,10 @@ export function HubServiceModulePage({
         ? storeAccessHref+'&tab='+({d_crm:'crm',d_booking:'booking',d_analytics:'reports',d_marketing:'promotions'} as Record<string,string>)[service.key]
         : service.appRoute(locale, { storeId: activeStoreId });
 
-  if(service.key==='d_crm' && isAuthenticated && decision.allowed && decision.is_subscribed && !userStores.length){
+  if(service.key==='d_crm' && isAuthenticated && decision.allowed && decision.is_subscribed && (!userStores.length || personalCrm)){
     return <section data-access-state="workspace-crm" className="space-y-4">
       <h1 className="text-xl font-bold">{text('إدارة العملاء','Customer management')}</h1>
+      {userStores.length>0&&<button className="text-sm font-bold underline" onClick={()=>setPersonalCrm(false)}>{text('العودة إلى عملاء المتجر','Back to store CRM')}</button>}
       <WorkspaceCrm key={account?.user.id} standalone storeId="workspace" currency="EGP" isArabic={ar}/>
     </section>
   }
@@ -466,6 +468,9 @@ export function HubServiceModulePage({
                 : text('يمكنك الدخول وإدارة الخدمة مباشرة من حسابك الموحد.', 'Open and manage this service directly from your unified account.')}
             </p>
           </div>
+          {service.key==='d_crm' && decision.is_subscribed && userStores.length>0 && (
+            <button className="text-sm font-bold underline" onClick={()=>setPersonalCrm(true)}>{text('عملاء الحساب المستقل','Workspace contacts')}</button>
+          )}
           <a
             href={resolvedAppHref}
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-6 text-sm font-bold text-[#081525] shrink-0"
