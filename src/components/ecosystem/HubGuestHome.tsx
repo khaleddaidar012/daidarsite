@@ -403,7 +403,7 @@ export function HubGuestHome({
                 />
               </svg>
               <b>
-                د<small>DAIDAR HUB</small>
+                D<small>DAIDAR HUB</small>
               </b>
               {[0, 1, 7, 6, 4, 8, 3, 2].map((i) => card(i, true))}
             </div>
