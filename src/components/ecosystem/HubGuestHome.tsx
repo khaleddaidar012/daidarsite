@@ -1,523 +1,771 @@
-'use client';
-
-import React from 'react';
-import Link from 'next/link';
+"use client";
+import { useState, useEffect } from "react";
 import {
   ArrowLeft,
-  ArrowRight,
-  BarChart3,
   CheckCircle2,
-  Compass,
+  CircleUserRound,
+  CreditCard,
+  Globe,
   Layers,
+  Menu,
   Monitor,
-  ShieldCheck,
-  Sparkles,
-  Store,
-  Wrench,
-} from 'lucide-react';
-import { HUB_SERVICE_REGISTRY } from '../../../shared/hub-service-registry';
-import { PageSectionHeader, StatusBadge } from '../../../shared/DaidarPrimitives';
-import { HUB_SERVICE_UI_META, getDisplayStatusMeta } from './HubServiceIcons';
+  Moon,
+  Sun,
+  X,
+  MessagesSquare,
+  Facebook,
+} from "lucide-react";
+import { HUB_SERVICE_REGISTRY } from "../../../shared/hub-service-registry";
+import { HUB_SERVICE_UI_META } from "./HubServiceIcons";
+import { migratedReviews } from "@/data/reviews";
+import "./HubTour.css";
 
-interface HubGuestHomeProps {
-  locale: 'ar' | 'en';
-  servicesHref: string;
-  storesHref: string;
-  systemsHref: string;
-  customHref: string;
-  loginHref: string;
-  searchQuery?: string;
-}
+type Props = {
+  locale: "ar" | "en";
+  expired?: boolean;
+  dark: boolean;
+  toggleTheme: () => void;
+  switchLanguage: () => void;
+};
+const groups = [
+  ["stores", "systems", "payments", "shipping"],
+  ["booking"],
+  ["analytics", "marketing", "social", "ads"],
+  ["crm", "inbox"],
+  ["academy", "tools", "ai", "community"],
+];
+const slugs = [
+  "stores",
+  "systems",
+  "payments",
+  "shipping",
+  "analytics",
+  "booking",
+  "marketing",
+  "crm",
+  "inbox",
+  "social",
+  "ads",
+  "tools",
+  "academy",
+  "ai",
+  "community",
+];
+const services = slugs.map((slug) =>
+  HUB_SERVICE_REGISTRY.find((s) => s.slug === slug)!,
+);
+const support = "https://wa.me/201061532875";
 
 export function HubGuestHome({
   locale,
-  servicesHref,
-  storesHref,
-  systemsHref,
-  customHref,
-  loginHref,
-  searchQuery = '',
-}: HubGuestHomeProps) {
-  const ar = locale === 'ar';
-  const text = (a: string, e: string) => (ar ? a : e);
-  const Arrow = ar ? ArrowLeft : ArrowRight;
-
-  const growthKeys = [
-    'd_marketing',
-    'd_analytics',
-    'd_crm',
-    'd_inbox',
-    'd_ship',
-    'd_pay',
-    'd_ai',
-    'd_community',
-  ] as const;
-
-  const growthItems = growthKeys
-    .map((key) => HUB_SERVICE_REGISTRY.find((s) => s.key === key))
-    .filter((s): s is NonNullable<typeof s> => Boolean(s))
-    .filter((svc) => {
-      const q = searchQuery.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        svc.labelAr.toLowerCase().includes(q) ||
-        svc.labelEn.toLowerCase().includes(q) ||
-        svc.taglineAr.toLowerCase().includes(q) ||
-        svc.taglineEn.toLowerCase().includes(q)
-      );
-    });
-
+  expired,
+  dark,
+  toggleTheme,
+  switchLanguage,
+}: Props) {
+  const ar = locale === "ar";
+  const t = (a: string, b: string) => (ar ? a : b);
+  const list = (a: string, b: string) => t(a, b).split("|");
+  const home = "/" + locale,
+    hub = home + "/hub/",
+    signup = hub + "login?mode=signup";
+  const [menu, setMenu] = useState(false);
+  const [filter, setFilter] = useState(0);
+  const [all, setAll] = useState(false);
+  const [industry, select] = useState(0);
+  const [reviews, setReviews] = useState(migratedReviews);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/reviews", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.reviews) && data.reviews.length)
+          setReviews(data.reviews);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  const nav = list(
+    "الرئيسية|المنظومة|الخدمات|المميزات|الأسعار|الأسئلة الشائعة",
+    "Home|Ecosystem|Services|Features|Pricing|FAQ",
+  );
+  const ids = ["top", "ecosystem", "services", "features", "pricing", "faq"];
+  const brand = (
+    <a className="ht-brand" href="#top">
+      <img src="/daidar-logo.png" width="42" height="42" alt="" />
+      <b>
+        {t("دعيدر هب", "Daidar Hub")}
+        <small>DAIDAR HUB</small>
+      </b>
+    </a>
+  );
+  const create = (
+    <a className="ht-btn" href={signup}>
+      {t("أنشئ حسابك مجانًا", "Create free account")}
+    </a>
+  );
+  const title = (tag: string, h: string) => (
+    <>
+      <strong>{tag}</strong>
+      <h2>{h}</h2>
+    </>
+  );
+  const checks = (items: string[]) =>
+    items.map((x) => (
+      <div className="ht-check" key={x}>
+        <CheckCircle2 />
+        {x}
+      </div>
+    ));
+  const names = list(
+    "المتجر الإلكتروني|الكاشير وإدارة المبيعات|المدفوعات|الشحن|التحليلات|الحجوزات|التسويق|إدارة العملاء|المحادثات|النشر المتزامن|الإعلانات|الأدوات المجانية|الأكاديمية|المساعد الذكي|المجتمع",
+    "Online store|POS & sales|Payments|Shipping|Analytics|Booking|Marketing|Customers|Inbox|Social|Ads|Free tools|Academy|AI assistant|Community",
+  );
+  function card(i: number, mini = false) {
+    const s = services[i],
+      Icon = HUB_SERVICE_UI_META[s.key].icon;
+    const pending = s.integrationRequirements.status === "pending_provider";
+    return (
+      <a
+        key={s.slug}
+        className={"ht-card " + (pending ? "pending" : "")}
+        href={hub + s.slug}
+      >
+        <div>
+          <i>
+            <Icon />
+          </i>
+          <b>
+            {names[i]}
+            <small dir="ltr">{s.labelEn.split(" (")[0]}</small>
+          </b>
+          <em>
+            {pending
+              ? t("يتطلب ربطًا خارجيًا", "Integration needed")
+              : s.availabilityStatus === "available"
+                ? t("متاح الآن", "Available")
+                : t("إصدار تجريبي", "Beta")}
+          </em>
+        </div>
+        {!mini && <p>{ar ? s.taglineAr : s.taglineEn}</p>}
+      </a>
+    );
+  }
+  const industries = list(
+    "محلات الملابس|السوبر ماركت|المتاجر الإلكترونية|المطاعم والكافيهات|الأنشطة الخدمية|الشركات الصغيرة",
+    "Fashion|Supermarkets|Online stores|Restaurants & cafés|Services|Small businesses",
+  );
+  const examples = [
+    list(
+      "قميص قطن|حقيبة جلد|ساعة كلاسيك",
+      "Cotton shirt|Leather bag|Classic watch",
+    ),
+    list("أرز|زيت|لبن", "Rice|Oil|Milk"),
+    list("سماعة|شاحن|كابل", "Headset|Charger|Cable"),
+    list("قهوة|عصير|وجبة", "Coffee|Juice|Meal"),
+    list("استشارة|جلسة|زيارة", "Consultation|Session|Visit"),
+    list("تجهيز|صيانة|دعم", "Setup|Maintenance|Support"),
+  ];
+  const faq = [
+    [
+      t("ما هو دعيدر هب؟", "What is Daidar Hub?"),
+      t(
+        "منظومة موحّدة من دعيدر لإدارة نشاطك من أول البيع لحد متابعة الأرباح، بحساب واحد واشتراك واحد.",
+        "One workspace for selling and managing your business.",
+      ),
+    ],
+    [
+      t("هل أحتاج إلى اشتراك لكل خدمة؟", "Do I subscribe separately?"),
+      t(
+        "اشتراك واحد للخدمات المشمولة. بعض الخدمات تحتاج إعدادًا أو ربطًا بمزوّد خارجي.",
+        "One plan covers included services. Some require provider setup.",
+      ),
+    ],
+    [
+      t("هل أقدر أستخدم المنصة من الموبايل؟", "Can I use my phone?"),
+      t(
+        "أيوه، افتح دعيدر هب من متصفح الموبايل وسجّل دخولك بنفس الحساب.",
+        "Yes, sign in using your mobile browser.",
+      ),
+    ],
+    [
+      t(
+        "هل يمكنني إدارة المتجر والكاشير من نفس الحساب؟",
+        "Can I manage my store and POS together?",
+      ),
+      t(
+        "أيوه، افتح متجري ودعيدر فلو من «خدماتي» بنفس الحساب.",
+        "Yes, open both from My services.",
+      ),
+    ],
+    [
+      t("هل توجد عمولة على المبيعات؟", "Are there sales commissions?"),
+      t(
+        "متجري لا يخصم عمولة على البيع. قد يفرض مزوّد الدفع رسومًا منفصلة.",
+        "D Store takes no commission. Payment providers may charge fees.",
+      ),
+    ],
+    [
+      t("هل أحتاج إلى خبرة تقنية؟", "Do I need technical experience?"),
+      t(
+        "تقدر تضيف منتجاتك وتتابع طلباتك من لوحة التحكم من غير برمجة.",
+        "Manage products and orders without coding.",
+      ),
+    ],
+    [
+      t("كيف يمكنني التواصل مع الدعم الفني؟", "How can I contact support?"),
+      <a href={support}>
+        {t("تواصل مع فريق دعيدر على واتساب", "Message us on WhatsApp")}
+      </a>,
+    ],
+    [
+      t(
+        "ما الخدمات التي تحتاج إلى ربط خارجي؟",
+        "What needs an external connection?",
+      ),
+      t(
+        "النشر والإعلانات والرسائل الخارجية والتتبع مع شركات الشحن والدفع بالبطاقات وتوليد المحتوى تحتاج ربطًا بالمزوّد المعني.",
+        "External messaging, publishing, ads, shipping carriers, card processing and AI generation require providers.",
+      ),
+    ],
+  ];
   return (
-    <div className="space-y-10">
-      {/* ── HERO SECTION (Section 11 Approved Copy + Original Ecosystem Architecture Visual) ── */}
-      <section className="relative overflow-hidden rounded-[24px] border border-slate-200/80 dark:border-[#1E3A5F] bg-gradient-to-br from-[#081525] via-[#0C2034] to-[#102A40] text-white p-6 sm:p-8 lg:p-10 shadow-sm">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage: 'radial-gradient(rgba(77, 216, 232, 0.14) 1px, transparent 1px)',
-            backgroundSize: '26px 26px',
-          }}
-        />
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          {/* Copy Column */}
-          <div className="lg:col-span-7 space-y-5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#4DD8E8]/30 bg-[#08BCD4]/10 px-3.5 py-1.5 text-xs font-semibold text-[#4DD8E8]">
-              <Layers className="w-3.5 h-3.5" />
-              <span>{text('منظومة دعيدر هب الموحدة للأعمال', 'Daidar Unified Business Ecosystem')}</span>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-bold tracking-tight text-white leading-[1.35]">
-              {text(
-                'منظومة تنمي شغلك بجد ...',
-                'Everything your business needs to grow, in one place'
-              )}
-            </h1>
-
-            <p className="text-sm sm:text-base text-slate-200/90 leading-relaxed max-w-2xl">
-              {text(
-                'متجرك الإلكتروني، أنظمة إدارة أعمالك، وأدوات نمو مشروعك، ضمن منظومة رقمية متكاملة بحساب واحد.',
-                'Your online store, business management systems, and growth tools — unified in one digital ecosystem with a single account.'
-              )}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link
-                href={loginHref+'?mode=signup'}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-6 text-sm font-bold text-[#081525] transition-colors shadow-xs"
-              >
-                <span>{text('إنشاء حساب مجاني', 'Create free account')}</span>
-                <Arrow className="w-4 h-4" />
-              </Link>
-              <Link
-                href={servicesHref}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] px-5 text-sm font-semibold text-white transition-colors"
-              >
-                <Compass className="w-4 h-4 text-[#4DD8E8]" />
-                <span>{text('استكشف الخدمات', 'Explore Services')}</span>
-              </Link>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-slate-300">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                {text('حساب واحد لكل خدمات دعيدر', 'One account across all Daidar services')}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                {text('تجربة متجري 14 يومًا بدون عمولة', '14-day Matjari trial with 0% commission')}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                {text('دعم عربي وإنجليزي كامل', 'Full Arabic & English support')}
-              </span>
-            </div>
+    <div
+      className={"ht " + (dark ? "ht-dark" : "")}
+      dir={ar ? "rtl" : "ltr"}
+      id="top"
+    >
+      <div className="ht-strip">
+        <div>
+          <a href={home}>{t("موقع دعيدر الرئيسي", "Daidar Solutions")} ←</a>
+          {t("منظومة واحدة لكل أعمالك", "One platform for your business")}
+        </div>
+      </div>
+      <header>
+        <div>
+          {brand}
+          <nav className={menu ? "opened" : ""} onClick={() => setMenu(false)}>
+            {nav.map((x, i) => (
+              <a key={x} href={"#" + ids[i]}>
+                {x}
+              </a>
+            ))}
+            <a href={hub + "login"}>{t("تسجيل الدخول", "Sign in")}</a>
+          </nav>
+          <div className="ht-actions">
+            <button onClick={switchLanguage}>
+              <Globe />
+              {ar ? "EN" : "عربي"}
+            </button>
+            <button
+              aria-label={t("تغيير المظهر", "Toggle theme")}
+              onClick={toggleTheme}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+            <a href={hub + "login"}>{t("تسجيل الدخول", "Sign in")}</a>
+            {create}
+            <button
+              aria-label={t("القائمة", "Menu")}
+              aria-expanded={menu}
+              onClick={() => setMenu(!menu)}
+            >
+              {menu ? <X /> : <Menu />}
+            </button>
           </div>
-
-          {/* Original Architectural Ecosystem Connection Visual (No People Photos / No Clutter) */}
-          <div className="lg:col-span-5">
-            <div className="rounded-2xl border border-white/15 bg-[#071426]/85 p-5 shadow-lg space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
-                <div className="flex items-center gap-2.5">
-                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#08BCD4] text-[#081525] font-bold text-sm">
-                    DH
-                  </span>
-                  <div>
-                    <p className="text-sm font-bold text-white leading-tight">
-                      {text('حساب D_hub الموحد', 'Daidar Single Account')}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      {text('دخول واحد · اشتراكات مركزية · عزل كامل للبيانات', 'SSO · Central Plans · Tenant Isolation')}
-                    </p>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  {text('متصل', 'Live')}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                {[
-                  {
-                    icon: Store,
-                    title: text('متجري', 'D Store'),
-                    sub: text('5 ثيمات · 0% عمولة', '5 themes · 0% fee'),
-                    status: text('متاح', 'Live'),
-                    accent: 'text-[#4DD8E8] bg-[#08BCD4]/15',
-                  },
-                  {
-                    icon: Monitor,
-                    title: text('دعيدر فلو', 'D Flow'),
-                    sub: text('نقطة بيع ومخزون', 'POS & Inventory'),
-                    status: text('متاح', 'Live'),
-                    accent: 'text-sky-300 bg-sky-500/15',
-                  },
-                  {
-                    icon: Wrench,
-                    title: text('أدوات دعيدر', 'D Tools'),
-                    sub: text('20 أداة مجانية', '20 Free Tools'),
-                    status: text('مجاني', 'Free'),
-                    accent: 'text-emerald-300 bg-emerald-500/15',
-                  },
-                  {
-                    icon: BarChart3,
-                    title: text('التحليلات والتسويق', 'Analytics & Deals'),
-                    sub: text('كوبونات · تقارير CSV', 'Coupons · CSV Reports'),
-                    status: text('مفعّل', 'Active'),
-                    accent: 'text-amber-300 bg-amber-500/15',
-                  },
-                ].map((node, i) => (
-                  <div
-                    key={i}
-                    className="rounded-xl border border-white/10 bg-white/[0.04] p-3 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`grid h-8 w-8 place-items-center rounded-lg ${node.accent}`}>
-                        <node.icon className="w-4 h-4" />
-                      </span>
-                      <span className="text-[10px] font-semibold text-slate-300 rounded-full bg-white/10 px-2 py-0.5">
-                        {node.status}
-                      </span>
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-white">{node.title}</p>
-                      <p className="text-[11px] text-slate-400">{node.sub}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-slate-300">
-                  <ShieldCheck className="w-4 h-4 text-[#4DD8E8]" />
-                  {text('باقات واضحة تبدأ من 200 ج.م / شهريًا', 'Clear plans starting from 200 EGP/mo')}
-                </span>
-                <a href={loginHref} className="font-bold text-[#4DD8E8] hover:underline shrink-0">
-                  {text('دخول', 'Sign in')}
+        </div>
+      </header>
+      {expired && (
+        <p role="alert">
+          {t(
+            "انتهت جلستك. سجّل الدخول للمتابعة.",
+            "Session expired. Sign in again.",
+          )}
+        </p>
+      )}
+      <main>
+        <section className="ht-hero">
+          <div className="ht-pair">
+            <div>
+              <strong>
+                ●　{t("منظومة دعيدر الموحّدة للأعمال", "Daidar business suite")}
+              </strong>
+              <h1>
+                {t("منظومة ", "One platform ")}
+                <span>{t("تنمّي شغلك", "to grow")}</span>
+                <br />
+                {t("بجد", "your business")}
+              </h1>
+              <p>
+                {t(
+                  "من أول بيع لحد متابعة أرباحك، أدِر متجرك ومبيعاتك وعملاءك وتسويقك من مكان واحد، بحساب واحد واشتراك واحد.",
+                  "Manage your store, sales, customers and marketing from one account with one subscription.",
+                )}
+              </p>
+              <div className="ht-row">
+                {create}
+                <a className="ht-btn outline" href="#ecosystem">
+                  {t("استكشف المنظومة", "Explore the platform")}
                 </a>
               </div>
+              <div className="ht-trust">
+                <span>
+                  <CircleUserRound />
+                  {t("حساب واحد لكل خدماتك", "One account")}
+                </span>
+                <span>
+                  <CreditCard />
+                  {t("اشتراك شهري موحّد", "One monthly plan")}
+                </span>
+                <span>
+                  <MessagesSquare />
+                  {t("دعم فني مستمر", "Ongoing support")}
+                </span>
+              </div>
+            </div>
+            <img
+              src="/hub-tour/overview.webp"
+              alt={t(
+                "معاينة توضيحية للوحة المبيعات والطلبات",
+                "Illustrative sales dashboard",
+              )}
+              width="1096"
+              height="1138"
+            />
+          </div>
+        </section>
+        <section>
+          <div className="ht-benefits">
+            {/* benefits */}
+            <div>
+              {title(
+                t("لماذا دعيدر هب؟", "Why Daidar Hub?"),
+                t(
+                  "كل اللي محتاجه مشروعك في مكان واحد",
+                  "Everything your business needs in one place",
+                ),
+              )}
+              <p>
+                {t(
+                  "وفّر وقتك ومجهودك، وخلّي أدوات شغلك تشتغل مع بعض.",
+                  "Save time with tools that work together.",
+                )}
+              </p>
+            </div>
+            <div>
+              {[CircleUserRound, Layers, CreditCard, Monitor].map((Icon, i) => (
+                <article key={i}>
+                  <i>
+                    <Icon />
+                  </i>
+                  <div>
+                    0{i + 1}
+                    <h3>
+                      {
+                        list(
+                          "حساب واحد لكل خدماتك|بيانات مترابطة بين الأنظمة|اشتراك واحد بتكلفة واضحة|إدارة أسهل من أي جهاز",
+                          "One account|Connected data|Clear pricing|Manage from any device",
+                        )[i]
+                      }
+                    </h3>
+                    <p>
+                      {
+                        list(
+                          "سجّل دخولك مرة واحدة وافتح كل أدوات المنظومة من نفس المكان.|المبيعات والمخزون والعملاء يشتغلوا مع بعض من غير إدخال مكرر.|اشتراك شهري موحّد والتكلفة معروفة من أول يوم.|تابع شغلك من الكمبيوتر أو الموبايل بنفس التجربة.",
+                          "Sign in once to access your tools.|Connect sales, stock and customers.|Know your monthly cost from day one.|Work from desktop or mobile.",
+                        )[i]
+                      }
+                    </p>
+                  </div>
+                </article>
+              ))}
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* ── CORE SERVICES (3 Pillars with Real Mini Product Previews) ── */}
-      <section className="space-y-4">
-        <PageSectionHeader
-          title={text('الخدمات الأساسية في منظومة دعيدر', 'Core Services in Daidar Ecosystem')}
-          subtitle={text(
-            'ابدأ بالمنتج المناسب لمرحلة مشروعك، ووسّع أدواتك من نفس الحساب وقتما تحتاج.',
-            'Start with the right product for your business stage and expand seamlessly from the same account.'
-          )}
-          action={
-            <Link
-              href={servicesHref}
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-[#066C7F] dark:text-[#4DD8E8] hover:underline"
-            >
-              <span>{text('عرض كل الخدمات (16)', 'View all 16 services')}</span>
-              <Arrow className="w-4 h-4" />
-            </Link>
-          }
-        />
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {/* 1. Matjari / D Store */}
-          <article className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-6 flex flex-col justify-between gap-5 shadow-xs hover:shadow-md transition-shadow">
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="grid h-11 w-11 place-items-center rounded-xl bg-[#081525] text-[#4DD8E8] shrink-0">
-                    <Store className="w-5 h-5" />
-                  </span>
-                  <div>
-                    <h3 className="text-lg font-bold text-[#081525] dark:text-white">
-                      {text('متجري · D Store', 'Matjari · D Store')}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {text('منصة التجارة الإلكترونية', 'E-Commerce Platform')}
-                    </p>
-                  </div>
-                </div>
-                <StatusBadge label={text('متاح الآن', 'Available')} tone="success" withDot />
-              </div>
-
-              {/* Calm Mini Product Preview */}
-              <div className="rounded-xl border border-slate-200/80 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <span>{text('5 ثيمات احترافية + PWA', '5 Storefront Themes + PWA')}</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                    {text('0% عمولة مبيعات', '0% Commission')}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { k: text('التجربة', 'Trial'), v: text('14 يومًا', '14 Days') },
-                    { k: text('الباقة الأساسية', 'Basic Plan'), v: text('200 ج.م', '200 EGP') },
-                    { k: text('التخصيص', 'Branding'), v: text('دومين خاص', 'Custom Domain') },
-                  ].map((m, idx) => (
-                    <div key={idx} className="rounded-lg bg-white dark:bg-[#0D1E33] border border-slate-200/70 dark:border-[#1E3A5F] p-2 text-center">
-                      <span className="block text-[10px] text-slate-500 dark:text-slate-400">{m.k}</span>
-                      <span className="block text-xs font-bold text-[#081525] dark:text-white mt-0.5">{m.v}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                {text(
-                  'أطلق متجرك خلال دقائق برابط خاص وQR Code، استقبل الطلبات مباشرة وأدر المنتجات والكوبونات والتقييمات من لوحة موحدة.',
-                  'Launch your store in minutes with a dedicated link and QR code. Manage products, coupons, reviews, and orders in one dashboard.'
-                )}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1E3A5F]">
-              <a
-                href={storesHref}
-                className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-4 text-sm font-bold text-[#081525] transition-colors"
-              >
-                <span>{text('ابدأ مجانًا', 'Start Free')}</span>
-                <Arrow className="w-4 h-4" />
-              </a>
-              <a
-                href={storesHref + '?view=explore_stores'}
-                className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#132945] hover:bg-slate-50 dark:hover:bg-[#1A3558] px-4 text-xs font-semibold text-[#081525] dark:text-slate-100 transition-colors"
-              >
-                {text('معاينة المتاجر', 'Preview')}
-              </a>
-            </div>
-          </article>
-
-          {/* 2. D Flow */}
-          <article className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-6 flex flex-col justify-between gap-5 shadow-xs hover:shadow-md transition-shadow">
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="grid h-11 w-11 place-items-center rounded-xl bg-[#081525] text-sky-300 shrink-0">
-                    <Monitor className="w-5 h-5" />
-                  </span>
-                  <div>
-                    <h3 className="text-lg font-bold text-[#081525] dark:text-white">
-                      {text('دعيدر فلو · D Flow', 'Daidar Flow · D Flow')}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {text('المبيعات والمخزون والفواتير', 'POS, Inventory & Invoicing')}
-                    </p>
-                  </div>
-                </div>
-                <StatusBadge label={text('متاح الآن', 'Available')} tone="success" withDot />
-              </div>
-
-              <div className="rounded-xl border border-slate-200/80 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <span>{text('مصمّم للمحلات والفروع', 'Built for Retail & Branches')}</span>
-                  <span className="text-[#066C7F] dark:text-[#4DD8E8] font-bold">Windows Desktop</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(ar
-                    ? ['محل ملابس', 'سوبر ماركت', 'أدوات كهربائية', 'قطع غيار']
-                    : ['Apparel', 'Supermarket', 'Electrical', 'Spare Parts']
-                  ).map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-lg bg-white dark:bg-[#0D1E33] border border-slate-200/70 dark:border-[#1E3A5F] px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                {text(
-                  'أدر نقطة البيع، المشتريات، حركة المخزون، وحسابات العملاء والموردين بدقة واستقرار يومي مع متابعة اشتراكك عبر دعيدر هب.',
-                  'Manage POS billing, purchases, inventory stock, and customer/supplier ledgers reliably with centralized Hub subscription control.'
-                )}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1E3A5F]">
-              <Link
-                href={systemsHref}
-                className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#081525] dark:bg-[#132945] hover:bg-[#102A40] dark:hover:bg-[#1A3558] px-4 text-sm font-bold text-white transition-colors"
-              >
-                <span>{text('استكشف دعيدر فلو', 'Explore D Flow')}</span>
-                <Arrow className="w-4 h-4" />
-              </Link>
-            </div>
-          </article>
-
-          {/* 3. Custom Systems & Consulting */}
-          <article className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-6 flex flex-col justify-between gap-5 shadow-xs hover:shadow-md transition-shadow">
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="grid h-11 w-11 place-items-center rounded-xl bg-[#081525] text-amber-300 shrink-0">
-                    <Sparkles className="w-5 h-5" />
-                  </span>
-                  <div>
-                    <h3 className="text-lg font-bold text-[#081525] dark:text-white">
-                      {text('الأنظمة والخدمات المخصصة', 'Custom Systems & Services')}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {text('حلول مفصّلة لشركتك', 'Tailored Software Solutions')}
-                    </p>
-                  </div>
-                </div>
-                <StatusBadge label={text('حسب الطلب', 'On Request')} tone="gold" />
-              </div>
-
-              <div className="rounded-xl border border-slate-200/80 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] p-3.5 space-y-2">
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {text('يشمل التطوير والدعم المستمر:', 'Includes development & ongoing ops:')}
-                </p>
-                <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#08BCD4] shrink-0" />
-                    <span>{text('مواقع الشركات وبوابات الخدمات', 'Corporate websites & client portals')}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#08BCD4] shrink-0" />
-                    <span>{text('أنظمة إدارة داخلية مخصصة', 'Custom ERP / internal business systems')}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#08BCD4] shrink-0" />
-                    <span>{text('استشارات تقنية وإدارة الأنظمة', 'Technical consulting & managed support')}</span>
-                  </li>
-                </ul>
-              </div>
-
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                {text(
-                  'إذا كان لمشروعك متطلبات خاصة تتجاوز الباقات الجاهزة، ندرس احتياجك ونبني النظام الأنسب بتكلفة واضحة ومرحلية.',
-                  'When your workflow goes beyond standard packages, our engineering team designs and delivers a tailored solution.'
-                )}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1E3A5F]">
-              <Link
-                href={customHref}
-                className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#B8892D] hover:bg-[#CCA043] px-4 text-sm font-bold text-[#081525] transition-colors"
-              >
-                <span>{text('اطلب خدمة أو استشارة', 'Request Consultation')}</span>
-                <Arrow className="w-4 h-4" />
-              </Link>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      {/* ── GROWTH TOOLS OVERVIEW (Honest Real Status Per Module) ── */}
-      <section className="space-y-4">
-        <PageSectionHeader
-          title={text('أدوات النمو والتشغيل المتكاملة', 'Integrated Growth & Operations Modules')}
-          subtitle={text(
-            'رؤية شفافة لحالة كل وحدة داخل منظومة دعيدر: المتاح الآن، التجريبي، والوحدات الجارية للتكامل.',
-            'Transparent readiness across every module in Daidar Ecosystem: live today, in beta, or pending provider integration.'
-          )}
-          action={
-            <Link
-              href={servicesHref}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] hover:border-[#08BCD4] px-3.5 text-xs font-bold text-[#081525] dark:text-slate-100"
-            >
-              <span>{text('دليل الخدمات الكامل', 'Full Service Catalog')}</span>
-              <Arrow className="w-3.5 h-3.5" />
-            </Link>
-          }
-        />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {growthItems.map((svc) => {
-            const ui = HUB_SERVICE_UI_META[svc.key];
-            const Icon = ui.icon;
-            const badge = getDisplayStatusMeta(ui.displayStatus, ar);
-            return (
-              <Link
-                key={svc.key}
-                href={svc.publicDetailsRoute(locale)}
-                className="group rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 flex flex-col justify-between gap-3 hover:border-[#08BCD4] hover:shadow-sm transition-all"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 dark:bg-[#132945] text-[#081525] dark:text-[#4DD8E8] group-hover:bg-cyan-50 dark:group-hover:bg-[#08BCD4]/15 transition-colors">
-                      <Icon className="w-5 h-5" />
-                    </span>
-                    <StatusBadge label={badge.label} tone={badge.tone} withDot={badge.withDot} />
-                  </div>
-                  <div>
-                    <h3 className="text-[15px] font-bold text-[#081525] dark:text-white">
-                      {ar ? svc.labelAr : svc.labelEn}
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
-                      {ar ? svc.taglineAr : svc.taglineEn}
-                    </p>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-[#066C7F] dark:text-[#4DD8E8]">
-                  <span>
-                    {svc.availabilityStatus === 'available' || svc.availabilityStatus === 'beta'
-                      ? text('استكشف الخدمة', 'Explore service')
-                      : text('عرض التفاصيل', 'View details')}
-                  </span>
-                  <Arrow className="w-3.5 h-3.5" />
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ── CLEAN FINAL CTA ── */}
-      <section className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-xs">
-        <div className="space-y-1.5 max-w-xl">
-          <h2 className="text-xl font-bold text-[#081525] dark:text-white">
-            {text('جاهز لتنظيم مشروعك بحساب واحد؟', 'Ready to unify your business in one account?')}
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            {text(
-              'أنشئ حسابك المجاني في دعيدر هب للبدء فورًا في متجري أو متابعة اشتراكاتك وخدماتك من مكان واحد.',
-              'Create your free Daidar Hub account to launch Matjari or manage all your services from a single workspace.'
+        </section>
+        <section id="ecosystem">
+          <div>
+            {title(
+              nav[1],
+              t("كل خدمة بتكمّل التانية", "Every service works together"),
             )}
-          </p>
+            <p>
+              {t(
+                "الخدمات المتاحة بخط متصل، والمخطط لها أو اللي بتحتاج ربط خارجي بخط متقطع.",
+                "Solid lines show internal tools. Dashed lines indicate external connections.",
+              )}
+            </p>
+            <div className="ht-map">
+              <svg viewBox="0 0 600 340" aria-hidden="true">
+                <path d="M300 20V320M300 170Q400 170 460 60M300 170H550" />
+                <path
+                  strokeDasharray="5 5"
+                  d="M300 170H50M300 170Q200 170 140 60M300 170Q200 170 140 280"
+                />
+              </svg>
+              <b>
+                د<small>DAIDAR HUB</small>
+              </b>
+              {[0, 1, 7, 6, 4, 8, 3, 2].map((i) => card(i, true))}
+            </div>
+            <strong>{t("رحلة العمل", "Workflow")}</strong>
+            <div className="ht-steps">
+              {list(
+                "استلام الطلب|إدارة المخزون|متابعة العميل|مراجعة الأداء",
+                "Receive order|Manage stock|Follow up|Review performance",
+              ).map((x, i) => (
+                <article key={x}>
+                  <i>{i + 1}</i>
+                  <h3>{x}</h3>
+                  <p>
+                    {
+                      list(
+                        "الطلب يوصل من المتجر لحظيًا|تابع الكمية بعد كل بيع|سجل كامل لكل عميل وتفاعلاته|تقارير واضحة تساعدك تختار الخطوة الجاية",
+                        "See store orders|Check quantities after sales|View customer history|Plan with reports",
+                      )[i]
+                    }
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+        <section id="features">
+          <div>
+            {title(
+              t("الأدوات", "Tools"),
+              t(
+                "ابدأ بالأدوات اللي بتشغّل مشروعك",
+                "Start with the essentials",
+              ),
+            )}
+            {[0, 1, 4].map((i, k) => (
+              <article key={i} className="ht-pair">
+                <div>
+                  <strong>
+                    {ar ? services[i].labelAr : services[i].labelEn}
+                  </strong>
+                  <h2>
+                    {
+                      list(
+                        "متجرك الإلكتروني جاهز يستقبل عملاءك|خليك متحكم في كل عملية بيع|افهم أرقامك وخد قرارات أوضح",
+                        "Welcome customers online|Stay in control of each sale|Make informed decisions",
+                      )[k]
+                    }
+                  </h2>
+                  {k === 2 ? (
+                    <p>
+                      {t(
+                        "تقارير مبيعات تفاعلية، ومسار التحويل من الزيارة لحد الطلب، وملخص للزيارات.",
+                        "Review sales, conversion funnels and visits.",
+                      )}
+                    </p>
+                  ) : (
+                    checks(
+                      k === 0
+                        ? list(
+                            "متجر باسم نشاطك وهويتك|خمسة تصميمات قابلة للتبديل|إدارة المنتجات والطلبات|رابط خاص وQR Code|إمكانية تثبيت المتجر على الأجهزة",
+                            "Branded store|Five themes|Products and orders|Custom link and QR code|Installable storefront",
+                          )
+                        : list(
+                            "نقطة البيع والكاشير|إدارة المخزون والجرد|تسجيل المبيعات|الورديات والفواتير|ربط النشاط بالمتجر الإلكتروني",
+                            "Point of sale|Stock counts|Sales records|Shifts and receipts|Store connection",
+                          ),
+                    )
+                  )}
+                  <a href={hub + services[i].slug}>
+                    {t("استكشف ", "Explore ")}
+                    {ar ? services[i].labelAr.split(" (")[0] : names[i]}{" "}
+                    <ArrowLeft />
+                  </a>
+                </div>
+                <img
+                  loading="lazy"
+                  src={"/hub-tour/" + services[i].slug + ".webp"}
+                  alt={names[i]}
+                />
+              </article>
+            ))}
+          </div>
+        </section>
+        <section id="services">
+          <div>
+            {title(nav[2], t("اكتشف إمكانيات دعيدر هب", "Explore Daidar Hub"))}
+            <div className="ht-tabs">
+              {list(
+                "الكل|التجارة والمبيعات|الإدارة والتشغيل|التسويق والنمو|التواصل مع العملاء|الأدوات والمعرفة",
+                "All|Commerce|Operations|Growth|Customer relations|Tools and learning",
+              ).map((x, i) => (
+                <button
+                  key={x}
+                  aria-pressed={filter === i}
+                  onClick={() => {
+                    setFilter(i);
+                    setAll(false);
+                  }}
+                >
+                  {x}
+                </button>
+              ))}
+            </div>
+            <div className="ht-grid">
+              {services.map((s, i) =>
+                (filter ? groups[filter - 1].includes(s.slug) : all || i < 6)
+                  ? card(i)
+                  : null,
+              )}
+            </div>
+            {!filter && (
+              <button
+                className="ht-btn outline"
+                aria-expanded={all}
+                onClick={() => setAll(!all)}
+              >
+                {all
+                  ? t("عرض أقل", "Show less")
+                  : t("عرض جميع الخدمات", "Show all services")}
+              </button>
+            )}
+          </div>
+        </section>
+        <section>
+          <div>
+            {title(
+              t("لكل نشاط", "Industries"),
+              t(
+                "مهما كان نشاطك، هتلاقي اللي يناسبك",
+                "Built for your industry",
+              ),
+            )}
+            <div className="ht-ind">
+              <div>
+                {industries.map((x, i) => (
+                  <button
+                    key={x}
+                    aria-pressed={industry === i}
+                    onClick={() => select(i)}
+                  >
+                    <Layers />
+                    {x}
+                  </button>
+                ))}
+              </div>
+              <article aria-live="polite">
+                <small>{t("بيانات توضيحية", "Sample data")}</small>
+                <h3>{industries[industry]}</h3>
+                <p>{t("الخدمات المقترحة", "Suggested services")}</p>
+                {[
+                  [7, 1, 0],
+                  [4, 1, 0],
+                  [6, 4, 0],
+                  [5, 1, 0],
+                  [7, 5, 4],
+                  [7, 4, 1],
+                ][industry].map((i) => (
+                  <a key={i} href={hub + services[i].slug}>
+                    {services[i].labelEn.split(" (")[0]}
+                  </a>
+                ))}
+                <p>{t("معاينة سريعة", "Quick preview")}</p>
+                {examples[industry].map((x, i) => (
+                  <div key={x}>
+                    {x}
+                    <span>
+                      {
+                        [
+                          [450, 800, 1200],
+                          [35, 80, 40],
+                          [650, 240, 100],
+                          [50, 45, 160],
+                          [300, 500, 750],
+                          [450, 800, 1200],
+                        ][industry][i]
+                      }{" "}
+                      {t("ج.م", "EGP")}
+                    </span>
+                  </div>
+                ))}
+              </article>
+            </div>
+          </div>
+        </section>
+        <section>
+          <div>
+            {title(
+              t("طريقة البدء", "Getting started"),
+              t("ابدأ شغلك في 3 خطوات", "Start in three steps"),
+            )}
+            <div className="ht-start">
+              {list(
+                "أنشئ حسابك|جهّز نشاطك|ابدأ الإدارة والبيع",
+                "Create your account|Set up your business|Manage and sell",
+              ).map((x, i) => (
+                <article key={x}>
+                  <i>0{i + 1}</i>
+                  <div aria-hidden="true">
+                    {i === 2 ? (
+                      <>
+                        {t("مبيعات اليوم", "Today")} 3,240
+                        <svg viewBox="0 0 160 20">
+                          <path d="M0 19L30 13L62 15L100 6L130 9L160 2" />
+                        </svg>
+                      </>
+                    ) : (
+                      <>
+                        <small>
+                          {i
+                            ? t("اسم النشاط", "Business")
+                            : t("البريد الإلكتروني", "Email")}
+                        </small>
+                        <b>{i ? "D Store　 D Flow" : x}</b>
+                      </>
+                    )}
+                  </div>
+                  <h3>{x}</h3>
+                  <p>
+                    {
+                      list(
+                        "سجّل بياناتك وأنشئ مساحة عملك.|أضف بيانات مشروعك واختَر الأدوات المناسبة.|تابع شغلك من لوحة تحكم واحدة.",
+                        "Create a workspace.|Choose your tools.|Work from one dashboard.",
+                      )[i]
+                    }
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+        <section id="pricing">
+          <div>
+            {title(
+              nav[4],
+              t("اشتراك واحد. منظومة كاملة.", "One plan. One platform."),
+            )}
+            <div className="ht-price">
+              <div>
+                <strong>D_hub</strong>
+                <h2>
+                  450 <small>{t("جنيه / شهريًا", "EGP / month")}</small>
+                </h2>
+                <p>
+                  {t(
+                    "حساب واحد واشتراك واحد للمنظومة كلها.",
+                    "One subscription for your business.",
+                  )}
+                </p>
+                <a href={signup} className="ht-btn">
+                  {t("ابدأ مع دعيدر هب", "Get started")}
+                </a>
+              </div>
+              <div>
+                {t("يشمل الاشتراك", "Included")}
+                <article>
+                  {checks(
+                    list(
+                      "حساب موحّد|متجر إلكتروني واحد|دعيدر فلو واحد|الوصول إلى خدمات المنظومة المشمولة|إدارة الخدمات من لوحة واحدة|التحديثات والدعم الفني",
+                      "One account|One online store|One D Flow|Included services|One dashboard|Updates and support",
+                    ),
+                  )}
+                </article>
+                <p>
+                  {t(
+                    "بعض الخدمات تحتاج إعدادًا أوليًا أو ربطًا مع مزوّدين خارجيين أو رسومًا مستقلة من طرف ثالث، ويتم توضيحها حسب كل خدمة.",
+                    "Some services require setup, provider connections or third-party fees.",
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section>
+          <div>
+            {title(
+              t("آراء عملاء دعيدر", "Daidar client reviews"),
+              t("شركاء نجاحنا بيقولوا إيه؟", "What our clients say"),
+            )}
+            <div className="ht-reviews">
+              {reviews.slice(0, 2).map((r) => (
+                <article key={r.id}>
+                  <p>{ar ? r.comment : r.comment_en || r.comment}</p>
+                  <b>{r.client_name}</b>
+                  <small>{r.client_company}</small>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+        <section id="faq">
+          <div>
+            {title(nav[5], t("إجابات واضحة قبل ما تبدأ", "Before you start"))}
+            {faq.map(([q, a], i) => (
+              <details key={i} open={i === 0}>
+                <summary>{q}</summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+        <section className="ht-end">
+          <div>
+            <h2>{t("جاهز تنمّي شغلك بجد؟", "Ready to grow?")}</h2>
+            <p>
+              {t(
+                "ابدأ النهارده وخلّي إدارة مشروعك أبسط وأوضح.",
+                "Start managing your business today.",
+              )}
+            </p>
+            <div className="ht-row">
+              {create}
+              <a className="ht-btn outline" href={support}>
+                {t("تواصل معنا", "Contact us")}
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
+      <footer>
+        <div>
+          <div>
+            {brand}
+            <p>
+              {t(
+                "منظومة دعيدر هب تجمع أدوات إدارة نشاطك في حساب واحد واشتراك واحد.",
+                "Your business tools in one place.",
+              )}
+            </p>
+            <a
+              aria-label="Facebook"
+              href="https://www.facebook.com/daidarsoluations/"
+            >
+              <Facebook />
+            </a>
+          </div>
+          {[
+            [0, 1, 4],
+            [11, 12, 6, 7],
+          ].map((items, i) => (
+            <div key={i}>
+              <b>{i ? nav[2] : t("المنتجات", "Products")}</b>
+              {items.map((j) => (
+                <a key={j} href={hub + services[j].slug}>
+                  {services[j].labelEn.split(" (")[0]}
+                </a>
+              ))}
+            </div>
+          ))}
+          <div>
+            <b>{t("الدعم", "Support")}</b>
+            <a href="#faq">{nav[5]}</a>
+            <a href={support}>{t("تواصل معنا", "Contact")}</a>
+          </div>
+          <div>
+            <b>{t("عن دعيدر", "Daidar")}</b>
+            <a href={home}>{t("موقع دعيدر الرئيسي", "Main site")}</a>
+            <a href={home + "/request"}>
+              {t("اطلب مشروعك", "Request project")}
+            </a>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <a
-            href={loginHref}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#081525] dark:bg-[#08BCD4] hover:bg-[#102A40] dark:hover:bg-[#4DD8E8] px-6 text-sm font-bold text-white dark:text-[#081525] transition-colors"
-          >
-            <span>{text('إنشاء حساب / تسجيل الدخول', 'Create Account / Sign In')}</span>
-            <Arrow className="w-4 h-4" />
-          </a>
-          <a
-            href={servicesHref}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#132945] hover:border-[#08BCD4] px-5 text-sm font-semibold text-[#081525] dark:text-slate-100 transition-colors"
-          >
-            {text('استكشف الخدمات', 'Explore Services')}
-          </a>
-        </div>
-      </section>
+      </footer>
     </div>
   );
 }

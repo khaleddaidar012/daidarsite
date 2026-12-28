@@ -500,10 +500,10 @@ export default function HubWorkspace({
   };
 
   if (!isAuthenticated) {
+    if (section === 'home') return <HubGuestHome locale={locale} expired={expired}
+      switchLanguage={handleToggleLanguage} dark={theme === 'dark'} toggleTheme={toggleTheme}/>
     return <PublicHub lang={locale} switchLanguage={handleToggleLanguage}>
       {expired && <p role="alert" className="he-note mb-4">{text('انتهت جلستك. سجّل الدخول للمتابعة.','Session expired. Sign in to continue.')}</p>}
-      {section === 'home' && <HubGuestHome locale={locale} servicesHref={href('services')} storesHref={href('stores')}
-        systemsHref={href('systems')} customHref={href('other-services')} loginHref={href('login')}/>}
       {section === 'services' && <HubServicesCatalog locale={locale} authenticated={false} platformAdmin={false}
         storeCount={0} subscribedServiceKeys={[]} dashboardHref={href('dashboard')} searchQuery={hubSearch} onSearchChange={setHubSearch}/>}
       {section === 'systems' && <HubSystemsLanding locale={locale} authenticated={false} loginHref={loginHref('systems')}/>}
