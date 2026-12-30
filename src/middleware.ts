@@ -8,6 +8,7 @@ export function middleware(request: NextRequest) {
 
   // Skip API routes, static files, and _next
   if (
+    (process.env.NODE_ENV === 'development' && pathname === '/hub-ui-preview') ||
     pathname.startsWith('/api') ||
     pathname === '/store-login' || pathname.startsWith('/store-login/') ||
     pathname === '/track' || pathname.startsWith('/track/') ||

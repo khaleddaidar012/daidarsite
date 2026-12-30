@@ -8,7 +8,6 @@ import {
   ArrowRight,
   ExternalLink,
   Megaphone,
-  Monitor,
   PackageOpen,
   Plus,
   Share2,
@@ -32,6 +31,8 @@ import {
   type CompactGroupId,
 } from './HubServiceIcons';
 
+import { HubAppIcon, HubCounter } from './hub-ui/HubControls'
+import ui from './hub-ui/hub.module.css'
 import { IncludedService } from './IncludedService'
 export interface HubAccountService {
   module?:{def:typeof HUB_SERVICE_REGISTRY[number];action:ReturnType<typeof resolveSmartServiceAction>}
@@ -109,7 +110,7 @@ export function HubAuthHome({
       growth: 0,
       tools: 0,
     };
-    for (const s of HUB_SERVICE_REGISTRY) {
+    for (const s of registry) {
       counts[HUB_SERVICE_UI_META[s.key].compactGroup]++;
     }
     return counts;
@@ -132,7 +133,7 @@ export function HubAuthHome({
 
   // Approved 013 Section 1: My Services -> Section 2: Quick Actions -> Section 3: Explore Services
   return (
-    <div className="space-y-8">
+    <div className={ui.root + " space-y-8"}>
       {/* ── SECTION 1: MY SERVICES (Design 013 — First & Prominent) ── */}
       <section className="space-y-4">
         <PageSectionHeader
@@ -161,15 +162,13 @@ export function HubAuthHome({
               return (
                 <article
                   key={`${svc.system}-${svc.id}`}
-                  className="rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-xs hover:shadow-md transition-shadow"
+                  className={ui.panel + " p-5 sm:p-6 flex flex-col justify-between gap-4 transition-colors"}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="grid h-12 w-12 place-items-center rounded-xl bg-[#081525] text-[#4DD8E8] shrink-0">
-                        {isStore ? <Store className="w-6 h-6" /> : <Monitor className="w-6 h-6" />}
-                      </span>
+                      <HubAppIcon app={isStore ? 'd_store' : 'd_flow'} favorite />
                       <div className="min-w-0">
-                        <h3 className="text-lg font-bold text-[#081525] dark:text-white truncate">
+                        <h3 className="text-lg font-bold text-[#081525] dark:text-white">
                           {svc.system === 'flow' ? text('دعيدر فلو', 'Daidar Flow') : svc.title}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -221,20 +220,20 @@ export function HubAuthHome({
                           href={svc.preview_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#132945] hover:bg-slate-50 dark:hover:bg-[#1A3558] px-3.5 text-xs font-bold text-[#081525] dark:text-slate-100"
+                          className={ui.secondary}
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           <span>{text('معاينة المتجر', 'Preview Store')}</span>
                         </a>
                       )}
                       {svc.system === 'flow' && svc.status === 'active' ? (
-                        <a href={systemsHref} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-4 text-sm font-bold text-[#081525]">
+                        <a href={systemsHref} className={ui.action}>
                           {text('فتح الكاشير', 'Open POS')} <Arrow className="h-4 w-4" />
                         </a>
                       ) : isStore && svc.can_access ? (
                         <a
                           href={storeAccessHref}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-4 text-xs sm:text-sm font-bold text-[#081525] transition-colors"
+                          className={ui.action}
                         >
                           <span>{text('إدارة المتجر', 'Manage Store')}</span>
                           <Arrow className="w-4 h-4" />
@@ -242,7 +241,7 @@ export function HubAuthHome({
                       ) : svc.status === 'expired' ? (
                         <Link
                           href={subscriptionsHref}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#B8892D] hover:bg-[#CCA043] px-4 text-xs sm:text-sm font-bold text-[#081525]"
+                          className={ui.action}
                         >
                           <span>{text('تجديد الاشتراك', 'Renew Plan')}</span>
                           <Arrow className="w-4 h-4" />
@@ -250,7 +249,7 @@ export function HubAuthHome({
                       ) : (
                         <Link
                           href={subscriptionsHref}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#081525] dark:bg-[#132945] hover:bg-[#102A40] px-4 text-xs sm:text-sm font-bold text-white"
+                          className={ui.secondary}
                         >
                           <span>{text('متابعة الاشتراك', 'View Plan')}</span>
                           <Arrow className="w-4 h-4" />
@@ -274,14 +273,14 @@ export function HubAuthHome({
               <>
                 <a
                   href={storeAccessHref}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-4 text-sm font-bold text-[#081525]"
+                  className={ui.action}
                 >
                   <Store className="w-4 h-4" />
                   <span>{text('افتح متجري مجانًا', 'Launch Matjari Free')}</span>
                 </a>
                 <Link
                   href={servicesHref}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#1E3A5F] bg-white dark:bg-[#132945] px-4 text-sm font-semibold text-[#081525] dark:text-slate-100"
+                  className={ui.secondary}
                 >
                   <span>{text('استكشف الخدمات', 'Explore Services')}</span>
                 </Link>
@@ -329,7 +328,7 @@ export function HubAuthHome({
             <a
               key={idx}
               href={act.href}
-              className="group rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-4 flex items-center gap-3.5 hover:border-[#08BCD4] hover:shadow-xs transition-all"
+              className="group rounded-2xl border border-slate-200/90 dark:border-[#1E3A5F] bg-white dark:bg-[#0D1E33] p-4 flex items-center gap-3.5 hover:border-[#08BCD4] transition-colors"
             >
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-50 dark:bg-[#08BCD4]/15 text-[#066C7F] dark:text-[#4DD8E8] shrink-0">
                 <act.icon className="w-5 h-5" />
@@ -348,7 +347,7 @@ export function HubAuthHome({
       <details className="group rounded-2xl border border-slate-200 bg-white p-4 dark:border-[#1E3A5F] dark:bg-[#0D1E33]" open={!!searchQuery.trim()}>
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-lg focus-visible:outline-cyan-500 [&::-webkit-details-marker]:hidden">
           <span className="text-lg font-bold text-[#081525] dark:text-white">{text('استكشف خدمات دعيدر','Explore Daidar Services')}</span>
-          <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-bold text-cyan-900">{catalogServices.length}</span>
+          <HubCounter count={catalogServices.length} />
           <ChevronDown aria-hidden className="ms-auto h-5 w-5 transition-transform group-open:rotate-180" />
         </summary>
         <div className="mt-4 mb-4 border-t border-slate-200 pt-4 dark:border-slate-700">
@@ -365,8 +364,6 @@ export function HubAuthHome({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {catalogServices.map((svc) => {
-            const ui = HUB_SERVICE_UI_META[svc.key];
-            const Icon = ui.icon;
             const isSub = subscribedSystems.has(svc.key);
             const badge = serviceBadge(svc,ar,isSub);
             const storeCount = services.filter((s) => s.system === 'store' && ['active', 'trial'].includes(s.status)).length;
@@ -378,10 +375,8 @@ export function HubAuthHome({
             const cardInner = (
               <>
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 dark:bg-[#132945] text-[#081525] dark:text-[#4DD8E8]">
-                      <Icon className="w-5 h-5" />
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <HubAppIcon app={svc.key} />
                     <StatusBadge label={badge.label} tone={badge.tone} withDot={badge.withDot} />
                   </div>
                   <div>
@@ -399,7 +394,7 @@ export function HubAuthHome({
                 </span>
               </>
             );
-            const cardCls = (isSub?'border-cyan-400 bg-cyan-50/40 dark:bg-cyan-950/30':'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900')+' group rounded-2xl border p-5 flex flex-col justify-between gap-3 hover:border-[#08BCD4] hover:shadow-sm transition-all';
+            const cardCls = (isSub?'border-cyan-400 bg-cyan-50/40 dark:bg-cyan-950/30':'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900')+' group rounded-2xl border p-5 flex flex-col justify-between gap-3 hover:border-[#08BCD4] transition-colors';
 
             return smartAction.href.includes('/hub/stores') ? (
               <a key={svc.key} href={smartAction.href} className={cardCls}>

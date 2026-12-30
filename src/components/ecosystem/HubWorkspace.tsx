@@ -54,7 +54,7 @@ import { buildDaidarSupportWhatsAppUrl } from '../../../shared/whatsapp';
 import { HubGuestHome } from './HubGuestHome';
 import { HubAuthHome } from './HubAuthHome';
 import { HubServicesCatalog } from './HubServicesCatalog';
-import { HUB_SERVICE_UI_META } from './HubServiceIcons';
+import { customerAppIcon } from './hub-ui/HubControls';
 import { ConnectedAccounts } from './ConnectedAccounts';
 import { HubMyServices } from './HubMyServices';
 import { HubSystemsLanding } from './HubSystemsLanding';
@@ -444,7 +444,7 @@ export default function HubWorkspace({
           active: section === 'systems',
         },
         ...modules.filter(({system})=>!['d_store','d_flow','d_partners'].includes(system)).map(({system,title,module})=>({
-          id:system,label:title,icon:HUB_SERVICE_UI_META[module.def.key].icon,href:module.action.href,active:section===module.def.slug
+          id:system,label:title,icon:customerAppIcon(module.def.key),href:module.action.href,active:section===module.def.slug
         })),
       ],
     },

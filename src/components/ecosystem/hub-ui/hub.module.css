@@ -1,0 +1,147 @@
+@font-face {
+  font-family: "Hub Alexandria";
+  src: url("./alexandria-arabic.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.root {
+  --navy: #081525;
+  --ocean: #0B2033;
+  --cyan: #08BCD4;
+  --aqua: #4DD8E8;
+  --canvas: #F6F9FC;
+  --paper: #fff;
+  --line: #d8e5f1;
+  --ink: var(--navy);
+  --muted: #49617e;
+  --accent: #006d83;
+  --selected: var(--navy);
+  --tile: var(--ocean);
+  --tint: #d6f8fc;
+  color: var(--ink);
+  font-family: Inter, "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+:global(.dark) .root {
+  --canvas: #061421;
+  --paper: #0e2234;
+  --line: #244257;
+  --ink: #f6f9fc;
+  --muted: #b0c8da;
+  --accent: var(--aqua);
+  --selected: #194256;
+  --tile: #14344a;
+  --tint: #14394a;
+}
+.root :is(h1,h2,h3,h4), .heading {
+  font-family: Inter, "Hub Alexandria", "IBM Plex Sans Arabic", Tahoma, sans-serif;
+  line-height: 1.55;
+  font-weight: 600;
+}
+.root:focus-visible, .root :is(a,button,summary,input):focus-visible, .search:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.root .icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--icon-size, 3rem);
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 23%;
+  color: var(--accent);
+  background: var(--canvas);
+}
+.icon svg { width: 49%; height: 49%; stroke-width: 1.6; }
+.root .icon[data-favorite="true"] {
+  background: var(--tile);
+  color: var(--aqua);
+  border-color: #21465e;
+}
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  padding: .1rem .4rem;
+  border-radius: .5rem;
+  color: var(--accent);
+  background: var(--tint);
+  font-size: .8125rem;
+  font-weight: 700;
+}
+.action, .secondary, .segment button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: .5rem .875rem;
+  min-height: 2.625rem;
+  font-size: .875rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: .625rem;
+}
+.action { background: var(--cyan); color: var(--navy); }
+.action:hover { background: var(--aqua); }
+.secondary { color: var(--ink); background: var(--paper); border-color: var(--line); }
+.secondary:hover, .panel:is(a,article):hover { border-color: var(--cyan); }
+.segment {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-radius: .625rem;
+  padding: .2rem;
+  color: var(--muted);
+}
+.segment button { padding: .4rem .75rem; min-height: 2.25rem; border-radius: .45rem; }
+.segment [aria-pressed=true] { background: var(--selected); color: white; }
+.segment [aria-pressed=true] svg { color: var(--aqua); }
+.toggle {
+  width: 2.6rem;
+  min-height: 2.75rem;
+  position: relative;
+  flex: none;
+}
+.toggle::before, .toggle::after { position: absolute; content: ""; border-radius: 2rem; }
+.toggle::before { inset: calc(50% - .75rem) 0; background: #687d92; }
+.toggle::after { inset-inline-start: .2rem; top: calc(50% - .55rem); width: 1.1rem; height: 1.1rem; background: white; }
+.toggle[aria-checked=true]::before { background: #008297; }
+.toggle[aria-checked=true]::after { inset-inline-start: auto; inset-inline-end: .2rem; }
+.search {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  background: var(--canvas);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: .625rem;
+  padding: .5rem .875rem;
+  min-height: 2.875rem;
+}
+.root .search input { flex: 1; min-width: 0; width: 100%; background: transparent; color: var(--ink); outline: none; }
+.search input::placeholder { color: var(--muted); }
+.search kbd {
+  flex: none;
+  border-radius: .3125rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: .125rem .4rem;
+  font: 500 .75rem Inter, sans-serif;
+}
+@media (max-width: 480px) {
+  .search kbd { display: none; }
+  .segment button { min-height: 2.75rem; }
+}
+@media (forced-colors: active) {
+  .toggle::before, .toggle::after, .segment [aria-pressed=true] { border: 2px solid ButtonText; }
+}
