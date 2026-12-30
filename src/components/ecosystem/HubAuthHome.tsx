@@ -46,13 +46,13 @@ export interface HubAccountService {
   end: number | null;
   can_access: boolean;
   offline?: boolean;
+  coveredByHub?: boolean;
   preview_url?: string | null;
 }
 
 interface HubAuthHomeProps {
   subscribedKeys:string[];
   locale: 'ar' | 'en';
-  userName: string;
   goals?: readonly string[];
   services: HubAccountService[];
   storeAccessHref: string;
@@ -238,7 +238,7 @@ export function HubAuthHome({
                           <span>{text('إدارة المتجر', 'Manage Store')}</span>
                           <Arrow className="w-4 h-4" />
                         </a>
-                      ) : svc.status === 'expired' ? (
+                      ) : svc.status === 'expired' && !svc.coveredByHub ? (
                         <Link
                           href={subscriptionsHref}
                           className={ui.action}

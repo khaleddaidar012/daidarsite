@@ -88,17 +88,19 @@ export function HubMyServices({
     let trial = 0;
     let expiringSoon = 0;
     let needsAction = 0;
+    let expired = 0;
     for (const s of services) {
       if (s.status === 'active') active++;
       if (s.status === 'trial') trial++;
       if (s.end && s.end > now && s.end - now <= sevenDaysMs && ['active', 'trial'].includes(s.status)) {
         expiringSoon++;
       }
-      if (['expired', 'suspended', 'pending', 'awaiting_transfer', 'needs_info'].includes(s.status)) {
+      if (['expired', 'suspended', 'cancelled'].includes(s.status)) expired++;
+      if (!s.coveredByHub && ['expired', 'suspended', 'pending', 'awaiting_transfer', 'needs_info'].includes(s.status)) {
         needsAction++;
       }
     }
-    return { active, trial, expiringSoon, needsAction };
+    return { active, trial, expiringSoon, needsAction, expired };
   }, [services, now]);
 
   const filteredServices = useMemo(() => {
@@ -269,7 +271,7 @@ export function HubMyServices({
               { id: 'active', label: text('نشط', 'Active'), count: stats.active },
               { id: 'trial', label: text('تجربة', 'Trial'), count: stats.trial },
               { id: 'expiring', label: text('ينتهي قريبًا', 'Expiring Soon'), count: stats.expiringSoon },
-              { id: 'expired', label: text('منتهي', 'Expired'), count: stats.needsAction },
+              { id: 'expired', label: text('منتهي', 'Expired'), count: stats.expired },
             ]}
           />
         </div>
@@ -371,7 +373,7 @@ export function HubMyServices({
                       <span>{text('إدارة المتجر', 'Manage Store')}</span>
                       <Arrow className="w-4 h-4" />
                     </a>
-                  ) : s.status === 'expired' ? (
+                  ) : s.status === 'expired' && !s.coveredByHub ? (
                     <a
                       href={subscriptionsHref}
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#B8892D] hover:bg-[#CCA043] px-4 text-xs sm:text-sm font-bold text-[#081525]"

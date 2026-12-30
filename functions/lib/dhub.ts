@@ -1,3 +1,4 @@
+import { hubOffer } from '../../shared/dhub-plan'
 import { resolveUserHubCatalog } from '../../shared/hub-service-registry'
 import { approvedPartner, ecoUser, ecoLocalId, ecoPublish } from '../../shared/ecosystem'
 import { storeAdapter } from '../../matjari/lib/ecosystem'
@@ -29,7 +30,7 @@ type Payment = {
   synced: number | null
   state: string
 }
-const price = 450
+const price = hubOffer.monthlyPrice
 function monthEnd(start: number) {
   const d = new Date(start),
     day = d.getUTCDate()
@@ -200,7 +201,7 @@ export async function membership(
     if (result.paid) {
       if (
         result.amount !== price ||
-        result.currency !== 'EGP' ||
+        result.currency !== hubOffer.currency ||
         !result.transactionId
       )
         return json({ error: 'verification' }, 409)
@@ -353,7 +354,7 @@ export async function membership(
       {
         orderId: id,
         amount: price,
-        currency: 'EGP',
+        currency: hubOffer.currency,
         customerEmail: identity!.email,
         customerReference: identity!.id,
         display: lang,

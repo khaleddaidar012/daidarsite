@@ -6,6 +6,7 @@ import {useHubNavigation} from './useHubNavigation'
 import type {DaidarAppShellProps} from '../../../shared/DaidarAppShell'
 import WebPOS from '../hub/WebPOS'
 import Membership from '../hub/Membership'
+import { Welcome, membershipSummary } from './hub-ui/Welcome'
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -247,7 +248,10 @@ function Workspace({
 
 
   const included=new Set(subscribedKeys)
-  const linked=account?.services||[]
+  const membership = account && membershipSummary(account, Date.now())
+  const linked=(account?.services || []).map(service =>
+    membership?.status === 'active' && service.status === 'expired' && ['store','flow'].includes(service.system)
+      ? { ...service, coveredByHub: true } : service)
   const modules=HUB_SERVICE_REGISTRY.filter(s=>included.has(s.key) &&
     !linked.some(row=>('d_'+row.system)===s.key && ['active','trial'].includes(row.status)))
     .map(def=>{
@@ -401,7 +405,7 @@ function Workspace({
     .filter((app): app is typeof apps[number] => !!app && (app.id === 'd_store' ? !!owned : included.has(app.id)))
     .map(app => ({ ...app, label:app.label.split(' (')[0] }))
   const notices: AppShellNotification[] = inStore ? storeShell?.notifications || [] : linked
-    .filter(s => s.status === 'expired' || (s.status === 'active' && s.end && s.end > Date.now() && s.end <= Date.now()+7*86400000))
+    .filter(s => (s.status === 'expired' && !s.coveredByHub) || (s.status === 'active' && s.end && s.end > Date.now() && s.end <= Date.now()+7*86400000))
     .map(s => ({
       id:s.system+'-'+s.id, title:s.status === 'expired' ? text('انتهى الاشتراك','Subscription expired') : text('اقترب موعد التجديد','Renewal due soon'),
       body:s.title + (s.end ? ' · '+formatDate(s.end) : ''), onClick:()=>nav.go(href('subscriptions')),
@@ -472,8 +476,8 @@ function Workspace({
   const flowLabel = text('دعيدر فلو','Daidar Flow')
   return (
     <CustomerShell
-      ar={ar} dark={theme==='dark'} title={title} user={account!.user.name}
-      workspace={flow ? flowLabel : inStore ? storeShell?.currentWorkspaceName || storeName : owned?.title || account!.user.name}
+      ar={ar} dark={theme==='dark'} title={title} user={account!.user.name?.trim() || text('حسابي','My account')}
+      workspace={flow ? flowLabel : inStore ? storeShell?.currentWorkspaceName || storeName : owned?.title || account!.user.name?.trim() || text('حسابي','My account')}
       spaces={[
         {label:text('دعيدر هب','Daidar Hub'),href:href('home'),active:!inStore&&!flow},
         ...(owned ? [{label:storeName,href:storeAccess,active:inStore}] : []),
@@ -497,7 +501,7 @@ function Workspace({
     >
       <div className="space-y-6 pb-8" onClickCapture={nav.capture}>
         {owned&&(inStore||visited.store)&&<div hidden={!inStore}><StorePanel key={owned.id} locale={locale} storeId={owned.id} tab={inStore?nav.tab:'overview'} publish={publish} fallback={storeLogin}/></div>}
-        {isAuthenticated && (section==='subscriptions'||(section==='account'&&!connections)||section==='my-services'||section==='dashboard') && <Membership ar={ar} />}
+        {isAuthenticated && (section==='subscriptions'||(section==='account'&&!connections)||section==='my-services'||section==='dashboard') && <Membership ar={ar} offer={account?.hubOffer} verifiedUntil={membership?.status === 'active' ? membership.end : null} />}
         {/* Non-blocking Error Banner */}
         {error && (
           <ErrorStateCard
@@ -510,11 +514,11 @@ function Workspace({
         {flowApproval && <EcosystemPanel system="hub" ar={ar} />}
 
         {/* ── ROUTE CONTENT ── */}
+        {section === 'home' && account && <Welcome account={account} ar={ar} billingHref={href('subscriptions')}/>}
         {(section === 'home' || section === 'account') && <ResumeSetup lang={locale}/>}
         {section === 'home' && account && (
             <HubAuthHome
               locale={locale}
-              userName={account.user.name}
               services={displayedServices}
               subscribedKeys={subscribedKeys}
               goals={account.onboarding?.goals}

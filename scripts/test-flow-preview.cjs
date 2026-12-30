@@ -6,7 +6,7 @@ const fs=require('node:fs')
 const assert=require('node:assert/strict')
 const {createHash,randomUUID}=require('node:crypto')
 const origin='https://localhost'
-const bundle=fs.readFileSync('build/flow-preview/worker.js','utf8')
+const bundle=fs.readFileSync(process.env.FLOW_WORKER_FILE || 'build/flow-preview/worker.js','utf8')
 const script=bundle.startsWith('--')?bundle.split(bundle.split(/\r?\n/)[0]).find(p=>p.includes('application/javascript+module')).split(/\r?\n\r?\n/).slice(1).join('\n\n'):bundle
 const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script,compatibilityDate:'2025-09-01',
  d1Databases:{DB:'hub',ECOSYSTEM_HUB_DB:'hub',ECOSYSTEM_DB:'identity',ECOSYSTEM_STORE_DB:'stores'},
@@ -63,6 +63,10 @@ async function run(){
   "INSERT INTO inventory_items(store_id,id,variant_id,warehouse_id,on_hand_milli,stock_value_minor) VALUES('s','i','v','w',5000,5000)"
  ].map(s=>store.prepare(s)))
  await api('hub/flow-connections',null,401,'')
+ if(process.env.FLOW_PREVIEW_URL && process.env.HUB_WELCOME_ONLY==='1'){
+   await api('hub/flow-profile',{})
+   return browserTest('welcome',{hub,eco,store,api})
+ }
  if(process.env.FLOW_PREVIEW_URL && process.env.HUB_SHELL_ONLY==='1')return browserTest('shell')
  if(process.env.FLOW_PREVIEW_URL)await browserTest()
  await api('hub/flow-profile',{})
@@ -262,10 +266,10 @@ async function run(){
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>mf.dispose())
 
-async function browserTest(active=false){
+async function browserTest(active=false,fixture){
  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright')
  const site=new URL(process.env.FLOW_PREVIEW_URL)
- assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
+ if(active!=='welcome' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
  const browser=await chromium.launch({channel:'msedge',headless:true})
  try{
    const page=await browser.newPage({serviceWorkers:'block'})
@@ -281,6 +285,7 @@ async function browserTest(active=false){
      return route.fulfill({status:res.status,body:Buffer.from(await res.arrayBuffer()),contentType:res.headers.get('content-type')||'application/json'})
    })
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
+   if(active==='welcome')return await require('./check-hub-welcome.cjs')(page,site.origin,fixture)
    if(active==='shell'){
      for(const locale of ['ar','en']){
        await page.setViewportSize({width:1366,height:850})

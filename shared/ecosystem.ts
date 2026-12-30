@@ -1,3 +1,4 @@
+import { hubOffer } from './dhub-plan'
 import { metaLandingEvent, sendMetaGrowth, type MetaGrowthEnv } from './growth-meta';
 import { recordGrowthAuth } from './growth-server';
 import {subscriptionChange} from './ecosystem-subscriptions';
@@ -158,7 +159,7 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
     if(path==='customer'&&request.method==='GET'){
       if(!user)return response({error:'سجل الدخول أولاً',expired:!!ecoRead(request)},401);
       const [overview,onboarding,entitlements,partner]=await Promise.all([customerOverview(e,user),adapter.onboarding?.(user.id),accountEntitlements(e,user),approvedPartner(e,user.id)]);
-      return response({...overview,user:{...overview.user,partner},onboarding,entitlements:entitlements.filter((r:any)=>r.system.startsWith('d_')||r.system==='store'||r.system==='flow'),expiresAt:user.expiresAt});
+      return response({...overview,hubOffer,user:{...overview.user,partner},onboarding,entitlements:entitlements.filter((r:any)=>r.system.startsWith('d_')||r.system==='store'||r.system==='flow'),expiresAt:user.expiresAt});
     }
     if(path==='catalog'&&request.method==='GET'){
       const loc:'ar'|'en'=url.searchParams.get('locale')==='en'?'en':'ar';
@@ -182,7 +183,7 @@ export async function ecosystem(request:Request,e:EcoEnv,adapter:EcoAdapter):Pro
       ent.system==='d_hub'&&ent.plan==='D_hub'&&ent.status==='active'&&ent.starts_at<=entitlementTime&&ent.expires_at>entitlementTime)
     if(path==='entitlements/summary'&&request.method==='GET'){
       if(!user)reject('سجل الدخول أولاً',401);
-      if(bundled)return response({success:true,plan:{...HUB_PLAN_CATALOG.gold,plan_id:'d_hub',monthly_price_egp:450,quotas:{...HUB_PLAN_CATALOG.gold.quotas,stores:1}},renewal_quote:{...resolveRenewalQuote({planId:'gold',isExistingAccount:false}),plan_id:'d_hub',list_monthly_price:450,renewal_monthly_price:450}})
+      if(bundled)return response({success:true,plan:{...HUB_PLAN_CATALOG.gold,plan_id:'d_hub',monthly_price_egp:hubOffer.monthlyPrice,quotas:{...HUB_PLAN_CATALOG.gold.quotas,stores:1}},renewal_quote:{...resolveRenewalQuote({planId:'gold',isExistingAccount:false}),plan_id:'d_hub',list_monthly_price:hubOffer.monthlyPrice,renewal_monthly_price:hubOffer.monthlyPrice}})
       const rawPlan=url.searchParams.get('plan_id')||'basic';
       const planId=(['free','basic','silver','gold'].includes(rawPlan)?rawPlan:'basic') as 'free'|'basic'|'silver'|'gold';
       const plan=HUB_PLAN_CATALOG[planId];

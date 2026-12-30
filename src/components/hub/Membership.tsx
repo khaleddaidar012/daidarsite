@@ -2,6 +2,9 @@
 import { useEffect, useState } from 'react'
 import { Layers, CheckCircle2, ArrowUpRight } from 'lucide-react'
 
+import { MonthlyPrice } from '../ecosystem/hub-ui/Welcome'
+import type { HubOffer } from '../../../shared/dhub-plan'
+
 type State = {
   services?: { key: string; route: string; label: string }[]
   hasStore?: boolean
@@ -11,7 +14,7 @@ type State = {
   until?: number
   checkout?: string
 }
-export default function Membership({ ar }: { ar: boolean }) {
+export default function Membership({ ar, offer, verifiedUntil }: { ar: boolean; offer?: HubOffer; verifiedUntil?: number | null }) {
   const t = (a: string, b: string) => (ar ? a : b)
   const [state, setState] = useState<State>({})
   const [busy, setBusy] = useState(true)
@@ -40,6 +43,10 @@ export default function Membership({ ar }: { ar: boolean }) {
   useEffect(() => {
     void check()
   }, [ar])
+  // The account entitlement can also be a manual grant. Never prompt it to pay again.
+  const entitled = !!verifiedUntil && verifiedUntil > Date.now()
+  const active = state.active || entitled
+  const until = state.active && state.until ? state.until : verifiedUntil
   return (
     <section className="rounded-2xl bg-gradient-to-bl from-sky-900 to-slate-950 p-6 text-white shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -63,13 +70,12 @@ export default function Membership({ ar }: { ar: boolean }) {
         </div>
         <div className="space-y-2">
           <strong className="block text-xl">
-            {t('٤٥٠ ج.م شهريًا', 'EGP 450 / month')}
+            <MonthlyPrice offer={offer} ar={ar}/>
           </strong>
-          {state.active && state.until ? (
+          {active ? (
             <div className="flex items-center gap-2 text-emerald-200">
               <CheckCircle2 size={18} />
-              {t('فعّال حتى ', 'Active until ')}
-              {new Date(state.until).toLocaleDateString(ar ? 'ar-EG' : 'en-GB')}
+              {until ? t('فعّال حتى ', 'Active until ') + new Date(until).toLocaleDateString(ar ? 'ar-EG-u-nu-latn' : 'en-GB') : t('اشتراك نشط','Active membership')}
             </div>
           ) : (
             <button
@@ -102,7 +108,7 @@ export default function Membership({ ar }: { ar: boolean }) {
               'تعذّر التحقق. راجع حالة الدفع قبل المحاولة مجددًا.',
               'Unable to verify. Check payment before retrying.',
             )
-          : !busy && !state.active && !state.enabled
+          : !busy && !active && !state.enabled
             ? t(
                 'الدفع الإلكتروني غير متاح حاليًا.',
                 'Online payment currently unavailable.',
@@ -147,7 +153,7 @@ export default function Membership({ ar }: { ar: boolean }) {
           </div>
         </nav>
       )}
-      {state.active && (
+      {active && (
         <a
           className="inline-block mt-3 font-bold text-cyan-200"
           href={'/' + (ar ? 'ar' : 'en') + '/hub/my-services'}

@@ -15,6 +15,7 @@ export interface HubAccountUser {
 }
 
 export interface HubAccountData {
+  hubOffer?: import('../../../shared/dhub-plan').HubOffer;
   entitlements?:Array<import('../../../shared/hub-service-registry').UserEntitlementRecord & {plan:string}>;
   hub_link_required?: boolean;
   onboarding?: HubProgress | null;
