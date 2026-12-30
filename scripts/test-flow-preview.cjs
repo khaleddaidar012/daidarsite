@@ -63,6 +63,7 @@ async function run(){
   "INSERT INTO inventory_items(store_id,id,variant_id,warehouse_id,on_hand_milli,stock_value_minor) VALUES('s','i','v','w',5000,5000)"
  ].map(s=>store.prepare(s)))
  await api('hub/flow-connections',null,401,'')
+ if(process.env.FLOW_PREVIEW_URL && process.env.HUB_SHELL_ONLY==='1')return browserTest('shell')
  if(process.env.FLOW_PREVIEW_URL)await browserTest()
  await api('hub/flow-profile',{})
  await api('hub/flow-profile',{})
@@ -280,6 +281,15 @@ async function browserTest(active=false){
      return route.fulfill({status:res.status,body:Buffer.from(await res.arrayBuffer()),contentType:res.headers.get('content-type')||'application/json'})
    })
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
+   if(active==='shell'){
+     for(const locale of ['ar','en']){
+       await page.setViewportSize({width:1366,height:850})
+       const home=site.origin+'/'+locale+'/hub'
+       await page.goto(home,{waitUntil:'domcontentloaded',timeout:45000})
+       await require('./check-hub-shell.cjs')(page,home,locale)
+     }
+     return
+   }
    if(active==='connections'){
      for(const [locale,width,source] of [['ar',1366,'social'],['en',390,'inbox'],['ar',390,'ads'],['en',1366,'social']]){
        await page.setViewportSize({width,height:865})
@@ -412,14 +422,17 @@ async function browserTest(active=false){
      await rebate.fill('10')
      await page.getByText(/قيمة الخصم.*2.00/).waitFor()
      await page.evaluate(()=>window.navMarker='persist')
-     const sidebar=page.locator('aside')
-     await sidebar.getByText(/متجري · D Store/).first().click()
+     const sidebar=page.locator('aside:has(> nav)')
+     const spaces=sidebar.getByRole('button',{name:'تبديل مساحة العمل'})
+     await spaces.click()
+     await sidebar.locator('[data-hub-popup=spaces] a[href*="workspace=store"]').click()
      await page.getByText('المنتجات والتصنيفات',{exact:true}).first().waitFor()
      console.log('Store opened',page.url())
      assert.equal(await page.locator('aside:visible').count(),1)
      await sidebar.getByText('الطلبات',{exact:true}).first().click()
      await page.waitForURL(/tab=orders/)
-     await sidebar.getByText(/دعيدر فلو · D Flow/).first().click()
+     await spaces.click()
+     await sidebar.locator('[data-hub-popup=spaces] a[href$="/systems"]').click()
      await page.getByRole('button',{name:'تأكيد البيع النقدي'}).waitFor()
      assert.equal(await page.evaluate(()=>window.navMarker),'persist')
      await page.goBack()

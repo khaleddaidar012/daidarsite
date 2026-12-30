@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic'
+import { CustomerShell } from './hub-ui/CustomerShell'
 import {useHubNavigation} from './useHubNavigation'
 import type {DaidarAppShellProps} from '../../../shared/DaidarAppShell'
 import WebPOS from '../hub/WebPOS'
@@ -19,8 +20,8 @@ import {
   HelpCircle,
   Home,
   LogOut,
-  Monitor,
-  Plus,
+  Bell,
+  Link2,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -29,8 +30,7 @@ import {
 import { type HubSection } from '../../../shared/hub-navigation';
 import { getHubServiceBySlug,subscribedHubKeys,HUB_SERVICE_REGISTRY,resolveSmartServiceAction } from '../../../shared/hub-service-registry';
 import {
-  DaidarAppShell,
-  type AppShellBreadcrumb,
+  type AppShellNotification,
   type AppShellNavGroup,
 } from '../../../shared/DaidarAppShell';
 import {
@@ -113,7 +113,14 @@ const DEDICATED_EXISTING_SECTIONS = new Set<string>([
   'ai',
 ]);
 
-export default function HubWorkspace({
+export default function HubWorkspace(props: Parameters<typeof Workspace>[0]) {
+  const { account } = useHubAuth()
+  // No cached store callbacks, visited views or search terms may survive an identity change.
+  const store = account?.services.find(service => service.system === 'store' && service.can_access)
+  return <Workspace key={JSON.stringify([account?.user.id, store?.id, account?.user.partner, account?.user.platform_admin])} {...props}/>
+}
+
+function Workspace({
   locale,
   section:initialSection = 'home',
   adminTab,
@@ -154,6 +161,7 @@ export default function HubWorkspace({
   const partner=account?.user.partner===true
   const applying=typeof window!=='undefined' && new URLSearchParams(window.location.search).get('apply')==='1'
   const section=nav.section==='partners' && account && !partner && !applying ? 'services' : nav.section
+  useEffect(() => { setHubSearch('') }, [section])
   const inStore=section==='stores'&&!!owned
   const [storeShell,publish]=useState<DaidarAppShellProps>()
   const [visited,setVisited]=useState({store:false,flow:false})
@@ -161,11 +169,6 @@ export default function HubWorkspace({
     if(inStore||section==='systems')setVisited(v=>({store:v.store||inStore,flow:v.flow||section==='systems'}))
   },[inStore,section])
   useEffect(()=>{if(!owned)return;const id=setTimeout(()=>void import('./StorePanel').catch(()=>{}),600);return ()=>clearTimeout(id)},[owned?.id])
-  useEffect(()=>{
-    if(!account||initialSection==='admin')return
-    const label=document.querySelector('aside [aria-current="page"]')?.textContent
-    if(label)document.title=label+' | D_hub'
-  },[section,nav.tab,locale,account,initialSection])
   const publicPage = ['home','services','systems','other-services','tools'].includes(section);
   const ready = state !== 'AUTH_LOADING';
   const query = new URLSearchParams(ready ? window.location.search : '');
@@ -380,105 +383,49 @@ export default function HubWorkspace({
       }
     : hubSectionMeta[section] || hubSectionMeta.home;
 
-  const breadcrumbs: AppShellBreadcrumb[] =
-    section === 'home'
-      ? []
-      : activeServiceDef
-      ? [
-          { label: text('الرئيسية', 'Home'), href: href('home') },
-          { label: text('استكشف الخدمات', 'Explore Services'), href: href('services') },
-          { label: ar ? activeMeta.ar : activeMeta.en },
-        ]
-      : [
-          { label: text('الرئيسية', 'Home'), href: href('home') },
-          { label: ar ? activeMeta.ar : activeMeta.en },
-        ];
-
-  // Approved 013/014/015 Sidebar Hierarchy
+  const connections = section === 'account' && (nav.tab === 'connections' || (typeof window !== 'undefined' && location.hash === '#connections'))
+  const center = href('account') + '?tab=connections'
+  const centerLabel = text('مركز الحسابات','Accounts Center')
+  const billing = text('الاشتراكات والفواتير','Subscriptions & billing')
+  const flow = section === 'systems'
+  const apps = HUB_SERVICE_REGISTRY.filter(def => def.key !== 'd_partners' || partner).map(def => {
+    const action = resolveSmartServiceAction(def, {authenticated:isAuthenticated, storeCount:userStoreCount, subscribedKeys:included}, locale)
+    const url = def.key === 'd_store' && owned ? storeAccess : def.key === 'd_flow' ? href('systems') : action.href
+    return {
+      id: def.key, icon: customerAppIcon(def.key), href: url, label: text(def.labelAr,def.labelEn),
+      active: !inStore && section === def.slug,
+    }
+  })
+  const favorites = ['d_store','d_flow','d_analytics','d_crm']
+    .map(key => apps.find(app => app.id === key))
+    .filter((app): app is typeof apps[number] => !!app && (app.id === 'd_store' ? !!owned : included.has(app.id)))
+    .map(app => ({ ...app, label:app.label.split(' (')[0] }))
+  const notices: AppShellNotification[] = inStore ? storeShell?.notifications || [] : linked
+    .filter(s => s.status === 'expired' || (s.status === 'active' && s.end && s.end > Date.now() && s.end <= Date.now()+7*86400000))
+    .map(s => ({
+      id:s.system+'-'+s.id, title:s.status === 'expired' ? text('انتهى الاشتراك','Subscription expired') : text('اقترب موعد التجديد','Renewal due soon'),
+      body:s.title + (s.end ? ' · '+formatDate(s.end) : ''), onClick:()=>nav.go(href('subscriptions')),
+    }))
+  const unread = inStore ? storeShell?.unreadCount || 0 : notices.length
   const hubNavGroups: AppShellNavGroup[] = [
-    {
-      id: 'workspace',
-      label: text('مساحة العمل', 'Workspace'),
-      items: [
-        { id: 'home', label: text('الرئيسية', 'Home'), icon: Home, href: href('home'), active: section === 'home' },
-        {
-          id: 'dashboard',
-          label: text('خدماتي', 'My Services'),
-          icon: Blocks,
-          href: href('dashboard'),
-          badge: activeServiceCount > 0 ? activeServiceCount : undefined,
-          active: section === 'dashboard' || section === 'my-services',
-        },
-        {
-          id: 'services',
-          label: text('استكشف الخدمات', 'Explore Services'),
-          icon: Compass,
-          href: href('services'),
-          active: section === 'services' || Boolean(activeServiceDef),
-        },
-        {
-          id: 'subscriptions',
-          label: text('الاشتراكات', 'Subscriptions'),
-          icon: CreditCard,
-          href: href('subscriptions'),
-          active: section === 'subscriptions',
-        },
-      ],
-    },
-    {
-      id: 'products',
-      label: text('خدماتي واختصاراتي', 'Service shortcuts'),
-      items: [
-        {
-          id: 'stores',
-          label: text('متجري · D Store', 'Matjari · D Store'),
-          icon: Store,
-          href: isAuthenticated ? storeAccess : href('stores'),
-          active: section === 'stores',
-        },
-        {
-          id: 'systems',
-          label: text('دعيدر فلو · D Flow', 'Daidar Flow'),
-          icon: Monitor,
-          href: href('systems'),
-          active: section === 'systems',
-        },
-        ...modules.filter(({system})=>!['d_store','d_flow','d_partners'].includes(system)).map(({system,title,module})=>({
-          id:system,label:title,icon:customerAppIcon(module.def.key),href:module.action.href,active:section===module.def.slug
-        })),
-      ],
-    },
-    {
-      id: 'support',
-      label: text('الدعم والإعدادات', 'Support & Settings'),
-      items: [
-        ...(partner ? [{
-          id: 'partners',
-          label: text('شركاء دعيدر', 'Daidar Partners'),
-          icon: Sparkles,
-          href: href('partners'),
-          active: section === 'partners',
-        }] : []),
-        {
-          id: 'help',
-          label: text('مركز المساعدة', 'Help Center'),
-          icon: HelpCircle,
-          href: href('other-services'),
-          active: section === 'other-services',
-        },
-        {
-          id: 'account',
-          label: text('الإعدادات', 'Settings'),
-          icon: Settings,
-          href: href('account'),
-          active: section === 'account',
-        },
-        ...(isAuthenticated && account?.user.platform_admin
-          ? [{ id: 'admin', label: text('الإدارة المركزية', 'Administration'), icon: ShieldCheck, href: href('admin') }]
-          : []),
-      ],
-    },
-  ];
+    { id:'workspace', label:text('مساحة العمل','Workspace'), items:[
+      { id:'home', label:text('الرئيسية','Home'), icon:Home, href:href('home'), active:section==='home' },
+      { id:'dashboard', label:text('خدماتي','My Services'), icon:Blocks, href:href('my-services'), active:section==='dashboard'||section==='my-services' },
+      { id:'services', label:text('استكشف الخدمات','Explore services'), icon:Compass, href:href('services'), active:section==='services'||(!!activeServiceDef && !favorites.some(f=>f.active)) },
+      { id:'connections', label:centerLabel, icon:Link2, href:center, active:connections },
+      { id:'subscriptions', label:billing, icon:CreditCard, href:href('subscriptions'), active:section==='subscriptions' },
+    ] },
+    ...(inStore && storeShell ? storeShell.navGroups.map(group=>({...group, id:'store-'+group.id,
+      items:group.items.filter(item=>!['hub','my-services'].includes(item.id))})) : []),
+    { id:'favorites', label:text('المفضلة','Favorites'), items:favorites },
+    { id:'support', label:text('الدعم والإعدادات','Support & settings'), items:[
+      ...(partner ? [{ id:'partners', label:text('شركاء دعيدر','Daidar Partners'), icon:Sparkles, href:href('partners'), active:section==='partners' }] : []),
+      { id:'alerts', label:text('الإشعارات','Notifications'), icon:Bell, badge:unread || undefined },
+      { id:'help', label:text('مركز المساعدة','Help Center'), icon:HelpCircle, href:href('other-services'), active:section==='other-services' },
+      { id:'account', label:text('الإعدادات','Settings'), icon:Settings, href:href('account'), active:section==='account' && !connections },
+      ...(account?.user.platform_admin ? [{id:'admin', label:text('الإدارة المركزية','Administration'), icon:ShieldCheck, href:href('admin')}] : []),
+    ] },
+  ]
 
   // True Client-Side SPA Navigation for all Hub routes (keeps HubAuthProvider mounted -> 0 refetches!)
   const handleSpaNavigate = (targetUrl: string) => {
@@ -494,7 +441,7 @@ export default function HubWorkspace({
   const handleToggleLanguage = () => {
     const targetLocale = ar ? 'en' : 'ar';
     if(inStore){router.push('/'+targetLocale+'/hub/dashboard?workspace=store&tab='+nav.tab);return}
-    const qs = typeof window !== 'undefined' ? window.location.search : '';
+    const qs = typeof window !== 'undefined' ? window.location.search + window.location.hash : '';
     const target = `/${targetLocale}/hub${section === 'home' ? '' : '/' + section}${qs}`;
     router.push(target);
   };
@@ -519,94 +466,38 @@ export default function HubWorkspace({
     </PublicHub>
   }
 
+  const title = section==='home' ? text('الرئيسية','Home') : connections ? centerLabel :
+    section==='subscriptions' ? billing : inStore && storeShell ? storeShell.pageTitle : text(activeMeta.ar,activeMeta.en)
+  const storeName = owned?.title || text('متجري','D Store')
+  const flowLabel = text('دعيدر فلو','Daidar Flow')
   return (
-    <DaidarAppShell
-      isArabic={ar}
-      onToggleLanguage={handleToggleLanguage}
-      isDark={theme === 'dark'}
-      onToggleTheme={toggleTheme}
-      onNavigate={handleSpaNavigate}
-      brandTitle={text('دعيدر هب', 'Daidar Hub')}
-      brandSubtitle={text('مساحة أعمالك الموحدة', 'Unified Business Suite')}
-      brandLogoUrl="/daidar-logo.png"
-      brandHref={href('home')}
-      pageTitle={inStore&&storeShell?storeShell.pageTitle:ar ? activeMeta.ar : activeMeta.en}
-      pageSubtitle={inStore&&storeShell?storeShell.pageSubtitle:ar ? activeMeta.subAr : activeMeta.subEn}
-      breadcrumbs={inStore?storeShell?.breadcrumbs:breadcrumbs}
-      onBack={
-        section !== 'home'
-          ? () => handleSpaNavigate(activeServiceDef ? href('services') : href('home'))
-          : undefined
-      }
-      backLabel={activeServiceDef ? text('الخدمات', 'Services') : text('الرئيسية', 'Home')}
-      navGroups={inStore&&storeShell?[...hubNavGroups.slice(0,2),...storeShell.navGroups.map(g=>({...g,items:g.items.filter(i=>!['hub','my-services'].includes(i.id))})),...hubNavGroups.slice(2)]:hubNavGroups}
-      currentWorkspaceName={
-        isAuthenticated && account
-          ? account.user.name
-          : isAuthLoading
-          ? undefined
-          : text('زائر دعيدر هب', 'Daidar Hub Guest')
-      }
-      currentWorkspaceBadge={
-        isAuthenticated && account
-          ? activeServiceCount ? text(`${activeServiceCount} خدمة مرتبطة`, `${activeServiceCount} linked service(s)`) : text('حساب شخصي', 'Personal account')
-          : isAuthLoading
-          ? undefined
-          : text('حساب واحد لكل الخدمات', 'One account for all tools')
-      }
-      workspaces={[
-        { id: 'hub-main', name: text('دعيدر هب (الرئيسية)', 'Daidar Hub (Main)'), href: href('home'), active: true },
-        {
-          id: 'matjari',
-          name: text('منصة متجري · D Store', 'Matjari · D Store'),
-          href: isAuthenticated ? storeAccess : href('stores'),
-          badge: text('متاح', 'Live'),
-        },
-        { id: 'flow', name: text('دعيدر فلو · D Flow', 'Daidar Flow'), href: href('systems') },
+    <CustomerShell
+      ar={ar} dark={theme==='dark'} title={title} user={account!.user.name}
+      workspace={flow ? flowLabel : inStore ? storeShell?.currentWorkspaceName || storeName : owned?.title || account!.user.name}
+      spaces={[
+        {label:text('دعيدر هب','Daidar Hub'),href:href('home'),active:!inStore&&!flow},
+        ...(owned ? [{label:storeName,href:storeAccess,active:inStore}] : []),
+        {label:flowLabel,href:href('systems'),active:flow},
       ]}
-      searchQuery={inStore?storeShell?.searchQuery:hubSearch}
-      unreadCount={inStore?storeShell?.unreadCount:0}
-      notifications={inStore?storeShell?.notifications:[]}
-      onSearchChange={inStore?storeShell?.onSearchChange:setHubSearch}
-      searchPlaceholder={inStore?storeShell?.searchPlaceholder:text('ابحث في خدمات دعيدر…', 'Search Daidar services…')}
-      user={
-        isAuthenticated && account
-          ? {
-              name: account.user.name,
-              email: account.user.email,
-              roleLabel: account.user.platform_admin
-                ? text('إدارة المنظومة', 'Platform Admin')
-                : text('مشترك دعيدر', 'Hub Member'),
-            }
-          : null
-      }
-      authStatus={authStatus}
-      onLogout={isAuthenticated ? () => void authLogout(href('home')) : undefined}
-      accountMenuActions={
-        isAuthenticated
-          ? [
-              { label: text('خدماتي', 'My Services'), href: href('dashboard') },
-              { label: text('إدارة متجري', 'Open Matjari Store'), href: storeAccess },
-              { label: text('الاشتراكات', 'Subscriptions'), href: href('subscriptions') },
-              { label: text('إعدادات الحساب', 'Account Settings'), href: href('account') },
-            ]
-          : []
-      }
-      headerAction={inStore?storeShell?.headerAction:
-        <div className="flex items-center gap-2">
-          <Link
-            href={href('services')}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#B8892D] hover:bg-[#CCA043] px-4 text-xs sm:text-sm font-bold text-[#081525] shadow-xs transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{text('اطلب خدمة جديدة', 'New Service')}</span>
-          </Link>
-        </div>
-      }
+      actions={[
+        {label:text('إعدادات الحساب','Account Settings'),href:href('account')},
+        {label:centerLabel,href:center},
+        {label:text('خدماتي','My Services'),href:href('my-services')},
+        {label:billing,href:href('subscriptions')},
+        {label:text('اطلب خدمة جديدة','New service'),href:href('services')},
+      ]}
+      groups={hubNavGroups} apps={apps} notices={notices} unread={unread}
+      route={section+':'+nav.tab} navigate={handleSpaNavigate} toggleLanguage={handleToggleLanguage}
+      toggleTheme={toggleTheme} logout={()=>void authLogout(href('home'))}
+      storeActions={inStore ? storeShell?.headerAction : undefined}
+      storeSearch={inStore && storeShell?.onSearchChange ? {
+        value:storeShell.searchQuery || '',change:storeShell.onSearchChange,
+        label:storeShell.searchPlaceholder || text('ابحث في المتجر','Search store'),
+      } : undefined}
     >
       <div className="space-y-6 pb-8" onClickCapture={nav.capture}>
         {owned&&(inStore||visited.store)&&<div hidden={!inStore}><StorePanel key={owned.id} locale={locale} storeId={owned.id} tab={inStore?nav.tab:'overview'} publish={publish} fallback={storeLogin}/></div>}
-        {isAuthenticated && (section==='subscriptions'||section==='account'||section==='my-services'||section==='dashboard') && <Membership ar={ar} />}
+        {isAuthenticated && (section==='subscriptions'||(section==='account'&&!connections)||section==='my-services'||section==='dashboard') && <Membership ar={ar} />}
         {/* Non-blocking Error Banner */}
         {error && (
           <ErrorStateCard
@@ -855,7 +746,8 @@ export default function HubWorkspace({
             </section>
           ))}
 
-        {section === 'account' &&
+        {connections && account && <ConnectedAccounts key={account.user.id} ar={ar}/>}
+        {section === 'account' && !connections &&
           (isAuthLoading ? (
             <WorkspaceSkeleton />
           ) : isAuthenticated && account ? (
@@ -864,7 +756,7 @@ export default function HubWorkspace({
                 title={text('إعدادات الحساب', 'Account Settings')}
                 subtitle={text('بيانات حساب D_hub الموحد وربط الحسابات السابقة.', 'Your unified Daidar profile and linked accounts.')}
               />
-              <ConnectedAccounts key={account.user.id} ar={ar}/>
+              <a className="inline-flex items-center gap-2 font-bold text-cyan-800 dark:text-cyan-300" href={center}><Link2 size={17}/>{centerLabel}</a>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="rounded-xl border border-slate-200/80 dark:border-[#1E3A5F] bg-[#F5F8FA] dark:bg-[#081525] p-4">
                   <dt className="text-xs font-semibold text-slate-500 dark:text-slate-400">{text('الاسم', 'Name')}</dt>
@@ -1083,6 +975,6 @@ export default function HubWorkspace({
           )}
         />
       )}
-    </DaidarAppShell>
+    </CustomerShell>
   );
 }

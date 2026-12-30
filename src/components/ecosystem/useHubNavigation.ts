@@ -60,6 +60,8 @@ export function useHubNavigation(
           (tab === 'overview' ? '' : '&tab=' + tab),
       }
     }
+    if (key === 'account' && url.search === '?tab=connections')
+      return { section: 'account' as const, tab: 'connections', href: path + url.search }
     if (url.search || key === 'stores') return
     return { section: key as HubSection, tab: 'overview', href: path }
   }
