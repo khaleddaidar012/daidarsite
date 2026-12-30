@@ -63,9 +63,9 @@ async function run(){
   "INSERT INTO inventory_items(store_id,id,variant_id,warehouse_id,on_hand_milli,stock_value_minor) VALUES('s','i','v','w',5000,5000)"
  ].map(s=>store.prepare(s)))
  await api('hub/flow-connections',null,401,'')
- if(process.env.FLOW_PREVIEW_URL && process.env.HUB_WELCOME_ONLY==='1'){
+ if(process.env.FLOW_PREVIEW_URL && (process.env.HUB_WELCOME_ONLY==='1' || process.env.HUB_FOLDERS_ONLY==='1')){
    await api('hub/flow-profile',{})
-   return browserTest('welcome',{hub,eco,store,api})
+   return browserTest(process.env.HUB_FOLDERS_ONLY==='1'?'folders':'welcome',{hub,eco,store,api})
  }
  if(process.env.FLOW_PREVIEW_URL && process.env.HUB_SHELL_ONLY==='1')return browserTest('shell')
  if(process.env.FLOW_PREVIEW_URL)await browserTest()
@@ -269,10 +269,10 @@ run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>mf.dispose())
 async function browserTest(active=false,fixture){
  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright')
  const site=new URL(process.env.FLOW_PREVIEW_URL)
- if(active!=='welcome' || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
+ if(!['welcome','folders'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
  const browser=await chromium.launch({channel:'msedge',headless:true})
  try{
-   const page=await browser.newPage({serviceWorkers:'block'})
+   const page=await browser.newPage({serviceWorkers:'block',hasTouch:active==='folders'})
    page.setDefaultTimeout(13000)
    await page.route('**/*',async route=>{
      const req=route.request(),url=new URL(req.url())
@@ -285,6 +285,7 @@ async function browserTest(active=false,fixture){
      return route.fulfill({status:res.status,body:Buffer.from(await res.arrayBuffer()),contentType:res.headers.get('content-type')||'application/json'})
    })
    page.on('pageerror',e=>console.log(e.message.slice(0,120)))
+   if(active==='folders')return await require('./check-hub-folders.cjs')(page,site.origin,fixture)
    if(active==='welcome')return await require('./check-hub-welcome.cjs')(page,site.origin,fixture)
    if(active==='shell'){
      for(const locale of ['ar','en']){

@@ -6,6 +6,7 @@ import {useHubNavigation} from './useHubNavigation'
 import type {DaidarAppShellProps} from '../../../shared/DaidarAppShell'
 import WebPOS from '../hub/WebPOS'
 import Membership from '../hub/Membership'
+import { AppFolders } from './hub-ui/AppFolders'
 import { Welcome, membershipSummary } from './hub-ui/Welcome'
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -396,7 +397,7 @@ function Workspace({
     const action = resolveSmartServiceAction(def, {authenticated:isAuthenticated, storeCount:userStoreCount, subscribedKeys:included}, locale)
     const url = def.key === 'd_store' && owned ? storeAccess : def.key === 'd_flow' ? href('systems') : action.href
     return {
-      id: def.key, icon: customerAppIcon(def.key), href: url, label: text(def.labelAr,def.labelEn),
+      id: def.key, brand: def.labelEn.split(' (')[0], icon: customerAppIcon(def.key), href: url, label: text(def.labelAr,def.labelEn),
       active: !inStore && section === def.slug,
     }
   })
@@ -515,6 +516,8 @@ function Workspace({
 
         {/* ── ROUTE CONTENT ── */}
         {section === 'home' && account && <Welcome account={account} ar={ar} billingHref={href('subscriptions')}/>}
+        {section === 'home' && account && <AppFolders ar={ar} apps={apps} favorites={favorites}
+          counts={{ d_store: storeShell?.unreadCount }}/>}
         {(section === 'home' || section === 'account') && <ResumeSetup lang={locale}/>}
         {section === 'home' && account && (
             <HubAuthHome
