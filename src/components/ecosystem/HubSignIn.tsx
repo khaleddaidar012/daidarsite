@@ -81,7 +81,7 @@ export function HubSignIn({lang}:{lang:Language}) {
       if(query.get('ecosystem_resume')==='1')entry.searchParams.set('ecosystem_resume','1')
       if(target)entry.searchParams.set('return_to',target)
       const merchant=data.loginSystem==='store'
-      location.replace(merchant ? afterEntry(lang,home+'/stores?view=store_owner') : entry.href)
+      location.replace(merchant ? afterEntry(lang) : entry.href)
     } catch {setError(500)} finally {setBusy(false)}
   }
   const message=error===1?t('كلمتا المرور غير متطابقتين.','Passwords do not match.'):
@@ -119,7 +119,7 @@ export function HubSignIn({lang}:{lang:Language}) {
       {mode==='login'&&!handover&&<button type="button" className="he-link" onClick={()=>change('forgot')}>{t('نسيت كلمة المرور؟','Forgot password?')}</button>}
       {!!error&&<div role="alert">{message}</div>}
       {error===410&&<button type="button" className="he-link" onClick={()=>change('forgot')}>{t('طلب رابط جديد','Request new link')}</button>}
-      <button className="he-primary" type="submit" disabled={busy}>{busy?t('جارٍ المتابعة…','Working…'):forgot?t('إرسال رابط الاستعادة','Send recovery link'):handover?t('حفظ ودخول المتجر','Save and open store'):title}</button>
+      <button className="he-primary" type="submit" disabled={busy}>{busy?t('جارٍ المتابعة…','Working…'):forgot?t('إرسال رابط الاستعادة','Send recovery link'):handover?t('حفظ ومتابعة','Save and continue'):title}</button>
     </form>
     {linking?<a className="he-link" href={home}>{t('تخطي الربط','Skip linking')}</a>:
       <button className="he-link w-full" disabled={busy} onClick={()=>change(mode==='login'?'signup':'login')}>{mode==='login'?t('إنشاء حساب مجاني','Create free account'):t('العودة لتسجيل الدخول','Back to sign in')}</button>}
