@@ -9,6 +9,7 @@ import Membership from '../hub/Membership'
 import { appAccess } from './hub-ui/appAccess'
 import { useFavorites } from './hub-ui/useFavorites'
 import { AppFolders } from './hub-ui/AppFolders'
+import { Overview } from './hub-ui/Overview'
 import { Welcome, membershipSummary } from './hub-ui/Welcome'
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -526,6 +527,9 @@ function Workspace({
 
         {/* ── ROUTE CONTENT ── */}
         {section === 'home' && account && <Welcome account={account} ar={ar} billingHref={href('subscriptions')}/>}
+        {section === 'home' && account && <Overview ar={ar} viewer={account.user.id} store={owned?.id}
+          flow={canAccessHubService('d_flow',accessContext).allowed}
+          inbox={canAccessHubService('d_inbox',accessContext).allowed}/>}
         {section === 'home' && account && <AppFolders ar={ar} apps={apps} favorites={favorites} pinnable={pinnable} pins={pins} filter={appFilter} onFilter={setAppFilter}
           counts={{ d_store: storeShell?.unreadCount }}/>}
         {(section === 'home' || section === 'account') && <ResumeSetup lang={locale}/>}

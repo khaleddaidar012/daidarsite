@@ -72,7 +72,7 @@ async function run(){
    return browserTest(process.env.HUB_FOLDERS_ONLY==='1'?'folders':'welcome',{hub,eco,store,api})
  }
  if(process.env.FLOW_PREVIEW_URL && process.env.HUB_SHELL_ONLY==='1')return browserTest('shell')
- if(process.env.FLOW_PREVIEW_URL)await browserTest()
+ if(process.env.FLOW_PREVIEW_URL && process.env.HUB_METRICS_ONLY!=='1')await browserTest()
  await api('hub/flow-profile',{})
  await api('hub/flow-profile',{})
  assert.equal((await hub.prepare('SELECT count(*) n FROM hub_users').first()).n,1)
@@ -156,6 +156,12 @@ async function run(){
  await pos('progress',{channel:'web',reference:cancel.orderId,from:'new',to:'cancelled'})
  assert.equal((await pos('state')).items[0].available,3000)
  console.log('PASS online checkout, reservation, collection, partial return and cancellation')
+ if(process.env.HUB_METRICS_ONLY==='1'){
+   const fixture={hub,eco,store,api,pos}
+   await require('./check-hub-metrics.cjs')(fixture)
+   if(process.env.FLOW_PREVIEW_URL)await browserTest('metrics',fixture)
+   return
+ }
  await api(link,{action:'disconnect',id,store:'s'})
  await pos('report',{},403)
  await api('hub/flow-catalog?id='+id,null,403)
@@ -273,11 +279,11 @@ run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>mf.dispose())
 async function browserTest(active=false,fixture){
  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright')
  const site=new URL(process.env.FLOW_PREVIEW_URL)
- if(!['welcome','folders','favorites'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
+ if(!['welcome','folders','favorites','metrics'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
  const browser=await chromium.launch({channel:'msedge',headless:true})
  try{
    async function isolatedPage(session=token){
-     const page=await browser.newPage({serviceWorkers:'block',hasTouch:active==='folders'||active==='favorites'})
+     const page=await browser.newPage({serviceWorkers:'block',hasTouch:['folders','favorites','metrics'].includes(active)})
      page.setDefaultTimeout(13000)
      await page.route('**/*',async route=>{
        const req=route.request(),url=new URL(req.url())
@@ -294,6 +300,7 @@ async function browserTest(active=false,fixture){
    }
    if(active==='favorites')return await require('./check-hub-favorites.cjs')(isolatedPage,site.origin,fixture)
    const page=await isolatedPage()
+   if(active==='metrics')return await require('./check-hub-metrics.cjs').browser(page,site.origin,fixture)
    if(active==='folders')return await require('./check-hub-folders.cjs')(page,site.origin,fixture)
    if(active==='welcome')return await require('./check-hub-welcome.cjs')(page,site.origin,fixture)
    if(active==='shell'){

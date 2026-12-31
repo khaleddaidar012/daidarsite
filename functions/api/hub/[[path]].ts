@@ -1,3 +1,4 @@
+import { hubMetric } from '../../lib/hub-metrics'
 import { hubPreferences } from '../../lib/hub-preferences'
 import {flowSetup} from '../../lib/flow-setup'
 import { membership } from '../../lib/dhub'
@@ -28,6 +29,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
   try {
     if(path==='membership/webhook' && request.method==='POST')return await membership(request,env,true)
     if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'طلب غير مسموح' }, 403)
+    if (path === 'metrics' && request.method === 'GET') return await hubMetric(request,env)
     if (path === 'preferences') {
       const legacyId = env.ECOSYSTEM_DB ? undefined : (await currentUser(request,env))?.id
       return await hubPreferences(request, env, legacyId)
