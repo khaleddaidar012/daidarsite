@@ -66,12 +66,11 @@
   border: 1px solid var(--line);
   border-radius: 50%;
 }
-.card { --icon-size: 4.5rem; padding: 1.5rem .875rem; color: var(--ink); }
+.folderEntry { position: relative; }
+.card { height: 100%; --icon-size: 4.5rem; padding: 1.5rem .875rem; color: var(--ink); }
 .card strong { margin-top: .75rem; font-size: 1rem; }
 .card > bdi, .description { color: var(--muted); line-height: 1.6; }
 .description { margin-top: .75rem; font-size: .875rem; text-wrap: balance; }
-.star { position: absolute; inset-inline-end: 1rem; top: 1rem; color: var(--muted); }
-.star[data-on=true] { color: var(--accent); }
 @container (max-width: 58rem) {
   .groups { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
@@ -90,7 +89,6 @@
   .top h3 { font-size: 1.0625rem; }
   .dialog .apps { gap: .625rem; }
   .card { --icon-size: 3rem; padding: 1.5rem .375rem .875rem; }
-  .star { top: .5rem; inset-inline-end: .5rem; }
   .card strong { font-size: .875rem; }
   .description { font-size: .8125rem; margin-top: .5rem; }
 }
@@ -127,7 +125,7 @@
   border-radius: inherit;
   --icon-size: 3.375rem;
 }
-.entry .star { position: static; }
+.launch { padding-inline-end: 3.5rem; }
 .name { display: grid; gap: .15rem; }
 .name bdi { justify-self: start; font-size: .875rem; color: var(--muted); }
 .state {
@@ -163,7 +161,7 @@
   .filters button { padding: .375rem .75rem; font-size: .8125rem; min-height: 2.75rem; }
   .directory { gap: .625rem; }
   .launch { padding: .875rem; gap: .625rem; --icon-size: 2.5rem; grid-template-columns: 1fr auto; }
-  .entry .star { grid-row: 1; grid-column: 2; }
+  .launch { padding-inline-end: .875rem; }
   .name { grid-column: 1 / -1; font-size: .9375rem; }
   .state, .connect, .name bdi { font-size: .8125rem; }
   .state, .connect { gap: .3125rem; }
@@ -171,6 +169,6 @@
 @container (max-width: 20rem) {
   .directory { grid-template-columns: minmax(0,1fr); }
   .launch { grid-template-columns: auto minmax(0,1fr) auto; }
-  .entry .star { grid-column: 3; }
+  .launch { padding-inline-end: 3.25rem; }
   .name { grid-column: 2; }
 }

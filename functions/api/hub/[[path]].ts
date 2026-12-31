@@ -1,3 +1,4 @@
+import { hubPreferences } from '../../lib/hub-preferences'
 import {flowSetup} from '../../lib/flow-setup'
 import { membership } from '../../lib/dhub'
 import { flowPos } from '../../lib/flow-pos'
@@ -27,6 +28,10 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
   try {
     if(path==='membership/webhook' && request.method==='POST')return await membership(request,env,true)
     if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'طلب غير مسموح' }, 403)
+    if (path === 'preferences') {
+      const legacyId = env.ECOSYSTEM_DB ? undefined : (await currentUser(request,env))?.id
+      return await hubPreferences(request, env, legacyId)
+    }
     if(path==='membership' && ['GET','POST'].includes(request.method))return await membership(request,env)
     if (path === 'onboarding' && request.method === 'POST') {
       const user = await currentUser(request, env)

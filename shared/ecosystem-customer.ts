@@ -9,11 +9,11 @@ export function serviceState(status:string,start:number|null,end:number|null,now
   if(status==='trial')return 'trial';
   return status==='active'?'active':'pending';
 }
-export async function customerOverview(env:EcoEnv,user:Identity){
+export async function customerOverview(env:EcoEnv,user:Identity,{accessOnly=false}={}){
   const links=(await env.ECOSYSTEM_DB!.prepare('SELECT system,local_id FROM ec_links WHERE user_id=?').bind(user.id).all()).results;
   const services:any[]=[],orders:any[]=[],unavailable:string[]=[];
-  const storeOrigin=new URL(env.ECOSYSTEM_STORE_ORIGIN!).origin;
-  const storePath=storeOrigin===new URL(env.ECOSYSTEM_HUB_ORIGIN!).origin?'/ar/hub/stores/':'/';
+  const storeOrigin=accessOnly ? '' : new URL(env.ECOSYSTEM_STORE_ORIGIN!).origin;
+  const storePath=storeOrigin && storeOrigin===new URL(env.ECOSYSTEM_HUB_ORIGIN!).origin?'/ar/hub/stores/':'/';
   for(const link of links){
     if(link.system==='store'){
       if(!env.ECOSYSTEM_STORE_DB){unavailable.push('store');continue}
@@ -28,12 +28,17 @@ export async function customerOverview(env:EcoEnv,user:Identity){
       const effectiveStatus=effectiveStoreStatus(row.user_active,row.is_active,sub);
       const state=serviceState(effectiveStatus,Number.isFinite(rawStart as number)?rawStart:null,Number.isFinite(rawEnd as number)?rawEnd:null);
       const displayState=!paid&&!trial&&state==='active'?'free':state;
+      const can_access=['active','trial'].includes(state);
+      if(accessOnly){
+        services.push({id:row.id,system:'store',status:displayState,start,end,can_access});
+        continue;
+      }
       const preview=new URL(storePath,storeOrigin);preview.hostname='daidarsite2.pages.dev';preview.search=new URLSearchParams({view:'storefront',store_id:row.id}).toString();
       const shortLink=await env.ECOSYSTEM_STORE_DB.prepare('SELECT slug FROM store_short_links WHERE store_id=? AND is_primary=1').bind(row.id).first();
       let previewUrl=shortLink?new URL('/s/'+shortLink.slug,storeOrigin).toString():preview.toString();
       const connected=await env.ECOSYSTEM_STORE_DB.prepare("SELECT domain FROM store_domain_links WHERE store_id=? AND status='active' UNION ALL SELECT domain FROM domain_requests WHERE store_id=? AND status='active' LIMIT 1").bind(row.id,row.id).first();
       if(connected)previewUrl='https://'+connected.domain+'/';
-      services.push({id:row.id,system:'store',title:row.name,plan:displayStorePlan(sub),status:displayState,start,end,is_paid:paid,needs_upgrade:needsStoreUpgrade(row.user_active,row.is_active,sub),can_access:['active','trial'].includes(state),preview_url:previewUrl});
+      services.push({id:row.id,system:'store',title:row.name,plan:displayStorePlan(sub),status:displayState,start,end,is_paid:paid,needs_upgrade:needsStoreUpgrade(row.user_active,row.is_active,sub),can_access,preview_url:previewUrl});
     }
     if(link.system==='hub'){
       if(!env.ECOSYSTEM_HUB_DB){unavailable.push('hub');continue}
@@ -41,11 +46,12 @@ export async function customerOverview(env:EcoEnv,user:Identity){
       for(const sub of subs){let snapshot:any={};try{snapshot=JSON.parse(sub.snapshot)}catch{}
         services.push({id:sub.id,system:sub.product_id==='daidar-flow'?'flow':'hub',title:snapshot.product||sub.product_id,activity:snapshot.activity||'',plan:snapshot.period||'',status:serviceState(sub.status,sub.starts_at,sub.expires_at),start:sub.starts_at,end:sub.expires_at,can_access:false,offline:sub.product_id==='daidar-flow'});
       }
+      if(accessOnly)continue;
       const rows=(await env.ECOSYSTEM_HUB_DB.prepare('SELECT id,order_number,status,snapshot,created_at FROM hub_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(link.local_id).all()).results;
       for(const row of rows){let snapshot:any={};try{snapshot=JSON.parse(row.snapshot)}catch{}orders.push({id:row.id,number:row.order_number,status:row.status,service:snapshot.product||'',created_at:row.created_at})}
     }
   }
-  const management=(await env.ECOSYSTEM_DB!.prepare("SELECT resource_id FROM ec_entitlements WHERE user_id=? AND system='service-management'").bind(user.id).all()).results;
+  const management=accessOnly?[]:(await env.ECOSYSTEM_DB!.prepare("SELECT resource_id FROM ec_entitlements WHERE user_id=? AND system='service-management'").bind(user.id).all()).results;
   if(management.length&&!env.ECOSYSTEM_HUB_DB)unavailable.push('service-management');
   for(const entitlement of management){
     if(!env.ECOSYSTEM_HUB_DB)break;

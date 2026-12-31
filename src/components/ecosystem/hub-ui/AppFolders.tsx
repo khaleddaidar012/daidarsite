@@ -1,8 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { ArrowUpLeft, ArrowUpRight, CheckCircle2, Clock3, CreditCard, Link2, Settings, Star, X } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowUpLeft, ArrowUpRight, CheckCircle2, Clock3, CreditCard, Link2, Settings, X } from 'lucide-react'
 import type { HubServiceKey } from '../../../../shared/hub-service-registry'
+import { FolderDialog } from './FolderDialog'
+import { Favorites, FavoriteStar, FavoriteNotice } from './Favorites'
+import type { FavoritesController } from './useFavorites'
 import type { AppState } from './appAccess'
 import { HubAppIcon, HubCounter, HubViewToggle } from './HubControls'
 import ui from './hub.module.css'
@@ -14,7 +17,9 @@ type Props = {
   apps: App[]
   filter: string | null
   onFilter: (next: string | null) => void
-  favorites: { id: HubServiceKey }[]
+  favorites: App[]
+  pinnable: App[]
+  pins: FavoritesController
   counts: Partial<Record<HubServiceKey, number>>
 }
 
@@ -50,36 +55,6 @@ const summaries: Record<HubServiceKey, [string, string]> = {
   d_partners: ['روابط الإحالة ومتابعة العمولات', 'Track referrals and commissions'],
 }
 
-function FolderDialog({ title, trigger, dismiss, children }: {
-  title: string; trigger: HTMLButtonElement; dismiss: () => void; children: React.ReactNode
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const dialog = ref.current!
-    const main = dialog.closest<HTMLElement>('[data-daidar-main]') ?? document.documentElement
-    const previous = main.style.overflow
-    main.style.overflow = 'hidden'
-    dialog.showModal()
-    return () => {
-      dialog.close()
-      main.style.overflow = previous
-      if (trigger.isConnected) trigger.focus({ preventScroll: true })
-    }
-  }, [trigger])
-
-  return <dialog ref={ref} className={s.dialog} aria-label={title}
-    onKeyDown={event => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.stopPropagation()
-        event.preventDefault()
-      }
-    }}
-    onCancel={event => { event.preventDefault(); dismiss() }}
-    onClick={event => { if (event.target === event.currentTarget) dismiss() }}>
-    <div className={s.surface}>{children}</div>
-  </dialog>
-}
-
 const states = {
   open: [CheckCircle2, 'جاهز للفتح', 'Ready to open'],
   setup: [Settings, 'إعداد المتجر', 'Set up store'],
@@ -92,7 +67,7 @@ const states = {
   renew: [CreditCard, 'تجديد الاشتراك', 'Renew membership'],
 } as const satisfies Record<AppState, readonly [typeof Link2, string, string]>
 
-export function AppFolders({ ar, apps, favorites, counts, filter, onFilter }: Props) {
+export function AppFolders({ ar, apps, favorites, pinnable, pins, counts, filter, onFilter }: Props) {
   const [opened, setOpened] = useState<{ id: string; trigger: HTMLButtonElement } | null>(null)
   const dismiss = () => setOpened(null)
   const Arrow = ar ? ArrowUpLeft : ArrowUpRight
@@ -108,14 +83,17 @@ export function AppFolders({ ar, apps, favorites, counts, filter, onFilter }: Pr
   if (!folders.length) return null
   const resultCount = <bdi role="status" aria-atomic="true" dir="ltr">{results.length}</bdi>
 
+  function toggle(key: HubServiceKey) {
+    const ids = favorites.map(app=>app.id)
+    void pins.save(ids.includes(key) ? ids.filter(id=>id!==key) : [...ids,key])
+  }
+
   function tile(app: App, expanded = false) {
     const favorite = favorites.some(item => item.id === app.id)
-    const status = favorite ? (ar ? 'في المفضلة' : 'Favorite') : (ar ? 'خارج المفضلة' : 'Not a favorite')
     const count = counts[app.id]
     const name = app.label.split(' (')[0]
-    const star = <span role="img" aria-label={status} title={status} className={s.star} data-on={favorite}>
-      <Star size={16} aria-hidden fill={favorite ? 'currentColor' : 'none'}/>
-    </span>
+    const star = pinnable.some(item=>item.id===app.id) && <FavoriteStar app={app} ar={ar}
+      model={pins} pinned={favorite} onToggle={()=>toggle(app.id)}/>
     const icon = <span className={s.tile}>
       <HubAppIcon app={app.id}/>
       {count != null && count > 0 && <bdi dir="ltr" className={s.badge}>{count}</bdi>}
@@ -129,18 +107,17 @@ export function AppFolders({ ar, apps, favorites, counts, filter, onFilter }: Pr
             <strong className={ui.heading}>{ar ? shortNames[app.id] ?? name : name}</strong>
             {ar && <bdi dir="ltr">{app.brand}</bdi>}
           </span>
-          {star}
           <span className={s.state}><StateIcon size={15} aria-hidden/>{ar ? arabic : english}</span>
         </a>
+        {star}
         {app.connections && <a className={s.connect} href={app.connections}>
           {ar ? 'مركز الحسابات' : 'Accounts Center'}<Arrow size={14} aria-hidden/>
         </a>}
       </article>
     }
-    return <a key={app.id} href={app.href} data-folder-app={app.id}
+    const link = <a key={app.id} href={app.href} data-folder-app={app.id}
       className={expanded ? ui.panel + ' ' + s.card : s.shortcut}
       onClick={expanded ? event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey) dismiss() } : undefined}>
-      {expanded && star}
       {icon}
       <strong className={ui.heading}>{ar && !expanded ? shortNames[app.id] ?? name : name}</strong>
       {expanded && <>
@@ -148,9 +125,12 @@ export function AppFolders({ ar, apps, favorites, counts, filter, onFilter }: Pr
         <span className={s.description}>{summaries[app.id][ar ? 0 : 1]}</span>
       </>}
     </a>
+    return expanded ? <div key={app.id} className={s.folderEntry}>{link}{star}</div> : link
   }
 
-  return <section className={s.area} aria-labelledby="hub-folders-title">
+  return <>
+    <Favorites ar={ar} apps={pinnable} pinned={favorites} model={pins} toggle={toggle} counts={counts}/>
+    <section className={s.area} aria-labelledby="hub-folders-title">
     <div className={s.toolbar}>
       <h2 id="hub-folders-title">
         {grouped ? (ar ? 'مساحة تطبيقاتك' : 'Your apps') : (ar ? 'كل تطبيقاتك' : 'All your apps')}
@@ -180,7 +160,9 @@ export function AppFolders({ ar, apps, favorites, counts, filter, onFilter }: Pr
         <h3>{current.title}</h3>
         <button type="button" aria-label={ar ? 'إغلاق المجلد' : 'Close folder'} onClick={dismiss}><X size={18} aria-hidden/></button>
       </div>
+      <FavoriteNotice ar={ar} model={pins}/>
       <div className={s.apps}>{current.items.map(app => tile(app, true))}</div>
     </FolderDialog>}
-  </section>
+    </section>
+  </>
 }

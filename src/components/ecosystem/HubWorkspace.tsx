@@ -7,6 +7,7 @@ import type {DaidarAppShellProps} from '../../../shared/DaidarAppShell'
 import WebPOS from '../hub/WebPOS'
 import Membership from '../hub/Membership'
 import { appAccess } from './hub-ui/appAccess'
+import { useFavorites } from './hub-ui/useFavorites'
 import { AppFolders } from './hub-ui/AppFolders'
 import { Welcome, membershipSummary } from './hub-ui/Welcome'
 import { useEffect, useState } from 'react';
@@ -161,6 +162,9 @@ function Workspace({
 
   const setup = state === 'ONBOARDING_REQUIRED' || state === 'ONBOARDING_IN_PROGRESS';
   const owned=account?.services.find(s=>s.system==='store'&&s.can_access)
+  const nextExpiry = account?.entitlements?.map(item=>item.expires_at)
+    .filter((end): end is number => !!end && end > Date.now()).sort((a,b)=>a-b)[0]
+  const pins = useFavorites(account?.user.id, owned?.id, nextExpiry)
   const nav=useHubNavigation(locale,initialSection,!!account&&!setup&&!['admin','login'].includes(initialSection),!!owned)
   const partner=account?.user.partner===true
   const applying=typeof window!=='undefined' && new URLSearchParams(window.location.search).get('apply')==='1'
@@ -407,10 +411,10 @@ function Workspace({
       label: text(def.labelAr,def.labelEn), active: !inStore && section === def.slug,
     }]
   })
-  const favorites = ['d_store','d_flow','d_analytics','d_crm']
-    .map(key => apps.find(app => app.id === key))
-    .filter((app): app is typeof apps[number] => !!app && (app.id === 'd_store' ? !!owned : included.has(app.id)))
-    .map(app => ({ ...app, label:app.label.split(' (')[0] }))
+  const pinnable = apps.filter(app => ['open','booking','external','select'].includes(app.state) &&
+    (pins.ready ? pins.eligible.includes(app.id) : (app.id === 'd_store' ? !!owned : included.has(app.id))))
+  const favorites = pins.ids.flatMap(key => pinnable.filter(app=>app.id === key))
+    .map(app=>({...app,label:app.label.split(' (')[0]}))
   const notices: AppShellNotification[] = inStore ? storeShell?.notifications || [] : linked
     .filter(s => (s.status === 'expired' && !s.coveredByHub) || (s.status === 'active' && s.end && s.end > Date.now() && s.end <= Date.now()+7*86400000))
     .map(s => ({
@@ -422,13 +426,13 @@ function Workspace({
     { id:'workspace', label:text('مساحة العمل','Workspace'), items:[
       { id:'home', label:text('الرئيسية','Home'), icon:Home, href:href('home'), active:section==='home' },
       { id:'dashboard', label:text('خدماتي','My Services'), icon:Blocks, href:href('my-services'), active:section==='dashboard'||section==='my-services' },
-      { id:'services', label:text('استكشف الخدمات','Explore services'), icon:Compass, href:href('services'), active:section==='services'||(!!activeServiceDef && !favorites.some(f=>f.active)) },
+      { id:'services', label:text('استكشف الخدمات','Explore services'), icon:Compass, href:href('services'), active:section==='services'||(!!activeServiceDef && !favorites.slice(0,4).some(f=>f.active)) },
       { id:'connections', label:centerLabel, icon:Link2, href:center, active:connections },
       { id:'subscriptions', label:billing, icon:CreditCard, href:href('subscriptions'), active:section==='subscriptions' },
     ] },
     ...(inStore && storeShell ? storeShell.navGroups.map(group=>({...group, id:'store-'+group.id,
       items:group.items.filter(item=>!['hub','my-services'].includes(item.id))})) : []),
-    { id:'favorites', label:text('المفضلة','Favorites'), items:favorites },
+    { id:'favorites', label:text('المفضلة','Favorites'), items:favorites.slice(0,4) },
     { id:'support', label:text('الدعم والإعدادات','Support & settings'), items:[
       ...(partner ? [{ id:'partners', label:text('شركاء دعيدر','Daidar Partners'), icon:Sparkles, href:href('partners'), active:section==='partners' }] : []),
       { id:'alerts', label:text('الإشعارات','Notifications'), icon:Bell, badge:unread || undefined },
@@ -522,7 +526,7 @@ function Workspace({
 
         {/* ── ROUTE CONTENT ── */}
         {section === 'home' && account && <Welcome account={account} ar={ar} billingHref={href('subscriptions')}/>}
-        {section === 'home' && account && <AppFolders ar={ar} apps={apps} favorites={favorites} filter={appFilter} onFilter={setAppFilter}
+        {section === 'home' && account && <AppFolders ar={ar} apps={apps} favorites={favorites} pinnable={pinnable} pins={pins} filter={appFilter} onFilter={setAppFilter}
           counts={{ d_store: storeShell?.unreadCount }}/>}
         {(section === 'home' || section === 'account') && <ResumeSetup lang={locale}/>}
         {section === 'home' && account && appFilter === null && (
