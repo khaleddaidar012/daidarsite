@@ -17,9 +17,12 @@ import {
   ReceiptText,
   PackagePlus,
 } from 'lucide-react'
+import dynamic from 'next/dynamic'
 import Accounts from './Accounts'
 import FlowProducts from './FlowProducts'
 import FlowConnections from './FlowConnections'
+
+const BarcodeLabels = dynamic(() => import('./BarcodeLabels'), { ssr: false })
 
 type Link = {
   id: string
@@ -504,6 +507,7 @@ export default function WebPOS({
   const pos = screen === 'pos' || !!pending
   const inventory = screen === 'inventory' && !pending
   const home = screen === 'overview' && !pending
+  const labels = screen === 'labels' && !pending
   const catalog = screen === 'products' && !pending
   return (
     <div
@@ -536,13 +540,13 @@ export default function WebPOS({
                 ? t('إدارة المخزون', 'Manage inventory')
                 : home
                   ? t('الحسابات', 'Accounts')
-                  : catalog ? t('المنتجات والأسعار','Products & pricing') : t('الإعدادات', 'Settings')}
+                  : labels ? t('ملصقات الباركود','Barcode labels') : catalog ? t('المنتجات والأسعار','Products & pricing') : t('الإعدادات', 'Settings')}
           </h1>
         </div>
         <div className="flex items-center flex-wrap gap-2 max-sm:w-full max-sm:gap-1 max-sm:[&>a]:flex-1 max-sm:[&>a]:whitespace-nowrap max-sm:[&>a]:px-2 max-sm:[&>a]:text-center max-sm:[&>a]:text-[13px]">
           {!pos && (
             <a href={base + '?tab=pos'} className={primary}>
-              <Barcode size={17} />
+              <Barcode size={17} className={labels ? 'max-[380px]:hidden' : undefined} />
               {t('الكاشير', 'Cashier')} {cart.length || ''}
             </a>
           )}
@@ -554,8 +558,8 @@ export default function WebPOS({
               {t('المخزون', 'Inventory')}
             </a>
           )}
-          {home && <a href={base+'?tab=products'} className="rounded-xl border p-3 font-bold">{t('المنتجات','Products')}</a>}
-          {screen !== 'settings' && !pending && (
+          {(home || labels) && <a href={base+'?tab=products'} className="rounded-xl border p-3 font-bold">{t('المنتجات','Products')}</a>}
+          {screen !== 'settings' && !labels && !pending && (
             <a href={base + '?tab=settings'} className="rounded-xl border p-3">
               {t('الإعدادات', 'Settings')}
             </a>
@@ -678,7 +682,7 @@ export default function WebPOS({
               )}
             </p>
           ) : (
-            catalog ? <FlowProducts key={id} link={id} store={branch.store_id} t={t} base={base} updated={()=>{void run(()=>load(id))}}/> : inventory && (
+            labels ? <BarcodeLabels key={id} branch={id} shop={till.shop.name} items={till.items} t={t} base={base} busy={busy}/> : catalog ? <FlowProducts key={id} link={id} store={branch.store_id} t={t} base={base} updated={()=>{void run(()=>load(id))}}/> : inventory && (
               <>
                 <div className="flex flex-wrap gap-3 items-center justify-between">
                   <div>
@@ -705,6 +709,9 @@ export default function WebPOS({
                     </button>
                     <a href={base+'?tab=products'} className="rounded-xl border p-3">
                       {t('تعديل المنتجات والأسعار', 'Edit products & prices')}
+                    </a>
+                    <a href={base+'?tab=labels'} className="inline-flex items-center justify-center gap-2 rounded-xl border p-3 font-bold">
+                      <Barcode size={18}/>{t('ملصقات الباركود','Barcode labels')}
                     </a>
                   </div>
                 </div>

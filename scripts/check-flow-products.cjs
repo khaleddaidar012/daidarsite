@@ -203,16 +203,14 @@ module.exports.browser = async (page, site, { pos, api }) => {
     )
     await main.getByRole('button', { name: 'منتج جديد' }).click()
     await main.getByLabel('اسم المنتج').fill('قميص قطن')
-    await main
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'product.png',
-        mimeType: 'image/png',
-        buffer: Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-          'base64',
-        ),
-      })
+    await main.locator('input[type=file]').setInputFiles({
+      name: 'product.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    })
     await main
       .getByRole('button', { name: 'حذف الصورة 1' })
       .waitFor({ timeout: 5000 })
@@ -222,7 +220,7 @@ module.exports.browser = async (page, site, { pos, api }) => {
     await main.getByLabel('الباركود', { exact: true }).fill('0006')
     await main.getByRole('button', { name: 'إضافة متغير' }).click()
     await main.getByLabel('النوع أو المقاس').last().fill('أزرق')
-    await main.getByLabel('الباركود', { exact: true }).last().fill('0007')
+    await main.getByLabel('الباركود', { exact: true }).last().fill('AZ-070')
     await main.getByLabel('كمية البداية').last().fill('4')
     await main.getByRole('button', { name: 'حفظ ومزامنة' }).click()
     await main.getByRole('button', { name: 'تعديل قميص قطن' }).waitFor()
@@ -236,12 +234,18 @@ module.exports.browser = async (page, site, { pos, api }) => {
     )
     assert.equal(stock.length, 2)
     assert.ok(stock.every((x) => x.price === 14995))
+    await require('./check-flow-labels.cjs')({ page, main, check, pos })
     await page.goto(site + '/en/hub/systems?tab=products', {
       waitUntil: 'domcontentloaded',
       timeout: 100000,
     })
     await main.getByRole('button', { name: 'Edit Tee' }).waitFor()
     await check('english', 390)
+    await main.getByRole('link', { name: 'Barcode labels' }).click()
+    await main
+      .getByRole('button', { name: 'Print labels', exact: true })
+      .waitFor()
+    await check('labels-english', 320)
     if (process.env.TEST_STOREFRONT) {
       if (site.startsWith('http://127.0.0.1:')) {
         const root = require('node:path').resolve(

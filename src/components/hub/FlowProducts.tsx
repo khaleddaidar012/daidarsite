@@ -323,14 +323,23 @@ export default function FlowProducts({
                   )}
                 </small>
               </div>
-              <button
-                className={ui.primary}
-                disabled={pending}
-                onClick={() => edit()}
-              >
-                <Plus size={18} />
-                {t('منتج جديد', 'New product')}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 max-sm:[&>*]:grow">
+                <a
+                  href={base + '?tab=labels'}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-3 font-bold"
+                >
+                  <Barcode size={18} />
+                  {t('ملصقات الباركود', 'Barcode labels')}
+                </a>
+                <button
+                  className={ui.primary}
+                  disabled={pending}
+                  onClick={() => edit()}
+                >
+                  <Plus size={18} />
+                  {t('منتج جديد', 'New product')}
+                </button>
+              </div>
             </div>
             <div className={ui.tools}>
               <label className={ui.search}>
