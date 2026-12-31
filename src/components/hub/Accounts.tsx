@@ -16,6 +16,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import type { InventoryItem } from './FlowInventory'
+import { PurchaseForm, PurchaseHistory, type PurchasePage } from './Purchase'
 import ui from './accounts.module.css'
 
 type Party = { id: string; name: string; balance: number }
@@ -44,7 +45,7 @@ type Props = {
   items: InventoryItem[]
   t: (ar: string, en: string) => string
   busy: boolean
-  api: (path: string, payload: object) => Promise<Book>
+  api: (path: string, payload: object) => Promise<Book & PurchasePage>
   reload: () => Promise<void>
 }
 const sum = (list: Party[]) => list.reduce((n, p) => n + p.balance, 0)
@@ -71,15 +72,17 @@ export default function Accounts({
   const [view, setView] = useState('')
   const [kind, setKind] = useState('')
   const [party, choose] = useState('')
-  const [variant, select] = useState('')
-  const [qty, count] = useState('')
-  const [cost, price] = useState('')
   const [notice, setNotice] = useState('')
   const retry = useRef({ payload: '', ref: '' })
   const latest = useRef(0)
   const editor = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (view && window.matchMedia('(max-width: 640px)').matches)
+    if (
+      view &&
+      (kind === 'purchases' ||
+        kind === 'purchase' ||
+        window.matchMedia('(max-width: 640px)').matches)
+    )
       editor.current?.scrollIntoView({ block: 'start' })
   }, [view, kind])
   const disabled = busy || saving
@@ -88,27 +91,28 @@ export default function Accounts({
   const account = view === 'customers' || vendor
   const buying = kind === 'purchase',
     creating = kind === 'customer' || kind === 'supplier'
-  const item = items.find((i) => i.variant === variant)
-  const quantity = Math.round(Number(qty) * 1000),
-    unitCost = Math.round(Number(cost) * 100),
-    total = Math.round((quantity * unitCost) / 1000)
   const request = (data: object) =>
     api('hub/flow-pos', { action: 'accounts', id, ...data })
   const error = (e: unknown) =>
-    e instanceof Error && e.message === 'balance_conflict'
+    e instanceof Error && e.message === 'invoice_number'
       ? t(
-          'راجع الرصيد المتاح والمبلغ المستحق ثم أعد المحاولة.',
-          'Check available funds and outstanding debt.',
+          'رقم الفاتورة مسجّل بالفعل لهذا المورد. راجع سجل المشتريات.',
+          'This supplier invoice number already exists. Check purchase history.',
         )
-      : e instanceof Error && e.message === 'book_setup'
+      : e instanceof Error && e.message === 'balance_conflict'
         ? t(
-            'سجل الحسابات في انتظار تجهيز قاعدة البيانات.',
-            'Accounts database setup pending.',
+            'راجع الرصيد المتاح والمبلغ المستحق ثم أعد المحاولة.',
+            'Check available funds and outstanding debt.',
           )
-        : t(
-            'تعذّر إتمام العملية. راجع البيانات والاتصال.',
-            'Unable to complete. Check details and connection.',
-          )
+        : e instanceof Error && e.message === 'book_setup'
+          ? t(
+              'سجل الحسابات في انتظار تجهيز قاعدة البيانات.',
+              'Accounts database setup pending.',
+            )
+          : t(
+              'تعذّر إتمام العملية. راجع البيانات والاتصال.',
+              'Unable to complete. Check details and connection.',
+            )
   async function read(before?: number) {
     const version = ++latest.current
     setProblem('')
@@ -138,23 +142,20 @@ export default function Accounts({
     choose(person)
     setNotice('')
     setProblem('')
-    select('')
-    count('')
-    price('')
   }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (disabled) return
     const form = new FormData(e.currentTarget)
-    const data = {
+    return save({
       kind,
       amount: Math.round(Number(form.get('amount')) * 100),
       note: String(form.get('note') || '').trim(),
       party,
-      variant,
-      qty: quantity,
-      cost: unitCost,
-    }
+    })
+  }
+  async function save(data: object) {
+    if (disabled) return
     const payload = JSON.stringify(data)
     if (retry.current.payload !== payload)
       retry.current = { payload, ref: 'book-' + crypto.randomUUID() }
@@ -163,7 +164,7 @@ export default function Accounts({
     try {
       await request({ ...data, ref: retry.current.ref })
       retry.current.payload = ''
-      show(view)
+      show(view, buying ? 'purchases' : '', buying ? party : '')
       setNotice(t('تم الحفظ', 'Saved'))
       await read()
       if (buying)
@@ -199,7 +200,8 @@ export default function Accounts({
     receive: t('تحصيل', 'Collect'),
     payable: t('تسجيل دين علينا', 'New payable'),
     receivable: t('تسجيل دين لينا', 'New receivable'),
-    purchase: t('توريد بضاعة', 'Receive stock'),
+    purchase: t('فاتورة شراء', 'Purchase invoice'),
+    purchases: t('سجل المشتريات', 'Purchase history'),
     web: t('تحصيل طلب المتجر', 'Order collected'),
     pos: t('بيع من الكاشير', 'POS sale'),
     web_return: t('مرتجع متجر', 'Store refund'),
@@ -323,7 +325,7 @@ export default function Accounts({
           {actions.purchase}
         </button>
       </div>
-      {problem && (
+      {problem && !buying && (
         <p role="alert" className={ui.out}>
           {problem}
         </p>
@@ -359,7 +361,7 @@ export default function Accounts({
                     <div className={ui.buttons}>
                       {buttons(
                         [
-                          ...(vendor ? ['purchase'] : []),
+                          ...(vendor ? ['purchase', 'purchases'] : []),
                           vendor ? 'payable' : 'receivable',
                           ...(p.balance ? [vendor ? 'pay' : 'receive'] : []),
                         ],
@@ -370,121 +372,78 @@ export default function Accounts({
                 ))}
             </div>
           )}
-          {kind && (
-            <form key={kind} onSubmit={submit} className={ui.body}>
-              <h3>
-                {actions[kind]}{' '}
-                {party && !buying
-                  ? ' · ' + people?.find((p) => p.id === party)?.name
-                  : ''}
-              </h3>
-              {buying && (
-                <>
+          {buying ? (
+            <PurchaseForm
+              suppliers={book.suppliers}
+              party={party}
+              choose={choose}
+              items={items}
+              balance={book.balance}
+              base={base}
+              disabled={disabled}
+              t={t}
+              money={money}
+              save={save}
+              problem={problem}
+              close={() => show(view)}
+            />
+          ) : kind === 'purchases' ? (
+            <PurchaseHistory
+              key={party}
+              party={party}
+              supplier={book.suppliers.find((p) => p.id === party)}
+              request={request}
+              t={t}
+              money={money}
+              disabled={disabled}
+              buy={() => show(view, 'purchase', party)}
+              back={() => show(view)}
+            />
+          ) : (
+            kind && (
+              <form key={kind} onSubmit={submit} className={ui.body}>
+                <h3>
+                  {actions[kind]}{' '}
+                  {party
+                    ? ' · ' + people?.find((p) => p.id === party)?.name
+                    : ''}
+                </h3>
+                {!creating && (
                   <label>
-                    {t('المورد', 'Supplier')}
-                    <select
-                      required
-                      value={party}
-                      onChange={(e) => choose(e.target.value)}
-                    >
-                      <option value="">
-                        {t('اختر المورد', 'Choose supplier')}
-                      </option>
-                      {people?.map((p) => (
-                        <option value={p.id} key={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    {t('الصنف', 'Product')}
-                    <select
-                      aria-label={t('الصنف', 'Product')}
-                      required
-                      value={variant}
-                      onChange={(e) => select(e.target.value)}
-                    >
-                      <option value="">{t('اختر الصنف', 'Choose item')}</option>
-                      {items.map((i) => (
-                        <option value={i.variant} key={i.variant}>
-                          {i.name} {i.label} · {i.barcode}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {!items.length && (
-                    <a href={base + '?tab=inventory'}>
-                      {t('أضف صنفًا أولًا', 'Add an item first')}
-                    </a>
-                  )}
-                  <label>
-                    {t('الكمية', 'Quantity')}
+                    {t('المبلغ بالجنيه', 'Amount in EGP')}
                     <input
                       required
                       type="number"
+                      name="amount"
                       inputMode="decimal"
-                      value={qty}
-                      min={(item?.step || 1) / 1000}
-                      step={(item?.step || 1) / 1000}
-                      onChange={(e) => count(e.target.value)}
+                      step=".01"
+                      min={0.01}
                     />
                   </label>
-                  <label>
-                    {t('تكلفة الوحدة', 'Unit cost')}
-                    <input
-                      required
-                      type="number"
-                      inputMode="decimal"
-                      value={cost}
-                      min="0.01"
-                      step="0.01"
-                      onChange={(e) => price(e.target.value)}
-                    />
-                  </label>
-                  <b>
-                    {t('الإجمالي', 'Total')} {money(total)}
-                  </b>
-                </>
-              )}
-              {!creating && (
+                )}
                 <label>
-                  {buying
-                    ? t('المدفوع الآن (صفر للآجل)', 'Paid now (0 for credit)')
-                    : t('المبلغ بالجنيه', 'Amount in EGP')}
+                  {creating ? t('الاسم', 'Name') : t('البيان', 'Note')}
                   <input
-                    required
-                    type="number"
-                    name="amount"
-                    inputMode="decimal"
-                    step=".01"
-                    min={buying ? 0 : 0.01}
-                    max={buying ? total / 100 : undefined}
+                    name="note"
+                    maxLength={120}
+                    required={creating || kind === 'expense'}
+                    pattern=".*\S.*"
                   />
                 </label>
-              )}
-              <label>
-                {creating ? t('الاسم', 'Name') : t('البيان', 'Note')}
-                <input
-                  name="note"
-                  maxLength={120}
-                  required={creating || kind === 'expense'}
-                  pattern=".*\S.*"
-                />
-              </label>
-              <div className={ui.buttons}>
-                <button disabled={disabled} type="submit">
-                  {t('حفظ', 'Save')}
-                </button>
-                <button
-                  disabled={disabled}
-                  type="button"
-                  onClick={() => show(view)}
-                >
-                  {t('إلغاء', 'Cancel')}
-                </button>
-              </div>
-            </form>
+                <div className={ui.buttons}>
+                  <button disabled={disabled} type="submit">
+                    {t('حفظ', 'Save')}
+                  </button>
+                  <button
+                    disabled={disabled}
+                    type="button"
+                    onClick={() => show(view)}
+                  >
+                    {t('إلغاء', 'Cancel')}
+                  </button>
+                </div>
+              </form>
+            )
           )}
         </section>
       )}

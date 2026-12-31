@@ -1,0 +1,237 @@
+.form,
+.line,
+.pair,
+.summary,
+.invoice summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.head,
+.head h3,
+.line > div,
+.detail,
+.add,
+.shortcuts,
+.search button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.head,
+.detail,
+.line > div,
+.search button {
+  justify-content: space-between;
+}
+.head > small,
+.invoice div > small,
+.search small {
+  color: var(--sub);
+  font-size: 13px;
+  display: block;
+}
+.head h3 {
+  font-size: 18px;
+}
+.pair,
+.line {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.line,
+.invoice {
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.line {
+  padding: 14px;
+  align-items: end;
+}
+.line > label:first-child,
+.line > div {
+  grid-column: 1/-1;
+}
+.form :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+}
+.line button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--red);
+  border-radius: 10px;
+  background: #ee294810;
+}
+.form button {
+  min-height: 44px;
+}
+.form :disabled:is(input, button, select) {
+  opacity: 0.55;
+}
+.form :is(input, select, button):focus-visible,
+.invoice summary:focus-visible {
+  outline: 2px solid #07b8ce;
+  outline-offset: 2px;
+}
+.add,
+.shortcuts button {
+  justify-content: center;
+  border: 1px solid #0bb5c79c;
+  border-radius: 11px;
+  background: #06c2da0c;
+  font-weight: 650;
+}
+.shortcuts {
+  margin-top: 8px;
+}
+.shortcuts button {
+  padding: 5px 14px;
+  font-size: 14px;
+}
+.search {
+  position: relative;
+}
+.search > svg {
+  position: absolute;
+  top: 14px;
+  inset-inline-start: 13px;
+  color: var(--sub);
+}
+.search input[type='search'] {
+  padding-inline-start: 42px;
+  margin: 0;
+}
+.search button,
+.search small {
+  width: 100%;
+  text-align: start;
+  padding: 10px;
+  border-bottom: 1px solid var(--edge);
+}
+.summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: linear-gradient(120deg, #123d54, #071c30);
+  color: #deecf7;
+  border-radius: 14px;
+  padding: 18px;
+  font-size: 14px;
+}
+.summary :is(strong, b) {
+  display: block;
+  margin-top: 4px;
+  color: white;
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+}
+.summary strong {
+  color: #59e5f3;
+}
+.invoice summary {
+  list-style: none;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  align-items: center;
+  cursor: pointer;
+  padding: 16px;
+}
+.invoice summary::-webkit-details-marker {
+  display: none;
+}
+.invoice summary > div:nth-child(2) {
+  text-align: end;
+}
+.invoice[open] summary {
+  background: var(--tint);
+  border-radius: 14px 14px 0 0;
+}
+.invoice[open] summary svg {
+  transform: rotate(180deg);
+}
+.detail {
+  padding: 14px 16px;
+  border-top: 1px solid var(--edge);
+}
+@media (min-width: 950px) {
+  .line {
+    grid-template-columns:
+      minmax(0, 2.8fr) minmax(0, 1fr) minmax(0, 1.2fr)
+      minmax(0, 1.6fr);
+  }
+  .line > label:first-child,
+  .line > div {
+    grid-column: auto;
+  }
+  .line > div {
+    min-height: 46px;
+  }
+}
+@media (max-width: 640px) {
+  .pair,
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .summary > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .summary :is(strong, b) {
+    margin: 0;
+    font-size: 16px;
+  }
+  .line,
+  .invoice summary,
+  .detail,
+  .summary {
+    padding: 11px;
+    gap: 8px;
+  }
+  .line,
+  .pair,
+  .invoice,
+  .detail {
+    font-size: 14px;
+  }
+  .invoice div > small {
+    font-size: 12px;
+  }
+  .form {
+    gap: 12px;
+  }
+  .shortcuts button {
+    flex: 1;
+  }
+}
+
+.invoice div > small {
+  margin-top: 4px;
+}
+.invoice bdi,
+.detail > b {
+  font-variant-numeric: tabular-nums;
+}
+.invoice summary strong,
+.detail > b,
+.head > b > span {
+  display: inline-block;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .invoice .detail:last-of-type {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+}

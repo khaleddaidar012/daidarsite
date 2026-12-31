@@ -44,6 +44,36 @@ export async function accounts(
   )
     return fail('book_setup', 503)
   const { kind, ref, party, qty, cost, variant } = b
+  // Purchase receipts are scoped to the same branch as the book, including older single-line entries.
+  if (kind === 'purchases') {
+    if (typeof party !== 'string') return fail()
+    const before = amount(b.before) ? b.before : Number.MAX_SAFE_INTEGER
+    const { results } = await db
+      .prepare(
+        `
+      SELECT f.seq,f.created_at,-f.cash paid,f.due,o.invoice_number number,o.notes note,
+        coalesce(json_extract(op.result_json,'$.lines'),(
+          SELECT json_group_array(json_object('name',p.name,'label',v.name,'barcode',v.barcode,
+            'qty',l.received_milli,'cost',l.unit_cost_minor))
+          FROM inventory_purchase_lines l JOIN inventory_variants v ON v.store_id=l.store_id AND v.id=l.variant_id
+          JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id
+          WHERE l.store_id=f.store_id AND l.purchase_id=f.ref
+        )) lines
+      FROM flow_book f JOIN inventory_purchase_orders o ON o.store_id=f.store_id AND o.id=f.ref
+        AND o.supplier_id=f.party AND o.warehouse_id=f.warehouse
+      JOIN inventory_operations op ON op.store_id=f.store_id AND op.id=f.ref
+      WHERE f.store_id=? AND f.warehouse=? AND f.party=? AND f.kind='purchase' AND f.seq<?
+      ORDER BY f.seq DESC LIMIT 16`,
+      )
+      .bind(...keys, party, before)
+      .all<{ lines: string }>()
+    return json({
+      invoices: results
+        .slice(0, 15)
+        .map((r) => ({ ...r, lines: JSON.parse(r.lines) })),
+      more: results.length > 15,
+    })
+  }
   if (kind === undefined) {
     const start = dayStart(cairoDay(now))
     const cursor = amount(b.before) ? b.before : Number.MAX_SAFE_INTEGER
@@ -146,6 +176,14 @@ export async function accounts(
     : ['receivable', 'payable'].includes(kind)
       ? paid
       : 0
+  const multi = purchase && b.lines !== undefined
+  const number = typeof b.number === 'string' ? b.number.trim() : ''
+  if (
+    purchase &&
+    (number.length > 60 ||
+      (b.number !== undefined && typeof b.number !== 'string'))
+  )
+    return fail()
   const digest = await hash(
     JSON.stringify([
       user,
@@ -157,6 +195,7 @@ export async function accounts(
       variant,
       qty,
       cost,
+      ...(multi || (purchase && number) ? [number, b.lines] : []),
     ]),
   )
   const previous = () =>
@@ -172,65 +211,142 @@ export async function accounts(
   if (saved) return replay(saved.digest)
   const batch = []
   if (purchase) {
-    if (
-      typeof variant !== 'string' ||
-      !amount(qty) ||
-      !qty ||
-      !amount(cost) ||
-      !cost ||
-      !Number.isSafeInteger(qty * cost)
-    )
+    const input = multi ? b.lines : [{ variant, qty, cost }]
+    if (!Array.isArray(input) || !input.length || input.length > 50)
       return fail()
-    const total = Math.round((qty * cost) / 1000)
-    if (!amount(total) || total === 0 || paid > total) return fail()
+    const unique = new Set<string>()
+    const lines = []
+    let total = 0
+    for (const line of input) {
+      if (
+        !line ||
+        typeof line.variant !== 'string' ||
+        !line.variant ||
+        line.variant.length > 150 ||
+        unique.has(line.variant) ||
+        !amount(line.qty) ||
+        !line.qty ||
+        !amount(line.cost) ||
+        !line.cost ||
+        !Number.isSafeInteger(line.qty * line.cost)
+      )
+        return fail()
+      unique.add(line.variant)
+      const value = Math.round((line.qty * line.cost) / 1000)
+      total += value
+      if (!value || !amount(total)) return fail()
+      lines.push({
+        variant: line.variant,
+        qty: line.qty,
+        cost: line.cost,
+        value,
+      })
+    }
+    if (paid > total) return fail()
     due = total - paid
-    const item = await db
+    const { results } = await db
       .prepare(
-        `SELECT i.id,i.revision,p.name,v.name label FROM inventory_items i
+        `
+      SELECT i.id,i.revision,p.name,v.name label,v.barcode FROM json_each(?) j
+      JOIN inventory_items i ON i.variant_id=json_extract(j.value,'$.variant')
       JOIN inventory_settings s ON s.store_id=i.store_id AND s.basic_enabled=1
       JOIN inventory_variants v ON v.store_id=i.store_id AND v.id=i.variant_id AND v.archived_at IS NULL
       JOIN inventory_product_settings ip ON ip.store_id=v.store_id AND ip.product_id=v.product_id AND ip.tracking_enabled=1 AND ip.archived_at IS NULL
       JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id
-      WHERE i.store_id=? AND i.warehouse_id=? AND i.variant_id=? AND ?%ip.quantity_step_milli=0`,
+      WHERE i.store_id=? AND i.warehouse_id=? AND json_extract(j.value,'$.qty')%ip.quantity_step_milli=0 ORDER BY j.key`,
       )
-      .bind(...keys, variant, qty)
-      .first<{ id: string; revision: number; name: string; label: string }>()
-    if (!item) return fail()
-    memo += ' · ' + item.name + ' ' + item.label + ' × ' + qty / 1000
-    // A missing movement (including a stale revision) fails the receipt FK and rolls back the entire D1 batch.
+      .bind(JSON.stringify(lines), ...keys)
+      .all<{
+        id: string
+        revision: number
+        name: string
+        label: string
+        barcode: string | null
+      }>()
+    if (results.length !== lines.length) return fail()
+    const snapshot = lines.map((l, i) => ({
+      ...l,
+      ...results[i],
+      line: i ? ref + '-' + i : ref,
+    }))
+    const list = JSON.stringify(snapshot)
+    memo +=
+      (number ? ' · #' + number : '') +
+      ' · ' +
+      snapshot
+        .map(
+          (l) =>
+            [l.name, l.label].filter(Boolean).join(' ') + ' × ' + l.qty / 1000,
+        )
+        .join('، ')
+    // The batch writes one ledger entry. A missing movement (e.g. stale stock)
+    // makes the corresponding receipt fail its FK and rolls back all lines.
     batch.push(
       db
         .prepare(
-          "INSERT INTO inventory_operations(store_id,id,kind,payload_hash,actor_id,actor_name,source,result_json) VALUES(?,?,'receipt',?,?,?,'flow','{}')",
+          `INSERT INTO inventory_operations(store_id,id,kind,payload_hash,actor_id,actor_name,source,result_json)
+        VALUES(?,?,'receipt',?,?,?,'flow',?)`,
         )
-        .bind(store, ref, digest, user, user),
+        .bind(
+          store,
+          ref,
+          digest,
+          user,
+          user,
+          JSON.stringify({ lines: snapshot }),
+        ),
       db
         .prepare(
-          "INSERT INTO inventory_purchase_orders(store_id,id,supplier_id,warehouse_id,purchased_on,status,actor_id) VALUES(?,?,?,?,?,'received',?)",
+          `INSERT INTO inventory_purchase_orders(store_id,id,supplier_id,warehouse_id,purchased_on,status,actor_id,invoice_number,notes)
+        VALUES(?,?,?,?,?,'received',?,CASE WHEN ?='' OR NOT EXISTS(
+        SELECT 1 FROM inventory_purchase_orders WHERE store_id=? AND supplier_id=? AND invoice_number=? COLLATE NOCASE AND status<>'cancelled')
+        THEN ? END,?)`,
         )
-        .bind(store, ref, party, warehouse, cairoDay(now), user),
+        .bind(
+          store,
+          ref,
+          party,
+          warehouse,
+          cairoDay(now),
+          user,
+          number,
+          store,
+          party,
+          number,
+          number,
+          note,
+        ),
       db
         .prepare(
-          'INSERT INTO inventory_purchase_lines(store_id,id,purchase_id,variant_id,ordered_milli,received_milli,unit_cost_minor) VALUES(?,?,?,?,?,?,?)',
+          `INSERT INTO inventory_purchase_lines(store_id,id,purchase_id,variant_id,ordered_milli,received_milli,unit_cost_minor)
+        SELECT ?,json_extract(value,'$.line'),?,json_extract(value,'$.variant'),json_extract(value,'$.qty'),json_extract(value,'$.qty'),json_extract(value,'$.cost')
+        FROM json_each(?)`,
         )
-        .bind(store, ref, ref, variant, qty, qty, cost),
+        .bind(store, ref, list),
       db
         .prepare(
           `INSERT INTO inventory_movements(store_id,id,operation_id,line_no,item_id,kind,before_milli,delta_milli,after_milli,value_before_minor,value_delta_minor,value_after_minor,reason)
-      SELECT store_id,?,?,0,id,'receipt',on_hand_milli,?,on_hand_milli+?,stock_value_minor,?,stock_value_minor+?,'توريد'
-      FROM inventory_items WHERE store_id=? AND id=? AND revision=?`,
+        SELECT i.store_id,json_extract(j.value,'$.line'),?,j.key,i.id,'receipt',i.on_hand_milli,json_extract(j.value,'$.qty'),
+          i.on_hand_milli+json_extract(j.value,'$.qty'),i.stock_value_minor,json_extract(j.value,'$.value'),i.stock_value_minor+json_extract(j.value,'$.value'),'توريد'
+        FROM json_each(?) j JOIN inventory_items i ON i.id=json_extract(j.value,'$.id')
+        JOIN inventory_variants v ON v.store_id=i.store_id AND v.id=i.variant_id AND v.archived_at IS NULL
+        WHERE i.store_id=? AND i.warehouse_id=? AND i.revision=json_extract(j.value,'$.revision')`,
         )
-        .bind(ref, ref, qty, qty, total, total, store, item.id, item.revision),
+        .bind(ref, list, ...keys),
       db
         .prepare(
-          'INSERT INTO inventory_purchase_receipts(store_id,id,purchase_line_id,movement_id,quantity_milli) VALUES(?,?,?,?,?)',
+          `INSERT INTO inventory_purchase_receipts(store_id,id,purchase_line_id,movement_id,quantity_milli)
+        SELECT ?,json_extract(value,'$.line'),json_extract(value,'$.line'),json_extract(value,'$.line'),json_extract(value,'$.qty') FROM json_each(?)`,
         )
-        .bind(store, ref, ref, ref, qty),
+        .bind(store, list),
       db
         .prepare(
-          'UPDATE inventory_items SET on_hand_milli=on_hand_milli+?, stock_value_minor=stock_value_minor+?,last_purchase_cost_minor=?,revision=revision+1,last_movement_at=CURRENT_TIMESTAMP WHERE store_id=? AND id=? AND revision=?',
+          `UPDATE inventory_items SET on_hand_milli=on_hand_milli+json_extract(j.value,'$.qty'),
+        stock_value_minor=stock_value_minor+json_extract(j.value,'$.value'),last_purchase_cost_minor=json_extract(j.value,'$.cost'),
+        revision=revision+1,last_movement_at=CURRENT_TIMESTAMP FROM json_each(?) j
+        WHERE store_id=? AND warehouse_id=? AND inventory_items.id=json_extract(j.value,'$.id') AND revision=json_extract(j.value,'$.revision')`,
         )
-        .bind(qty, total, cost, store, item.id, item.revision),
+        .bind(list, ...keys),
     )
   }
   // A rejected cash or debt limit must abort a purchase as well. NULL violates NOT NULL.
@@ -267,6 +383,11 @@ export async function accounts(
   } catch (e) {
     const prior = await previous()
     if (prior) return replay(prior.digest)
+    if (
+      purchase &&
+      String(e).includes('inventory_purchase_orders.invoice_number')
+    )
+      return fail('invoice_number', 409)
     if (/constraint|conflict/i.test(String(e)))
       return fail('balance_conflict', 409)
     throw e

@@ -57,6 +57,86 @@ module.exports = async function ({ hub, eco, pos, store }) {
   assert.equal(end.suppliers.find((x) => x.id === party).balance, 3000)
   assert.equal(end.rows.length, 10)
   await post('supplier', 0, { note: 'Zero balance supplier' })
+  const history = (id, before) =>
+    pos('accounts', { kind: 'purchases', party: id, before })
+  const old = (await history(party)).invoices[0]
+  assert.equal(old.lines[0].name, 'Coffee')
+  assert.equal(old.paid, 1000)
+  assert.equal(old.due, 5000)
+  assert.deepEqual((await history(customer)).invoices, [])
+  if (!process.env.FLOW_PREVIEW_URL) {
+    await store
+      .prepare(
+        "INSERT INTO inventory_variants(store_id,id,product_id,name,barcode) VALUES('s','v2','p','Large','0002')",
+      )
+      .run()
+    await store
+      .prepare(
+        "INSERT INTO inventory_items(store_id,id,variant_id,warehouse_id) VALUES('s','i2','v2','w')",
+      )
+      .run()
+    const lines = [
+      { variant: 'v', qty: 2000, cost: 3010 },
+      { variant: 'v2', qty: 3000, cost: 1005 },
+    ]
+    const draft = { party, lines, number: 'P-88', note: 'test', ref: ref() }
+    await post('purchase', 7000, draft, 409)
+    await post('purchase', 0, { ...draft, lines: [lines[0], lines[0]] }, 400)
+    await post(
+      'purchase',
+      0,
+      { ...draft, lines: [lines[0], { ...lines[1], variant: 'other' }] },
+      400,
+    )
+    await post('purchase', 9036, draft, 400)
+    await post('purchase', 0, { ...draft, lines: [] }, 400)
+    const stock = async () =>
+      (
+        await store
+          .prepare(
+            'SELECT on_hand_milli,stock_value_minor,last_purchase_cost_minor FROM inventory_items ORDER BY id',
+          )
+          .all()
+      ).results.map((x) => [
+        x.on_hand_milli,
+        x.stock_value_minor,
+        x.last_purchase_cost_minor,
+      ])
+    assert.deepEqual(await stock(), [
+      [5000, 9000, 3000],
+      [0, 0, 0],
+    ])
+    await post('purchase', 2000, draft)
+    await post('purchase', 2000, draft)
+    await post(
+      'purchase',
+      2000,
+      { ...draft, ref: ref(), number: ' p-88 ' },
+      409,
+    )
+    await post('purchase', 2000, { ...draft, lines: lines.slice(1) }, 409)
+    assert.deepEqual(await stock(), [
+      [7000, 15020, 3010],
+      [3000, 3015, 1005],
+    ])
+    assert.equal((await read()).balance, 4000)
+    assert.equal(
+      (await read()).suppliers.find((x) => x.id === party).balance,
+      10035,
+    )
+    await store
+      .prepare("UPDATE inventory_variants SET name='changed' WHERE id='v2'")
+      .run()
+    const invoices = (await history(party)).invoices
+    assert.equal(invoices.length, 2)
+    assert.equal(invoices[0].number, 'P-88')
+    assert.equal(invoices[0].lines[1].label, 'Large')
+    assert.equal(invoices[0].due, 7035)
+    assert.deepEqual((await history(party, invoices[0].seq)).invoices, [old])
+    console.log(
+      'PASS multi-line invoice, partial payment, history, immutable labels, duplicate, invalid and rollback',
+    )
+  }
   console.log(
     'PASS ledger, running balances, access, purchase rollback, duplicate payments, debt limits and valuation',
   )
@@ -88,7 +168,9 @@ module.exports.browser = async function (page, site, { pos }) {
     const payables = screen.getByRole('button', { name: /ديون علينا/ })
     assert.match(await payables.innerText(), /-30\b/)
     await payables.click()
-    const zeroBalance = screen.getByText('Zero balance supplier', { exact: false }).first()
+    const zeroBalance = screen
+      .getByText('Zero balance supplier', { exact: false })
+      .first()
     assert.equal(await zeroBalance.locator('bdi').innerText(), '0')
     await screen.getByRole('button', { name: 'إغلاق', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 844 })
@@ -156,15 +238,66 @@ module.exports.browser = async function (page, site, { pos }) {
       .getByText(/Supplier/)
       .first()
       .waitFor()
-    await screen.getByRole('button', { name: 'توريد بضاعة' }).last().click()
+    const supplierCard = screen
+      .getByText(/^Supplier ·/)
+      .first()
+      .locator('..')
+    await supplierCard.getByRole('button', { name: 'فاتورة شراء' }).click()
+    await screen.getByLabel('رقم فاتورة المورد').fill('AB-53')
     await screen.getByRole('combobox', { name: /الصنف/ }).selectOption('v')
     await screen.getByLabel('الكمية', { exact: true }).fill('2')
     await screen.getByLabel('تكلفة الوحدة').fill('5')
-    await screen.getByLabel(/المدفوع الآن/).fill('0')
+    await screen.getByRole('button', { name: 'إضافة صنف آخر' }).click()
+    await screen.getByRole('button', { name: 'حذف الصنف 2' }).click()
+    const finder = screen.getByLabel('بحث سريع')
+    await finder.fill('987654321')
+    await finder.press('Enter')
+    await screen.getByLabel('تكلفة الوحدة').last().fill('7.55')
+    await screen.getByRole('button', { name: 'آجل', exact: true }).click()
+    await screen.getByRole('button', { name: 'دفع كامل' }).click()
+    assert.equal(await screen.getByLabel(/المدفوع الآن/).inputValue(), '17.55')
+    await screen.getByLabel(/المدفوع الآن/).fill('22')
+    await screen.getByText('المدفوع أكبر من إجمالي الفاتورة.').waitFor()
+    await screen.getByLabel(/المدفوع الآن/).fill('10')
+    await finder.scrollIntoViewIfNeeded()
     await shot('purchase-phone')
-    await screen.getByRole('button', { name: 'حفظ', exact: true }).click()
+    await page.setViewportSize({ width: 1440, height: 950 })
+    await screen
+      .getByText('فاتورة شراء جديدة')
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await shot('purchase-desktop')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await screen
+      .getByRole('button', { name: 'حفظ وتوريد' })
+      .scrollIntoViewIfNeeded()
+    await shot('purchase-payment')
+    await screen.getByRole('button', { name: 'حفظ وتوريد' }).click()
     await screen.getByText('تم الحفظ', { exact: true }).waitFor()
-    assert.equal((await pos('accounts')).balance, 6550)
+    await screen.getByText('#AB-53', { exact: true }).click()
+    const opened = screen.locator('details[open]')
+    await opened.getByText(/Tea/).waitFor()
+    await opened.getByText(/Coffee/).waitFor()
+    await opened.getByText(/الآجل وقت الشراء/).waitFor()
+    await shot('purchase-history')
+    await screen.getByRole('button', { name: 'كل الموردين' }).click()
+    await supplierCard.getByRole('button', { name: 'سجل المشتريات' }).click()
+    await screen.getByText('#AB-53', { exact: true }).waitFor()
+    await page.setViewportSize({ width: 320, height: 720 })
+    await screen.getByText('#AB-53', { exact: true }).click()
+    await shot('purchase-history-small')
+    const updated = await pos('accounts')
+    assert.equal(updated.balance, 5550)
+    assert.equal(
+      updated.suppliers.find((s) => s.name === 'Supplier').balance,
+      3755,
+    )
+    assert.equal(
+      (await pos('state')).items.find((x) => x.barcode === '987654321').onHand,
+      5000,
+    )
+    console.log(
+      'PASS mobile multi-item purchase, barcode, total, payment, debt and supplier history',
+    )
     assert.equal(
       (await pos('state')).items.find((x) => x.variant === 'v').onHand,
       7000,
