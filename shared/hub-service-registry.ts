@@ -126,8 +126,8 @@ export const HUB_SERVICE_REGISTRY: readonly HubServiceDefinition[] = [
     category: 'business',
     compactGroup: 'commerce',
     productClass: 'business_dependent',
-    labelAr: 'دعيدر فلو (D Flow)',
-    labelEn: 'D Flow (POS & Inventory)',
+    labelAr: 'الحسابات (D Flow)',
+    labelEn: 'Accounts (D Flow)',
     taglineAr: 'إدارة المبيعات والمخازن ونقطة البيع للفروع والمحلات',
     taglineEn: 'Point of sale, invoices, and inventory management for retail shops',
     purposeAr: 'نظام مبيعات ومشتريات ومخزون وفواتير مصمم للمحلات التجارية والأنشطة اليومية بتشغيل مستقر على أجهزة Windows.',
@@ -915,8 +915,8 @@ export function resolveSmartServiceAction(
     const tab=tabs[svc.key]
     const direct=ctx.storeCount===1 && (tab || svc.key==='d_store')
     return {kind:'open_service',href:direct?`/${locale}/hub/dashboard?workspace=store${tab?'&tab='+tab:''}`:svc.route(locale),
-      labelAr:svc.key==='d_flow'?'فتح الكاشير':svc.key==='d_store'?'إدارة المتجر':'فتح الخدمة',
-      labelEn:svc.key==='d_flow'?'Open POS':svc.key==='d_store'?'Manage store':'Open service',isPrimary:true}
+      labelAr:svc.key==='d_flow'?'فتح الحسابات':svc.key==='d_store'?'إدارة المتجر':'فتح الخدمة',
+      labelEn:svc.key==='d_flow'?'Open accounts':svc.key==='d_store'?'Manage store':'Open service',isPrimary:true}
   }
 
   // Case 5: Incomplete / Integration Pending / Coming Soon -> Dedicated Service Details page

@@ -169,7 +169,7 @@ export function HubAuthHome({
                       <HubAppIcon app={isStore ? 'd_store' : 'd_flow'} favorite />
                       <div className="min-w-0">
                         <h3 className="text-lg font-bold text-[#081525] dark:text-white">
-                          {svc.system === 'flow' ? text('دعيدر فلو', 'Daidar Flow') : svc.title}
+                          {svc.system === 'flow' ? text('الحسابات', 'Accounts') : svc.title}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                           {isStore ? text('المتجر الإلكتروني', 'Online store') : svc.system === 'flow' ? <>{text('دعيدر فلو', 'Daidar Flow')} · <bdi dir="ltr">d_flow</bdi></> : formatPlan(svc.plan)}

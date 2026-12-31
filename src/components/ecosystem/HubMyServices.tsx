@@ -335,7 +335,7 @@ export function HubMyServices({
                   </span>
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-bold text-[#081525] dark:text-white truncate">{s.system==='flow'?text('دعيدر فلو','Daidar Flow'):s.title}</h3>
+                      <h3 className="text-base font-bold text-[#081525] dark:text-white truncate">{s.system==='flow'?text('الحسابات','Accounts'):s.title}</h3>
                       <StatusBadge label={formatStatus(s.status)} tone={getTone(s.status)} withDot />
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -365,7 +365,7 @@ export function HubMyServices({
                       <span>{text('معاينة', 'Preview')}</span>
                     </a>
                   )}
-                  {s.system==='flow' && s.status==='active' ? <a href={'/'+locale+'/hub/systems'} className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-300">{text('فتح الكاشير','Open POS')}<Arrow size={16}/></a> : isStore && s.can_access ? (
+                  {s.system==='flow' && s.status==='active' ? <a href={'/'+locale+'/hub/systems?tab=pos'} className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-bold text-slate-950 hover:bg-cyan-300">{text('فتح الكاشير','Open POS')}<Arrow size={16}/></a> : isStore && s.can_access ? (
                     <a
                       href={storeAccessHref}
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#08BCD4] hover:bg-[#4DD8E8] px-4 text-xs sm:text-sm font-bold text-[#081525]"

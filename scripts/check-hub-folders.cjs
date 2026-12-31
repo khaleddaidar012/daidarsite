@@ -118,7 +118,7 @@ module.exports = async function checkFolders(page, site, {hub,eco,api}) {
       else await destination.click()
       await page.waitForURL(home+(key==='d_store'?'/dashboard?workspace=store':'/systems'))
       if(key==='d_store')await main.getByText('إجمالي الطلبات',{exact:true}).first().waitFor()
-      else await page.getByRole('heading',{name:'نقطة البيع',exact:true}).waitFor()
+      else await page.locator('[data-flow-screen=overview] h1').filter({hasText:'الحسابات'}).waitFor()
       console.log('PASS direct launch',key,width)
       await page.goBack()
       await title('commerce').waitFor()

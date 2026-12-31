@@ -72,7 +72,7 @@ async function run(){
    return browserTest(process.env.HUB_FOLDERS_ONLY==='1'?'folders':'welcome',{hub,eco,store,api})
  }
  if(process.env.FLOW_PREVIEW_URL && process.env.HUB_SHELL_ONLY==='1')return browserTest('shell')
- if(process.env.FLOW_PREVIEW_URL && process.env.HUB_METRICS_ONLY!=='1')await browserTest()
+ if(process.env.FLOW_PREVIEW_URL && process.env.HUB_METRICS_ONLY!=='1' && !process.env.FLOW_BOOKS_ONLY)await browserTest()
  await api('hub/flow-profile',{})
  await api('hub/flow-profile',{})
  assert.equal((await hub.prepare('SELECT count(*) n FROM hub_users').first()).n,1)
@@ -156,6 +156,12 @@ async function run(){
  await pos('progress',{channel:'web',reference:cancel.orderId,from:'new',to:'cancelled'})
  assert.equal((await pos('state')).items[0].available,3000)
  console.log('PASS online checkout, reservation, collection, partial return and cancellation')
+ if(process.env.FLOW_BOOKS_ONLY==='1'){
+   const fixture={hub,eco,store,api,pos}
+   await require('./check-flow-books.cjs')(fixture)
+   if(process.env.FLOW_PREVIEW_URL)await browserTest('books',fixture)
+   return
+ }
  if(process.env.HUB_METRICS_ONLY==='1'){
    const fixture={hub,eco,store,api,pos}
    await require('./check-hub-metrics.cjs')(fixture)
@@ -279,11 +285,11 @@ run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>mf.dispose())
 async function browserTest(active=false,fixture){
  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright')
  const site=new URL(process.env.FLOW_PREVIEW_URL)
- if(!['welcome','folders','favorites','metrics'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
+ if(!['welcome','folders','favorites','metrics','books'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
  const browser=await chromium.launch({channel:'msedge',headless:true})
  try{
    async function isolatedPage(session=token){
-     const page=await browser.newPage({serviceWorkers:'block',hasTouch:['folders','favorites','metrics'].includes(active)})
+     const page=await browser.newPage({serviceWorkers:'block',hasTouch:['folders','favorites','metrics','books'].includes(active)})
      page.setDefaultTimeout(13000)
      await page.route('**/*',async route=>{
        const req=route.request(),url=new URL(req.url())
@@ -300,6 +306,7 @@ async function browserTest(active=false,fixture){
    }
    if(active==='favorites')return await require('./check-hub-favorites.cjs')(isolatedPage,site.origin,fixture)
    const page=await isolatedPage()
+   if(active==='books')return await require('./check-flow-books.cjs').browser(page,site.origin,fixture)
    if(active==='metrics')return await require('./check-hub-metrics.cjs').browser(page,site.origin,fixture)
    if(active==='folders')return await require('./check-hub-folders.cjs')(page,site.origin,fixture)
    if(active==='welcome')return await require('./check-hub-welcome.cjs')(page,site.origin,fixture)
@@ -455,12 +462,17 @@ async function browserTest(active=false,fixture){
      await page.waitForURL(/tab=orders/)
      await spaces.click()
      await sidebar.locator('[data-hub-popup=spaces] a[href$="/systems"]').click()
+     await page.locator('[data-flow-screen=overview]').getByRole('link',{name:/الكاشير/}).click()
      await page.getByRole('button',{name:'تأكيد البيع النقدي'}).waitFor()
      assert.equal(await page.evaluate(()=>window.navMarker),'persist')
      await page.goBack()
+     await page.waitForURL(/systems$/)
+     await page.goBack()
      await page.waitForURL(/tab=orders/)
      await page.goForward()
-     await page.waitForURL(/systems/)
+     await page.waitForURL(/systems$/)
+     await page.goForward()
+     await page.waitForURL(/tab=pos/)
      assert.equal(await page.evaluate(()=>window.navMarker),'persist')
      console.log('PASS single shell and history without document reload')
      await page.getByRole('button',{name:'تأكيد البيع النقدي'}).click()
@@ -502,12 +514,12 @@ async function browserTest(active=false,fixture){
      await page.locator('summary').filter({hasText:'إدارة الورديات'}).click()
      await page.getByText('Morning',{exact:true}).first().waitFor()
      const inventory=page.locator('details').filter({hasText:'المخازن والجرد'})
-     await inventory.locator('summary').click()
-     await inventory.getByRole('button',{name:'جرد وتنبيه'}).first().click()
+     await page.locator('[data-flow-screen=pos]').getByRole('link',{name:'المخزون'}).click()
+     await inventory.getByRole('button',{name:'تعديل الكمية والتنبيه'}).first().click()
      await inventory.getByLabel(/حد تنبيه المتاح/).fill('3')
      await inventory.getByRole('button',{name:'حفظ حد التنبيه'}).click()
      await inventory.getByText(/تنبيهات النواقص/).first().waitFor()
-     await inventory.getByRole('button',{name:'جرد وتنبيه'}).first().click()
+     await inventory.getByRole('button',{name:'تعديل الكمية والتنبيه'}).first().click()
      await inventory.getByLabel(/الكمية الفعلية/).fill('1')
      await inventory.getByLabel(/سبب فرق الجرد/).fill('Counting test')
      await inventory.getByRole('button',{name:'مراجعة الجرد'}).click()
@@ -516,7 +528,7 @@ async function browserTest(active=false,fixture){
      console.log('PASS schedule after reload, warehouse UI, alert and counted movement')
      console.log('PASS shift editor, password control, receipt sizes and isolated print document')
      await page.setViewportSize({width:390,height:844})
-     await page.goto(site.origin+'/en/hub/systems',{waitUntil:'domcontentloaded',timeout:45000})
+     await page.goto(site.origin+'/en/hub/systems?tab=pos',{waitUntil:'domcontentloaded',timeout:45000})
      await page.getByRole('button',{name:'Open shift'}).waitFor()
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
      await page.goto(site.origin+'/ar/hub/stores?view=store_owner',{waitUntil:'domcontentloaded',timeout:45000})

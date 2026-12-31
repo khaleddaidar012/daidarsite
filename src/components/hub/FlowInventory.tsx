@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Warehouse, ChevronDown, AlertTriangle } from 'lucide-react'
 
 export type InventoryItem = {
+  stockValue: number
   variant: string
   name: string
   label: string
@@ -92,7 +93,10 @@ export function Inventory({
     i &&
     (!fresh || fresh.revision !== i.revision || fresh.threshold !== i.threshold)
   return (
-    <details className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+    <details
+      open
+      className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900"
+    >
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 font-bold [&::-webkit-details-marker]:hidden">
         <Warehouse size={20} className="text-cyan-600" />
         {t('المخازن والجرد', 'Inventory & counts')}
@@ -107,8 +111,8 @@ export function Inventory({
         )}
         <ChevronDown size={16} className="ms-auto group-open:rotate-180" />
       </summary>
-      <div className="mt-5 space-y-4">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="mt-3 space-y-3 sm:mt-5 sm:space-y-4">
+        <div className="grid grid-cols-4 gap-1 sm:gap-2">
           {(['all', 'ok', 'low', 'out'] as const).map((k) => (
             <button
               key={k}
@@ -118,19 +122,23 @@ export function Inventory({
                 more(30)
               }}
               className={
-                'rounded-xl border p-3 text-start ' +
+                'rounded-xl border px-0.5 py-2 text-center text-[11px] sm:p-3 sm:text-start sm:text-sm ' +
                 (filter === k
                   ? 'border-cyan-500 bg-cyan-50 text-slate-950'
                   : 'dark:border-slate-700')
               }
             >
               {labels[k]}
-              <strong className="mt-1 block text-xl">{totals[k]}</strong>
+              <strong className="mt-1 block text-lg sm:text-xl">
+                {totals[k]}
+              </strong>
             </button>
           ))}
         </div>
         <input
           className={field}
+          type="search"
+          aria-label={t('بحث المخزون', 'Search stock')}
           placeholder={t(
             'بحث المخزن بالاسم أو الباركود',
             'Search inventory or scan barcode',
@@ -172,7 +180,7 @@ export function Inventory({
                     })
                   }}
                 >
-                  <label className="grow">
+                  <label className="min-w-0 grow">
                     {t(
                       'حد تنبيه المتاح لهذا الصنف في كل الفروع',
                       'Available stock alert across all branches',
@@ -289,10 +297,10 @@ export function Inventory({
         )}
         {visible.slice(0, limit).map((item) => (
           <div
-            className="flex flex-wrap items-center gap-3 border-t py-3 dark:border-slate-700"
+            className="grid grid-cols-4 items-center gap-2 rounded-xl border p-3 sm:flex sm:flex-wrap sm:gap-3 dark:border-slate-700"
             key={item.variant}
           >
-            <div className="min-w-36 flex-1 break-words">
+            <div className="col-span-4 min-w-0 flex-1 break-words sm:min-w-36">
               <strong>
                 {item.name} {item.label}
               </strong>
@@ -306,14 +314,17 @@ export function Inventory({
               [t('المتاح', 'Available'), item.available],
               [t('حد التنبيه', 'Threshold'), item.threshold],
             ].map(([k, v]) => (
-              <div key={k} className="min-w-14 text-center text-xs">
+              <div
+                key={k}
+                className="rounded-lg bg-slate-50 py-2 text-center text-[11px] sm:min-w-14 sm:bg-transparent sm:text-xs dark:bg-slate-800"
+              >
                 {k}
                 <b className="block text-base">{Number(v) / 1000}</b>
               </div>
             ))}
             <span
               className={
-                'rounded-lg px-2 py-1 text-xs ' +
+                'col-span-2 text-center rounded-lg px-2 py-1 text-xs ' +
                 {
                   ok: 'bg-emerald-50 text-emerald-800',
                   out: 'bg-red-50 text-red-800',
@@ -325,7 +336,7 @@ export function Inventory({
             </span>
             <button
               disabled={busy}
-              className="rounded-xl border px-3 py-2 font-bold"
+              className="col-span-2 min-h-11 rounded-xl border border-cyan-200 bg-cyan-50 px-2 py-2 text-xs font-bold text-cyan-950 sm:px-3 sm:text-sm"
               onClick={(e) => {
                 edit(item)
                 e.currentTarget
@@ -333,7 +344,7 @@ export function Inventory({
                   ?.scrollIntoView({ block: 'start' })
               }}
             >
-              {t('جرد وتنبيه', 'Count & alert')}
+              {t('تعديل الكمية والتنبيه', 'Edit stock & alert')}
             </button>
           </div>
         ))}

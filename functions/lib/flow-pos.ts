@@ -1,3 +1,4 @@
+import {accounts} from './flow-accounts'
 import {manageStock} from './flow-inventory'
 import {schedule,windowDay} from './flow-schedule'
 import { flowReport } from './flow-report'
@@ -24,6 +25,7 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   if(b.action==='report')return flowReport(env,link,b)
   if(['inbox','invoice','collect','progress','refund'].includes(String(b.action)))return flowOrders(env,user,link,b)
   const db=env.ECOSYSTEM_STORE_DB!,store=link.store_id
+  if(b.action==='accounts')return accounts(env,user,store,link.warehouse_id,b)
   const bad=(error='invalid',status=400)=>json({error},status)
   const scope=[store,link.id,user]
   const where='store_id=? AND link=? AND actor=?'

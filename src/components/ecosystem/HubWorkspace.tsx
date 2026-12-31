@@ -325,8 +325,8 @@ function Workspace({
       subEn: 'Zero-commission e-commerce platform',
     },
     systems: {
-      ar: 'دعيدر فلو · D Flow',
-      en: 'Daidar Flow · D Flow',
+      ar: 'الحسابات',
+      en: 'Accounts',
       subAr: 'أنظمة المبيعات والمخزون والفواتير',
       subEn: 'POS, inventory, and invoicing systems',
     },
@@ -456,6 +456,7 @@ function Workspace({
 
   const handleToggleLanguage = () => {
     const targetLocale = ar ? 'en' : 'ar';
+    if(flow && nav.tab!=='overview'){router.push('/'+targetLocale+'/hub/systems?tab='+(nav.tab==='store-stock'?'inventory&from=store':nav.tab));return}
     if(inStore){router.push('/'+targetLocale+'/hub/dashboard?workspace=store&tab='+nav.tab);return}
     const qs = typeof window !== 'undefined' ? window.location.search + window.location.hash : '';
     const target = `/${targetLocale}/hub${section === 'home' ? '' : '/' + section}${qs}`;
@@ -485,7 +486,7 @@ function Workspace({
   const title = section==='home' ? text('الرئيسية','Home') : connections ? centerLabel :
     section==='subscriptions' ? billing : inStore && storeShell ? storeShell.pageTitle : text(activeMeta.ar,activeMeta.en)
   const storeName = owned?.title || text('متجري','D Store')
-  const flowLabel = text('دعيدر فلو','Daidar Flow')
+  const flowLabel = text('الحسابات','Accounts')
   return (
     <CustomerShell
       ar={ar} dark={theme==='dark'} title={title} user={account!.user.name?.trim() || text('حسابي','My account')}
@@ -543,7 +544,7 @@ function Workspace({
               dashboardHref={href('dashboard')}
               servicesHref={href('services')}
               subscriptionsHref={href('subscriptions')}
-              systemsHref={href('systems')}
+              systemsHref={href('systems')+'?tab=pos'}
               partnersHref={href('partners')}
               otherServicesHref={href('other-services')}
               searchQuery={hubSearch}
@@ -681,7 +682,7 @@ function Workspace({
             />
           ))}
 
-        {account?.services.some(s=>s.system==='flow' && s.status==='active') ? (section==='systems'||visited.flow)&&<div hidden={section!=='systems'}><WebPOS ar={ar} key={account.user.id}/></div> : section==='systems' && (
+        {account?.services.some(s=>s.system==='flow' && s.status==='active') ? (section==='systems'||visited.flow)&&<div hidden={section!=='systems'}><WebPOS tab={flow?nav.tab:undefined} store={owned?.id} ar={ar} key={account.user.id}/></div> : section==='systems' && (
           <HubSystemsLanding
             locale={locale}
             authenticated={isAuthenticated}
@@ -987,7 +988,7 @@ function Workspace({
         </footer>
       </div>
 
-      {section !== 'admin' && !inStore && (
+      {section !== 'admin' && !inStore && !flow && (
         <FloatingWhatsAppButton
           scope="hub"
           ar={ar}

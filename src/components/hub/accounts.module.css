@@ -1,0 +1,360 @@
+.root {
+  --edge: #dce7f1;
+  --surface: #fff;
+  --sub: #536b84;
+  --ink: #0d253c;
+  --tint: #f5f9fc;
+  --green: #007754;
+  --red: #c32941;
+  color: var(--ink);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+:global(.dark) .root {
+  --edge: #30455b;
+  --surface: #101f30;
+  --sub: #b0c3d7;
+  --ink: #f1f6fc;
+  --tint: #1c3144;
+  --green: #53e2b7;
+  --red: #ff95a5;
+}
+.cards {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.cards > *,
+.box {
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 2px 3px #04192b04;
+}
+.cards > * {
+  text-align: start;
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  gap: 16px;
+  transition: border-color 0.18s;
+}
+.cards > :first-child {
+  color: white;
+  background: linear-gradient(120deg, #123d54, #071c30);
+  border-color: #123d54;
+}
+.cards > :hover,
+.cards > [aria-pressed='true'] {
+  border-color: #07b8ce;
+}
+.cards > * > div,
+.cards footer,
+.box h2,
+.box header,
+.buttons,
+.buttons button,
+.today,
+.person,
+.source {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.cards > * > div {
+  font-weight: 700;
+}
+.cards i {
+  display: grid;
+  place-items: center;
+  background: #0abcca18;
+  color: #018d9b;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.cards > :first-child i {
+  color: #57ebfa;
+}
+.cards > :nth-child(2) i,
+.in {
+  color: var(--green);
+}
+.cards > :nth-child(3) i,
+.out {
+  color: var(--red);
+}
+.cards > :nth-child(3) i {
+  background: #ee294815;
+}
+.cards strong {
+  font-size: clamp(20px, 2vw, 29px);
+  line-height: 1.2;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.cards small {
+  font-size: 13px;
+  font-weight: 500;
+}
+.cards footer {
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--sub);
+  width: 100%;
+  margin-top: auto;
+}
+.cards > :first-child footer {
+  color: #cef5ff;
+}
+.box {
+  scroll-margin-top: 60px;
+  overflow: hidden;
+}
+.box header,
+.person {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 17px 21px;
+}
+.box h2 {
+  font-size: 18px;
+  font-weight: 750;
+}
+.today {
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--sub);
+  gap: 14px;
+}
+.today > span {
+  font-weight: 700;
+}
+.labels,
+.row summary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 1fr 1fr;
+  gap: 12px;
+  padding: 15px 21px;
+  border-top: 1px solid var(--edge);
+}
+.labels,
+.row summary > div:first-child small,
+.after,
+.row > div {
+  font-size: 12px;
+  color: var(--sub);
+}
+.labels {
+  background: var(--tint);
+  padding-block: 11px;
+}
+.row summary {
+  cursor: pointer;
+  list-style: none;
+}
+.row summary::-webkit-details-marker {
+  display: none;
+}
+.row summary > div:first-child small {
+  display: block;
+  margin-top: 3px;
+}
+.row summary:hover,
+.row[open] {
+  background: var(--tint);
+}
+.row > div {
+  padding: 0 21px 14px;
+}
+.row > div small {
+  display: block;
+}
+.source {
+  justify-self: start;
+  background: var(--tint);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.after {
+  display: none;
+}
+.buttons {
+  flex-wrap: wrap;
+}
+.buttons button,
+.box header button {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  min-height: 44px;
+  padding: 9px 14px;
+  justify-content: center;
+  font-weight: 650;
+}
+.buttons button:hover,
+.box header button:hover {
+  border-color: #07b8ce;
+}
+.body {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border-top: 1px solid var(--edge);
+}
+.body label,
+.body h3 {
+  font-weight: 650;
+  min-width: 0;
+}
+.body input,
+.body select {
+  width: 100%;
+  display: block;
+  margin-top: 6px;
+  background: var(--tint);
+  border: 1px solid var(--edge);
+  padding: 10px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.body button[type='submit'] {
+  background: #08c3d7;
+  color: #071c30;
+  padding-inline: 24px;
+}
+.person {
+  border-top: 1px solid var(--edge);
+  padding: 14px 0 0;
+}
+.more {
+  width: 100%;
+  padding: 15px;
+  border-top: 1px solid var(--edge);
+}
+@media (max-width: 960px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+@media (max-width: 640px) {
+  .root {
+    gap: 12px;
+  }
+  .cards > * {
+    gap: 12px;
+    padding: 13px;
+    border-radius: 15px;
+  }
+  .cards > * > div {
+    font-size: 13px;
+    gap: 7px;
+  }
+  .cards footer,
+  .cards small {
+    font-size: 12px;
+  }
+  .cards i {
+    height: 28px;
+    width: 28px;
+    border-radius: 9px;
+  }
+  .cards strong {
+    font-size: clamp(17px, 5.3vw, 23px);
+  }
+  .buttons {
+    gap: 6px;
+    align-items: stretch;
+  }
+  .buttons button {
+    padding: 6px 4px;
+    flex: 1;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .buttons button svg {
+    flex-shrink: 0;
+  }
+  .row summary {
+    font-size: 13px;
+  }
+  .row summary > div:last-child {
+    justify-self: end;
+  }
+  .box header,
+  .body {
+    padding: 14px;
+  }
+  .labels {
+    display: none;
+  }
+  .row summary {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 8px;
+    padding: 14px;
+  }
+  .row summary > div:first-child {
+    display: contents;
+  }
+  .row summary > div:first-child b {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .row summary > div:first-child small {
+    grid-row: 3;
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .row summary > b {
+    grid-row: 1;
+    grid-column: 2;
+    text-align: end;
+    font-size: 16px;
+  }
+  .row summary > div:last-child {
+    font-size: 12px;
+    text-align: end;
+  }
+  .source {
+    padding: 3px 7px;
+    gap: 5px;
+  }
+  .after {
+    display: inline;
+  }
+  .today {
+    font-size: 12px;
+    gap: 6px;
+  }
+}
+@media (max-width: 420px) {
+  .buttons button svg {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .cards > * {
+    padding: 10px;
+  }
+  .cards footer {
+    gap: 2px;
+  }
+  .cards i {
+    width: 22px;
+    height: 24px;
+  }
+  .cards > * > div {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .buttons button {
+    font-size: 11px;
+  }
+}

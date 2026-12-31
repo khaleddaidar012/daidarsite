@@ -17,6 +17,7 @@ import {
   ReceiptText,
   PackagePlus,
 } from 'lucide-react'
+import Accounts from './Accounts'
 import FlowConnections from './FlowConnections'
 
 type Link = {
@@ -85,7 +86,17 @@ const card =
   'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:bg-slate-900 dark:border-slate-700'
 const primary =
   'inline-flex justify-center items-center gap-2 rounded-xl bg-cyan-400 px-5 py-3 font-bold text-slate-950 hover:bg-cyan-300 disabled:opacity-50'
-export default function WebPOS({ ar }: { ar: boolean }) {
+export default function WebPOS({
+  ar,
+  tab,
+  store,
+}: {
+  ar: boolean
+  tab?: string
+  store?: string
+}) {
+  const base = '/' + (ar ? 'ar' : 'en') + '/hub/systems'
+  const screen = tab === 'store-stock' ? 'inventory' : tab || 'overview'
   const t = (a: string, b: string) => (ar ? a : b)
   const money = (x: number) => (x / 100).toFixed(2) + t(' ج.م', ' EGP')
   const [links, setLinks] = useState<Link[]>([]),
@@ -108,6 +119,7 @@ export default function WebPOS({ ar }: { ar: boolean }) {
   const [receipt, setReceipt] = useState<Receipt>(),
     [adding, setAdding] = useState(false),
     [closing, setClosing] = useState(false)
+  const [newItem, setNewItem] = useState(false)
   const [choice, choose] = useState('')
   const [width, setWidth] = useState(58)
   const printKey = 'flow-paper-' + id
@@ -232,7 +244,10 @@ export default function WebPOS({ ar }: { ar: boolean }) {
   async function load(next = id, expectedRevision?: string) {
     const data = await api('hub/flow-connections')
     const list: Link[] = data.history.filter((x: Link) => !x.closed_at)
-    const link = list.find((x) => x.id === next) || list[0]
+    const link =
+      list.find((x) => x.id === next) ||
+      list.find((x) => x.store_id === store) ||
+      list[0]
     setLinks(list)
     setWarehouses(data.warehouses)
     select(link?.id || '')
@@ -266,8 +281,19 @@ export default function WebPOS({ ar }: { ar: boolean }) {
     setChoices(options.choices)
   }
   useEffect(() => {
-    void run(() => load())
-  }, [])
+    if (tab)
+      void run(() =>
+        load(
+          tab === 'store-stock' &&
+            store &&
+            branch?.store_id !== store &&
+            !cart.length &&
+            !pending
+            ? ''
+            : id,
+        ),
+      )
+  }, [tab])
   function adjust(item: Stock, delta: number) {
     const qty = (cart.find((l) => l.variant === item.variant)?.qty || 0) + delta
     if (qty > item.available)
@@ -344,23 +370,196 @@ export default function WebPOS({ ar }: { ar: boolean }) {
     ) || []
   const productsUrl =
     '/' + (ar ? 'ar' : 'en') + '/hub/stores?view=store_owner&tab=products'
+  const openingForm = branch && (
+    <form
+      key={id}
+      className="grid gap-3 rounded-xl bg-slate-100 p-4 dark:bg-slate-800"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const data = new FormData(e.currentTarget)
+        void run(async () => {
+          let product = data.get('product')
+          if (!product) {
+            const r = await api('store/products', {
+              store_id: branch.store_id,
+              name: String(data.get('name')).trim(),
+              price: Number(data.get('price')),
+              images: [],
+              dedupe: true,
+            })
+            product = r.product.id
+          }
+          try {
+            await api('hub/flow-setup', {
+              id,
+              action: 'opening',
+              product,
+              qty: Number(data.get('qty')),
+              cost: Math.round(Number(data.get('cost')) * 100),
+              barcode: data.get('barcode'),
+            })
+          } finally {
+            await load()
+          }
+          setAdding(false)
+        })
+      }}
+    >
+      <strong>{t('الرصيد الافتتاحي للصنف', 'Opening stock')}</strong>
+      {choices.length > 0 && (
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={newItem}
+            onChange={(e) => setNewItem(e.target.checked)}
+          />
+          {t(
+            'إضافة منتج جديد بدلًا من ربط منتج موجود',
+            'Create a new product instead of linking an existing one',
+          )}
+        </label>
+      )}
+      {choices.length > 0 && !newItem ? (
+        <label>
+          {t('اختر منتجًا من متجري', 'Choose a store product')}
+          <select className={field} name="product">
+            {choices.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.price}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <>
+          <p>
+            {t(
+              'هيتم نشر المنتج في متجري وتفعيل تتبّع المخزون بالكميات اللي هتدخلها.',
+              'Publishes the product to your store and enables stock tracking.',
+            )}
+          </p>
+          <input
+            className={field}
+            name="name"
+            placeholder={t('اسم الصنف', 'Product name')}
+            required
+            pattern=".*\S.*"
+            maxLength={200}
+          />
+          <label>
+            {t('سعر البيع', 'Sale price')}
+            <input
+              name="price"
+              className={field}
+              type="number"
+              step="0.01"
+              min="0.01"
+              required
+            />
+          </label>
+        </>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <label>
+          {t('عدد القطع', 'Pieces')}
+          <input
+            className={field}
+            type="number"
+            min="1"
+            max="1000000"
+            required
+            name="qty"
+          />
+        </label>
+        <label>
+          {t('تكلفة القطعة', 'Unit cost')}
+          <input
+            className={field}
+            type="number"
+            step="0.01"
+            min="0"
+            required
+            name="cost"
+          />
+        </label>
+      </div>
+      <input
+        name="barcode"
+        maxLength={100}
+        className={field}
+        placeholder={t('باركود اختياري', 'Optional barcode')}
+      />
+      <button disabled={busy} className={primary}>
+        {choices.length && !newItem
+          ? t('تفعيل التتبّع وحفظ الرصيد', 'Track and save stock')
+          : t('نشر المنتج وحفظ الرصيد', 'Publish and save stock')}
+      </button>
+      <a href={productsUrl} className="underline">
+        {t('إدارة المنتجات في متجري', 'Manage store products')}
+      </a>
+    </form>
+  )
+  const pos = screen === 'pos' || !!pending
+  const inventory = screen === 'inventory' && !pending
+  const home = screen === 'overview' && !pending
   return (
-    <div className="space-y-4 text-sm">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-bl from-sky-900 to-slate-950 p-5 text-white">
+    <div
+      className="space-y-4 text-sm max-sm:[&_input]:text-base max-sm:[&_select]:text-base"
+      data-flow-screen={pos ? 'pos' : screen}
+    >
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 font-bold text-cyan-200">
+          <div className="flex items-center gap-2 text-xs font-bold text-sky-700 dark:text-cyan-300">
             <Store size={18} />
-            {t('دعيدر فلو', 'Daidar Flow')} · {branch?.branch}
+            {home ? (
+              t('دعيدر فلو', 'Daidar Flow')
+            ) : (
+              <a href={base} className="underline">
+                {t('الحسابات', 'Accounts')}
+              </a>
+            )}{' '}
+            {branch && ' · ' + branch.branch}
           </div>
-          <h1 className="mt-2 text-2xl font-black">
-            {t('نقطة البيع', 'Point of sale')}
+          <h1
+            className={
+              home
+                ? 'sr-only md:not-sr-only md:mt-2 md:text-2xl md:font-black'
+                : 'mt-2 text-xl font-black sm:text-2xl'
+            }
+          >
+            {pos
+              ? t('نقطة البيع', 'Point of sale')
+              : inventory
+                ? t('إدارة المخزون', 'Manage inventory')
+                : home
+                  ? t('الحسابات', 'Accounts')
+                  : t('الإعدادات', 'Settings')}
           </h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center flex-wrap gap-2 max-sm:w-full max-sm:gap-1 max-sm:[&>a]:flex-1 max-sm:[&>a]:whitespace-nowrap max-sm:[&>a]:px-2 max-sm:[&>a]:text-center max-sm:[&>a]:text-[13px]">
+          {!pos && (
+            <a href={base + '?tab=pos'} className={primary}>
+              <Barcode size={17} />
+              {t('الكاشير', 'Cashier')} {cart.length || ''}
+            </a>
+          )}
+          {!inventory && !pending && (
+            <a
+              href={base + '?tab=inventory'}
+              className="rounded-xl border p-3 font-bold"
+            >
+              {t('المخزون', 'Inventory')}
+            </a>
+          )}
+          {screen !== 'settings' && !pending && (
+            <a href={base + '?tab=settings'} className="rounded-xl border p-3">
+              {t('الإعدادات', 'Settings')}
+            </a>
+          )}
           {links.length > 1 && (
             <select
               aria-label={t('الفرع', 'Branch')}
-              className="rounded-lg bg-slate-800 p-2"
+              className="max-w-full rounded-lg bg-slate-800 p-2 text-white"
               value={id}
               disabled={busy || !!pending || !!cart.length}
               onChange={(e) => void run(() => load(e.target.value))}
@@ -372,9 +571,9 @@ export default function WebPOS({ ar }: { ar: boolean }) {
               ))}
             </select>
           )}
-          {open && (
+          {pos && open && (
             <button
-              className="rounded-xl bg-white/10 px-4 py-3"
+              className="rounded-xl border px-4 py-3"
               disabled={busy || !!pending || !!cart.length}
               onClick={() => setClosing(!closing)}
             >
@@ -451,562 +650,515 @@ export default function WebPOS({ ar }: { ar: boolean }) {
       )}
       {branch?.warehouse_id && till && (
         <>
-          <Inventory
-            key={id}
-            version={stockVersion}
-            items={till.items}
-            history={till.adjustments}
-            warehouse={
-              warehouses.find((w) => w.id === branch.warehouse_id)?.name ||
-              branch.branch
-            }
-            t={t}
-            busy={busy || !!pending}
-            error={panel === 'stock' ? error : ''}
-            notice={panel === 'stock' ? info : ''}
-            save={(payload) =>
-              run(async () => {
-                setPanel('stock')
-                await api('hub/flow-pos', { id, ...payload })
-                await load()
-                updateStock((v) => v + 1)
-                setInfo(
-                  payload.action === 'count'
-                    ? t('تم تسجيل فرق الجرد', 'Count recorded')
-                    : t('تم حفظ حد التنبيه', 'Alert saved'),
-                )
-              })
-            }
-          />
-          <div className="grid items-start gap-3 lg:grid-cols-2">
-            <ShiftManager
+          {home && (
+            <Accounts
               key={id}
-              data={till}
-              active={open ? till.shift?.plan_id : undefined}
-              feedback={panel === 'shift' ? error : ''}
-              busy={busy || !!pending}
+              id={id}
+              base={base}
+              items={till.items}
               t={t}
-              save={(payload) =>
-                run(async () => {
-                  setPanel('shift')
-                  const saved = await api('hub/flow-pos', { id, ...payload })
-                  await load(id, saved.revision)
-                  setInfo(t('تم تحديث جدول الورديات', 'Schedule updated'))
-                })
-              }
+              busy={busy}
+              api={api}
+              reload={load}
             />
-            <PaperSettings
-              width={width}
-              t={t}
-              setWidth={(n) => {
-                setWidth(n)
-                try {
-                  localStorage.setItem(printKey, String(n))
-                } catch {
-                  setError(
-                    t('تعذر حفظ المقاس على الجهاز', 'Unable to save locally'),
-                  )
-                }
-              }}
-            />
-          </div>
-          {pending ? (
-            <button
-              disabled={busy}
-              className={primary}
-              onClick={() => void run(sell)}
-            >
+          )}
+          {tab === 'store-stock' && store && branch.store_id !== store ? (
+            <p role="alert">
               {t(
-                'تحقق من البيع المعلّق وأعد المحاولة بنفس الفاتورة',
-                'Retry pending sale with same reference',
+                'اختار فرعًا مرتبطًا بمتجرك أو اربط المتجر من الإعدادات.',
+                'Select a branch linked to this store or link it from settings.',
               )}
-            </button>
+            </p>
           ) : (
-            <>
-              {(!open || closing) && (
-                <form
-                  key={String(closing)}
-                  className={card + ' flex flex-wrap items-end gap-3'}
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    const password = new FormData(e.currentTarget).get(
-                      'shiftPassword',
-                    )
-                    const amount = Math.round(
-                      Number(new FormData(e.currentTarget).get('amount')) * 100,
-                    )
-                    void run(async () => {
-                      const r = await api('hub/flow-pos', {
-                        id,
-                        plan: plan?.id,
-                        password,
-                        action: closing ? 'close' : 'open',
-                        amount,
-                        shift: till.shift?.id,
-                      })
-                      if (closing)
-                        setInfo(
-                          t('فرق الدرج ', 'Drawer difference ') +
-                            money(amount - r.expected),
-                        )
-                      setClosing(false)
-                      await load()
-                    })
-                  }}
-                >
-                  {!closing && (
-                    <div className="w-full rounded-xl bg-cyan-50 p-3 text-sm text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100">
-                      <strong>
-                        {t(
-                          'ابدأ البيع بفتح الوردية',
-                          'Open a shift to start selling',
-                        )}
-                      </strong>
-                      <p>
-                        {t(
-                          'اكتب النقدية الموجودة في الدرج فقط. لو الدرج فاضي سيبها صفر، وبعد الفتح اختار صنف أو امسح الباركود.',
-                          'Enter the cash already in the drawer, or leave zero. Then select a product or scan its barcode.',
-                        )}
-                      </p>
-                    </div>
-                  )}
-                  {!open && till.plans.length > 0 && (
-                    <label className="min-w-44 flex-1">
-                      {t('الوردية', 'Shift')}
-                      <select
-                        className={field}
-                        value={choice}
-                        onChange={(e) => choose(e.target.value)}
-                      >
-                        {till.plans.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} · {p.start} – {p.end}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {(closing ? plan?.lockClose : plan?.lockOpen) && (
-                    <label className="min-w-44 flex-1">
-                      {t('كلمة مرور الوردية', 'Shift password')}
-                      <input
-                        className={field}
-                        key={plan?.id}
-                        name="shiftPassword"
-                        type="password"
-                        autoComplete="off"
-                        required
-                        maxLength={128}
-                      />
-                    </label>
-                  )}
-                  <label className="flex-1 space-y-2 min-w-44">
+            inventory && (
+              <>
+                <div className="flex flex-wrap gap-3 items-center justify-between">
+                  <div>
                     <strong>
-                      {closing
-                        ? t('النقدية الفعلية عند الإقفال', 'Cash counted')
-                        : t('رصيد الدرج عند البداية', 'Opening cash')}
-                    </strong>
-                    <input
-                      name="amount"
-                      defaultValue={closing ? undefined : 0}
-                      className={field}
-                      type="number"
-                      required
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                    />
-                  </label>
-                  <button className={primary} disabled={busy}>
-                    {closing
-                      ? t('تأكيد الإقفال', 'Confirm close')
-                      : t('فتح الوردية', 'Open shift')}
-                  </button>
-                </form>
-              )}
-
-              {open && !closing && (
-                <div
-                  className={
-                    card + ' flex flex-wrap items-center justify-between gap-2'
-                  }
-                >
-                  <strong className="text-emerald-700 dark:text-emerald-300">
-                    {t('● الوردية مفتوحة', '● Shift open')}{' '}
-                    {till.shift?.plan_name}{' '}
-                    {plan && (
+                      {t('إجمالي المخزون', 'Total inventory')} ·{' '}
                       <bdi>
-                        {plan.start} – {plan.end}
+                        {money(
+                          till.items.reduce((n, i) => n + i.stockValue, 0),
+                        )}
                       </bdi>
-                    )}
-                  </strong>
-                  <span>
-                    {t('رصيد الدرج المتوقع', 'Expected cash')} ·{' '}
-                    {money(till.shift!.balance)}
-                  </span>
-                </div>
-              )}
-              <div className="grid items-start gap-4 lg:grid-cols-[1fr_340px]">
-                <section className={card + ' min-w-0 space-y-4'}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-lg font-black">
-                      {t('الأصناف', 'Products')} · {till.items.length}
-                    </h2>
+                    </strong>{' '}
+                    {t('بالتكلفة', 'at cost')}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:grow max-sm:[&>*]:px-2 max-sm:[&>*]:text-center max-sm:[&>*]:text-xs">
                     <button
-                      className="flex items-center gap-2 font-bold text-sky-700 dark:text-cyan-300"
+                      className={primary}
+                      disabled={busy}
                       onClick={() => setAdding(!adding)}
                     >
-                      <PackagePlus size={18} />
-                      {t('إضافة صنف', 'Add product')}
+                      <PackagePlus size={17} />
+                      {adding
+                        ? t('إغلاق الإضافة', 'Cancel')
+                        : t('إضافة صنف', 'Add product')}
                     </button>
+                    <a href={productsUrl} className="rounded-xl border p-3">
+                      {t('تعديل المنتجات والأسعار', 'Edit products & prices')}
+                    </a>
                   </div>
-                  {(adding || !till.items.length) && (
-                    <form
-                      className="grid gap-3 rounded-xl bg-slate-100 p-4 dark:bg-slate-800"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        const data = new FormData(e.currentTarget)
-                        void run(async () => {
-                          let product = data.get('product')
-                          if (!product) {
-                            const r = await api('store/products', {
-                              store_id: branch.store_id,
-                              name: String(data.get('name')).trim(),
-                              price: Number(data.get('price')),
-                              images: [],
-                              dedupe: true,
-                            })
-                            product = r.product.id
-                          }
-                          try {
-                            await api('hub/flow-setup', {
-                              id,
-                              action: 'opening',
-                              product,
-                              qty: Number(data.get('qty')),
-                              cost: Math.round(Number(data.get('cost')) * 100),
-                              barcode: data.get('barcode'),
-                            })
-                          } finally {
-                            await load()
-                          }
-                          setAdding(false)
-                        })
-                      }}
-                    >
-                      <strong>
-                        {t('الرصيد الافتتاحي للصنف', 'Opening stock')}
-                      </strong>
-                      {choices.length > 0 ? (
-                        <label>
-                          {t('اختر منتجًا من متجري', 'Choose a store product')}
-                          <select className={field} name="product">
-                            {choices.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} · {p.price}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      ) : (
-                        <>
-                          <p>
-                            {t(
-                              'هيتم نشر المنتج في متجري وتفعيل تتبّع المخزون بالكميات اللي هتدخلها.',
-                              'Publishes the product to your store and enables stock tracking.',
-                            )}
-                          </p>
-                          <input
-                            className={field}
-                            name="name"
-                            placeholder={t('اسم الصنف', 'Product name')}
-                            required
-                            pattern=".*\S.*"
-                            maxLength={200}
-                          />
-                          <label>
-                            {t('سعر البيع', 'Sale price')}
-                            <input
-                              name="price"
-                              className={field}
-                              type="number"
-                              step="0.01"
-                              min="0.01"
-                              required
-                            />
-                          </label>
-                        </>
-                      )}
-                      <div className="grid grid-cols-2 gap-3">
-                        <label>
-                          {t('عدد القطع', 'Pieces')}
-                          <input
-                            className={field}
-                            type="number"
-                            min="1"
-                            max="1000000"
-                            required
-                            name="qty"
-                          />
-                        </label>
-                        <label>
-                          {t('تكلفة القطعة', 'Unit cost')}
-                          <input
-                            className={field}
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            required
-                            name="cost"
-                          />
-                        </label>
-                      </div>
-                      <input
-                        name="barcode"
-                        maxLength={100}
-                        className={field}
-                        placeholder={t('باركود اختياري', 'Optional barcode')}
-                      />
-                      <button disabled={busy} className={primary}>
-                        {choices.length
-                          ? t(
-                              'تفعيل التتبّع وحفظ الرصيد',
-                              'Track and save stock',
-                            )
-                          : t(
-                              'نشر المنتج وحفظ الرصيد',
-                              'Publish and save stock',
-                            )}
-                      </button>
-                      <a href={productsUrl} className="underline">
-                        {t('إدارة المنتجات في متجري', 'Manage store products')}
-                      </a>
-                    </form>
-                  )}
-                  <label className="flex items-center gap-2">
-                    <Barcode />
-                    <input
-                      className={field}
-                      value={q}
-                      placeholder={t(
-                        'ابحث بالاسم أو امسح الباركود',
-                        'Search or scan barcode',
-                      )}
-                      onChange={(e) => search(e.target.value)}
-                      onKeyDown={(e) => {
-                        const item = products.find(
-                          (i) => i.barcode && i.barcode === q.trim(),
-                        )
-                        if (
-                          open &&
-                          !closing &&
-                          !busy &&
-                          item &&
-                          e.key === 'Enter'
-                        ) {
-                          adjust(item, item.step)
-                          search('')
-                        }
-                      }}
-                    />
-                  </label>
-                  {!products.length && q && (
-                    <p>{t('لا توجد أصناف مطابقة', 'No matching products')}</p>
-                  )}
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {products.map((item) => (
-                      <button
-                        key={item.variant}
-                        disabled={
-                          busy || !open || closing || item.available < item.step
-                        }
-                        onClick={() => adjust(item, item.step)}
-                        className="space-y-3 rounded-xl border border-slate-200 p-4 text-start hover:border-cyan-500 disabled:opacity-60 dark:border-slate-600"
-                      >
-                        <strong className="block break-words">
-                          {item.name} {item.label}
-                        </strong>
-                        <span className="block text-xs">
-                          {t('متاح ', 'Available ')}
-                          {item.available / 1000}
-                        </span>
-                        <span className="flex items-center justify-between font-bold text-sky-700 dark:text-cyan-300">
-                          {money(item.price)} <Plus size={17} />
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-                <section className={card + ' space-y-4 lg:sticky lg:top-20'}>
-                  <h2 className="flex items-center gap-2 text-lg font-black">
-                    <ShoppingCart size={19} />
-                    {t('فاتورة جديدة', 'New sale')}
-                  </h2>
-                  {!cart.length && (
-                    <p className="py-4 text-center text-slate-500">
-                      {open
-                        ? t('اختار صنف لإضافته', 'Select a product')
-                        : t('افتح الوردية لبدء البيع', 'Open a shift to sell')}
-                    </p>
-                  )}
-                  {cart.map((l) => {
-                    const item = till.items.find((i) => i.variant === l.variant)
-                    return (
-                      <div
-                        key={l.variant}
-                        className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
-                      >
-                        <strong>
-                          {item?.name} {item?.label}
-                        </strong>
-                        <div className="flex items-center gap-2">
-                          <button
-                            disabled={busy}
-                            aria-label={t('تقليل', 'Decrease')}
-                            className="p-2"
-                            onClick={() =>
-                              item ? adjust(item, -item.step) : setCart([])
-                            }
-                          >
-                            <Minus size={15} />
-                          </button>
-                          {l.qty / 1000}
-                          <button
-                            disabled={busy || !item}
-                            aria-label={t('زيادة', 'Increase')}
-                            className="p-2"
-                            onClick={() => item && adjust(item, item.step)}
-                          >
-                            <Plus size={15} />
-                          </button>
-                        </div>
-                        {money(Math.round((l.qty * l.price) / 1000))}
-                      </div>
-                    )
-                  })}
-                  {!!cart.length && (
-                    <div className="space-y-2 border-t border-slate-200 pt-3">
-                      <div className="flex justify-between">
-                        <span>{t('قبل الخصم', 'Subtotal')}</span>
-                        {money(subtotal)}
-                      </div>
-                      {limit > 0 ? (
-                        <>
-                          <label htmlFor="invoice-discount">
-                            {t('خصم الفاتورة', 'Invoice discount')} ·{' '}
-                            {t('حتى', 'Up to')} {limit}%
-                          </label>
-                          <div className="flex gap-2">
-                            <input
-                              id="invoice-discount"
-                              className={field}
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              placeholder="0"
-                              value={rebate}
-                              onChange={(e) => setRebate(e.target.value)}
-                              disabled={busy}
-                            />
-                            <select
-                              aria-label={t('نوع الخصم', 'Discount type')}
-                              className="rounded-xl border bg-transparent px-3"
-                              value={percent ? 'percent' : 'amount'}
-                              disabled={busy}
-                              onChange={(e) => {
-                                setPercent(e.target.value === 'percent')
-                                setRebate('')
-                              }}
-                            >
-                              <option value="amount">{t('ج.م', 'EGP')}</option>
-                              <option value="percent">%</option>
-                            </select>
-                          </div>
-                          {invalidDiscount ? (
-                            <p role="alert" className="text-red-600">
-                              {t(
-                                'راجع حد الخصم المسموح',
-                                'Check the discount limit',
-                              )}
-                            </p>
-                          ) : (
-                            discount > 0 && (
-                              <p>
-                                {t('قيمة الخصم', 'Discount')} ·{' '}
-                                {money(discount)}
-                              </p>
-                            )
-                          )}
-                        </>
-                      ) : (
-                        <small>
-                          {t(
-                            'الخصم غير مفعّل لهذا الحساب',
-                            'Discounts are disabled for this account',
-                          )}
-                        </small>
-                      )}
-                    </div>
-                  )}
-                  <strong className="flex justify-between rounded-xl bg-cyan-50 p-3 text-lg text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100">
-                    {t('الإجمالي', 'Total')}
-                    <span>{money(total)}</span>
-                  </strong>
-                  <label className="block">
-                    {t('المستلم نقدًا', 'Cash received')}
-                    <input
-                      className={field}
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={cash}
-                      placeholder={(total / 100).toFixed(2)}
-                      onChange={(e) => setCash(e.target.value)}
-                    />
-                  </label>
-                  {cash && (
-                    <button
-                      className="text-sm underline"
-                      onClick={() => setCash('')}
-                    >
-                      {t('استلام المبلغ بالضبط', 'Use exact cash')}
-                    </button>
-                  )}
-                  <p>
-                    {paid < total
-                      ? t('المتبقي للدفع ', 'Still due ')
-                      : t('الباقي ', 'Change ')}
-                    {money(Math.abs(paid - total))}
-                  </p>
-                  <button
-                    className={primary + ' w-full'}
-                    disabled={
-                      busy ||
-                      !cart.length ||
-                      !open ||
-                      closing ||
-                      invalidDiscount ||
-                      !Number.isSafeInteger(paid) ||
-                      paid < total
-                    }
-                    onClick={() => void run(sell)}
-                  >
-                    {t('تأكيد البيع النقدي', 'Confirm cash sale')}
-                  </button>
-                  {till.last && (
-                    <button
-                      className="flex items-center gap-2 underline"
-                      onClick={() => setReceipt(till.last)}
-                    >
-                      <ReceiptText size={17} />
-                      {t('آخر فاتورة', 'Last receipt')}
-                    </button>
-                  )}
-                </section>
-              </div>
-            </>
+                </div>
+                {adding && openingForm}
+                <Inventory
+                  key={id}
+                  version={stockVersion}
+                  items={till.items}
+                  history={till.adjustments}
+                  warehouse={
+                    warehouses.find((w) => w.id === branch.warehouse_id)
+                      ?.name || branch.branch
+                  }
+                  t={t}
+                  busy={busy || !!pending}
+                  error={panel === 'stock' ? error : ''}
+                  notice={panel === 'stock' ? info : ''}
+                  save={(payload) =>
+                    run(async () => {
+                      setPanel('stock')
+                      await api('hub/flow-pos', { id, ...payload })
+                      await load()
+                      updateStock((v) => v + 1)
+                      setInfo(
+                        payload.action === 'count'
+                          ? t('تم تسجيل فرق الجرد', 'Count recorded')
+                          : t('تم حفظ حد التنبيه', 'Alert saved'),
+                      )
+                    })
+                  }
+                />
+              </>
+            )
           )}
-          {receipt && (
+          {(pos || screen === 'settings') && (
+            <div className="grid items-start gap-3 lg:grid-cols-2">
+              <ShiftManager
+                key={id}
+                data={till}
+                active={open ? till.shift?.plan_id : undefined}
+                feedback={panel === 'shift' ? error : ''}
+                busy={busy || !!pending}
+                t={t}
+                save={(payload) =>
+                  run(async () => {
+                    setPanel('shift')
+                    const saved = await api('hub/flow-pos', { id, ...payload })
+                    await load(id, saved.revision)
+                    setInfo(t('تم تحديث جدول الورديات', 'Schedule updated'))
+                  })
+                }
+              />
+              <PaperSettings
+                width={width}
+                t={t}
+                setWidth={(n) => {
+                  setWidth(n)
+                  try {
+                    localStorage.setItem(printKey, String(n))
+                  } catch {
+                    setError(
+                      t('تعذر حفظ المقاس على الجهاز', 'Unable to save locally'),
+                    )
+                  }
+                }}
+              />
+            </div>
+          )}
+          {screen === 'settings' && !pending && (
+            <FlowConnections
+              ar={ar}
+              onConnected={() => void run(() => load())}
+            />
+          )}
+          {pos &&
+            (pending ? (
+              <button
+                disabled={busy}
+                className={primary}
+                onClick={() => void run(sell)}
+              >
+                {t(
+                  'تحقق من البيع المعلّق وأعد المحاولة بنفس الفاتورة',
+                  'Retry pending sale with same reference',
+                )}
+              </button>
+            ) : (
+              <>
+                {(!open || closing) && (
+                  <form
+                    key={String(closing)}
+                    className={card + ' flex flex-wrap items-end gap-3'}
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      const password = new FormData(e.currentTarget).get(
+                        'shiftPassword',
+                      )
+                      const amount = Math.round(
+                        Number(new FormData(e.currentTarget).get('amount')) *
+                          100,
+                      )
+                      void run(async () => {
+                        const r = await api('hub/flow-pos', {
+                          id,
+                          plan: plan?.id,
+                          password,
+                          action: closing ? 'close' : 'open',
+                          amount,
+                          shift: till.shift?.id,
+                        })
+                        if (closing)
+                          setInfo(
+                            t('فرق الدرج ', 'Drawer difference ') +
+                              money(amount - r.expected),
+                          )
+                        setClosing(false)
+                        await load()
+                      })
+                    }}
+                  >
+                    {!closing && (
+                      <div className="w-full rounded-xl bg-cyan-50 p-3 text-sm text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100">
+                        <strong>
+                          {t(
+                            'ابدأ البيع بفتح الوردية',
+                            'Open a shift to start selling',
+                          )}
+                        </strong>
+                        <p>
+                          {t(
+                            'اكتب النقدية الموجودة في الدرج فقط. لو الدرج فاضي سيبها صفر، وبعد الفتح اختار صنف أو امسح الباركود.',
+                            'Enter the cash already in the drawer, or leave zero. Then select a product or scan its barcode.',
+                          )}
+                        </p>
+                      </div>
+                    )}
+                    {!open && till.plans.length > 0 && (
+                      <label className="min-w-44 flex-1">
+                        {t('الوردية', 'Shift')}
+                        <select
+                          className={field}
+                          value={choice}
+                          onChange={(e) => choose(e.target.value)}
+                        >
+                          {till.plans.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} · {p.start} – {p.end}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {(closing ? plan?.lockClose : plan?.lockOpen) && (
+                      <label className="min-w-44 flex-1">
+                        {t('كلمة مرور الوردية', 'Shift password')}
+                        <input
+                          className={field}
+                          key={plan?.id}
+                          name="shiftPassword"
+                          type="password"
+                          autoComplete="off"
+                          required
+                          maxLength={128}
+                        />
+                      </label>
+                    )}
+                    <label className="flex-1 space-y-2 min-w-44">
+                      <strong>
+                        {closing
+                          ? t('النقدية الفعلية عند الإقفال', 'Cash counted')
+                          : t('رصيد الدرج عند البداية', 'Opening cash')}
+                      </strong>
+                      <input
+                        name="amount"
+                        defaultValue={closing ? undefined : 0}
+                        className={field}
+                        type="number"
+                        required
+                        min="0"
+                        step="0.01"
+                        placeholder="0.00"
+                      />
+                    </label>
+                    <button className={primary} disabled={busy}>
+                      {closing
+                        ? t('تأكيد الإقفال', 'Confirm close')
+                        : t('فتح الوردية', 'Open shift')}
+                    </button>
+                  </form>
+                )}
+
+                {open && !closing && (
+                  <div
+                    className={
+                      card +
+                      ' flex flex-wrap items-center justify-between gap-2'
+                    }
+                  >
+                    <strong className="text-emerald-700 dark:text-emerald-300">
+                      {t('● الوردية مفتوحة', '● Shift open')}{' '}
+                      {till.shift?.plan_name}{' '}
+                      {plan && (
+                        <bdi>
+                          {plan.start} – {plan.end}
+                        </bdi>
+                      )}
+                    </strong>
+                    <span>
+                      {t('رصيد الدرج المتوقع', 'Expected cash')} ·{' '}
+                      {money(till.shift!.balance)}
+                    </span>
+                  </div>
+                )}
+                <div className="grid items-start gap-4 lg:grid-cols-[1fr_340px]">
+                  <section className={card + ' min-w-0 space-y-4'}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-lg font-black">
+                        {t('الأصناف', 'Products')} · {till.items.length}
+                      </h2>
+                      <button
+                        className="flex items-center gap-2 font-bold text-sky-700 dark:text-cyan-300"
+                        onClick={() => setAdding(!adding)}
+                      >
+                        <PackagePlus size={18} />
+                        {t('إضافة صنف', 'Add product')}
+                      </button>
+                    </div>
+                    {(adding || !till.items.length) && openingForm}
+                    <label className="flex items-center gap-2">
+                      <Barcode />
+                      <input
+                        className={field}
+                        value={q}
+                        placeholder={t(
+                          'ابحث بالاسم أو امسح الباركود',
+                          'Search or scan barcode',
+                        )}
+                        onChange={(e) => search(e.target.value)}
+                        onKeyDown={(e) => {
+                          const item = products.find(
+                            (i) => i.barcode && i.barcode === q.trim(),
+                          )
+                          if (
+                            open &&
+                            !closing &&
+                            !busy &&
+                            item &&
+                            e.key === 'Enter'
+                          ) {
+                            adjust(item, item.step)
+                            search('')
+                          }
+                        }}
+                      />
+                    </label>
+                    {!products.length && q && (
+                      <p>{t('لا توجد أصناف مطابقة', 'No matching products')}</p>
+                    )}
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {products.map((item) => (
+                        <button
+                          key={item.variant}
+                          disabled={
+                            busy ||
+                            !open ||
+                            closing ||
+                            item.available < item.step
+                          }
+                          onClick={() => adjust(item, item.step)}
+                          className="space-y-3 rounded-xl border border-slate-200 p-4 text-start hover:border-cyan-500 disabled:opacity-60 dark:border-slate-600"
+                        >
+                          <strong className="block break-words">
+                            {item.name} {item.label}
+                          </strong>
+                          <span className="block text-xs">
+                            {t('متاح ', 'Available ')}
+                            {item.available / 1000}
+                          </span>
+                          <span className="flex items-center justify-between font-bold text-sky-700 dark:text-cyan-300">
+                            {money(item.price)} <Plus size={17} />
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                  <section className={card + ' space-y-4 lg:sticky lg:top-20'}>
+                    <h2 className="flex items-center gap-2 text-lg font-black">
+                      <ShoppingCart size={19} />
+                      {t('فاتورة جديدة', 'New sale')}
+                    </h2>
+                    {!cart.length && (
+                      <p className="py-4 text-center text-slate-500">
+                        {open
+                          ? t('اختار صنف لإضافته', 'Select a product')
+                          : t(
+                              'افتح الوردية لبدء البيع',
+                              'Open a shift to sell',
+                            )}
+                      </p>
+                    )}
+                    {cart.map((l) => {
+                      const item = till.items.find(
+                        (i) => i.variant === l.variant,
+                      )
+                      return (
+                        <div
+                          key={l.variant}
+                          className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
+                        >
+                          <strong>
+                            {item?.name} {item?.label}
+                          </strong>
+                          <div className="flex items-center gap-2">
+                            <button
+                              disabled={busy}
+                              aria-label={t('تقليل', 'Decrease')}
+                              className="p-2"
+                              onClick={() =>
+                                item ? adjust(item, -item.step) : setCart([])
+                              }
+                            >
+                              <Minus size={15} />
+                            </button>
+                            {l.qty / 1000}
+                            <button
+                              disabled={busy || !item}
+                              aria-label={t('زيادة', 'Increase')}
+                              className="p-2"
+                              onClick={() => item && adjust(item, item.step)}
+                            >
+                              <Plus size={15} />
+                            </button>
+                          </div>
+                          {money(Math.round((l.qty * l.price) / 1000))}
+                        </div>
+                      )
+                    })}
+                    {!!cart.length && (
+                      <div className="space-y-2 border-t border-slate-200 pt-3">
+                        <div className="flex justify-between">
+                          <span>{t('قبل الخصم', 'Subtotal')}</span>
+                          {money(subtotal)}
+                        </div>
+                        {limit > 0 ? (
+                          <>
+                            <label htmlFor="invoice-discount">
+                              {t('خصم الفاتورة', 'Invoice discount')} ·{' '}
+                              {t('حتى', 'Up to')} {limit}%
+                            </label>
+                            <div className="flex gap-2">
+                              <input
+                                id="invoice-discount"
+                                className={field}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                placeholder="0"
+                                value={rebate}
+                                onChange={(e) => setRebate(e.target.value)}
+                                disabled={busy}
+                              />
+                              <select
+                                aria-label={t('نوع الخصم', 'Discount type')}
+                                className="rounded-xl border bg-transparent px-3"
+                                value={percent ? 'percent' : 'amount'}
+                                disabled={busy}
+                                onChange={(e) => {
+                                  setPercent(e.target.value === 'percent')
+                                  setRebate('')
+                                }}
+                              >
+                                <option value="amount">
+                                  {t('ج.م', 'EGP')}
+                                </option>
+                                <option value="percent">%</option>
+                              </select>
+                            </div>
+                            {invalidDiscount ? (
+                              <p role="alert" className="text-red-600">
+                                {t(
+                                  'راجع حد الخصم المسموح',
+                                  'Check the discount limit',
+                                )}
+                              </p>
+                            ) : (
+                              discount > 0 && (
+                                <p>
+                                  {t('قيمة الخصم', 'Discount')} ·{' '}
+                                  {money(discount)}
+                                </p>
+                              )
+                            )}
+                          </>
+                        ) : (
+                          <small>
+                            {t(
+                              'الخصم غير مفعّل لهذا الحساب',
+                              'Discounts are disabled for this account',
+                            )}
+                          </small>
+                        )}
+                      </div>
+                    )}
+                    <strong className="flex justify-between rounded-xl bg-cyan-50 p-3 text-lg text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100">
+                      {t('الإجمالي', 'Total')}
+                      <span>{money(total)}</span>
+                    </strong>
+                    <label className="block">
+                      {t('المستلم نقدًا', 'Cash received')}
+                      <input
+                        className={field}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={cash}
+                        placeholder={(total / 100).toFixed(2)}
+                        onChange={(e) => setCash(e.target.value)}
+                      />
+                    </label>
+                    {cash && (
+                      <button
+                        className="text-sm underline"
+                        onClick={() => setCash('')}
+                      >
+                        {t('استلام المبلغ بالضبط', 'Use exact cash')}
+                      </button>
+                    )}
+                    <p>
+                      {paid < total
+                        ? t('المتبقي للدفع ', 'Still due ')
+                        : t('الباقي ', 'Change ')}
+                      {money(Math.abs(paid - total))}
+                    </p>
+                    <button
+                      className={primary + ' w-full'}
+                      disabled={
+                        busy ||
+                        !cart.length ||
+                        !open ||
+                        closing ||
+                        invalidDiscount ||
+                        !Number.isSafeInteger(paid) ||
+                        paid < total
+                      }
+                      onClick={() => void run(sell)}
+                    >
+                      {t('تأكيد البيع النقدي', 'Confirm cash sale')}
+                    </button>
+                    {till.last && (
+                      <button
+                        className="flex items-center gap-2 underline"
+                        onClick={() => setReceipt(till.last)}
+                      >
+                        <ReceiptText size={17} />
+                        {t('آخر فاتورة', 'Last receipt')}
+                      </button>
+                    )}
+                  </section>
+                </div>
+              </>
+            ))}
+          {pos && receipt && (
             <section className={card + ' space-y-3'} role="status">
               <h2 className="font-black">
                 {t('تم حفظ الفاتورة', 'Receipt saved')} · {branch.branch}

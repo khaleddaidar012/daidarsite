@@ -1683,9 +1683,14 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
 
                 {/* M12 Focused Quick Actions (No duplicate Copy/Preview/QR cards — consolidated in Share modal) */}
                 <section className="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm">
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 mb-3.5">
-                    {text('إجراءات سريعة', 'Quick actions')}
-                  </h3>
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="text-sm sm:text-base font-black text-slate-900">
+                      {text('إجراءات سريعة', 'Quick actions')}
+                    </h3>
+                    <a href={hubHome + '/systems?tab=inventory&from=store'} className="flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-sm font-bold text-white hover:bg-sky-900">
+                      <Boxes size={18}/>{text('إدارة المخزون', 'Manage inventory')}
+                    </a>
+                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                     <button
                       type="button"
