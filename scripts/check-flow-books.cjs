@@ -56,6 +56,7 @@ module.exports = async function ({ hub, eco, pos, store }) {
   assert.equal(end.customers[0].balance, 1000)
   assert.equal(end.suppliers.find((x) => x.id === party).balance, 3000)
   assert.equal(end.rows.length, 10)
+  await post('supplier', 0, { note: 'Zero balance supplier' })
   console.log(
     'PASS ledger, running balances, access, purchase rollback, duplicate payments, debt limits and valuation',
   )
@@ -84,6 +85,12 @@ module.exports.browser = async function (page, site, { pos }) {
     await screen.getByText('تحصيل طلب المتجر', { exact: true }).waitFor()
     await page.setViewportSize({ width: 1440, height: 950 })
     await shot('book-desktop')
+    const payables = screen.getByRole('button', { name: /ديون علينا/ })
+    assert.match(await payables.innerText(), /-30\b/)
+    await payables.click()
+    const zeroBalance = screen.getByText('Zero balance supplier', { exact: false }).first()
+    assert.equal(await zeroBalance.locator('bdi').innerText(), '0')
+    await screen.getByRole('button', { name: 'إغلاق', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 844 })
     await shot('book-phone')
     await screen.getByRole('button', { name: 'إضافة أموال' }).click()

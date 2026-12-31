@@ -185,7 +185,7 @@ export default function Accounts({
     <span className={sign ? (n > 0 ? ui.in : n < 0 ? ui.out : '') : ''}>
       <bdi dir="ltr">
         {sign && n > 0 ? '+' : ''}
-        {format.format(n / 100)}
+        {format.format(n === 0 ? 0 : n / 100)}
       </bdi>{' '}
       <small>{t('ج.م', 'EGP')}</small>
     </span>
