@@ -1,16 +1,19 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpLeft, ArrowUpRight, Star, X } from 'lucide-react'
+import { ArrowUpLeft, ArrowUpRight, CheckCircle2, Clock3, CreditCard, Link2, Settings, Star, X } from 'lucide-react'
 import type { HubServiceKey } from '../../../../shared/hub-service-registry'
-import { HubAppIcon, HubCounter } from './HubControls'
+import type { AppState } from './appAccess'
+import { HubAppIcon, HubCounter, HubViewToggle } from './HubControls'
 import ui from './hub.module.css'
 import s from './folders.module.css'
 
-type App = { id: HubServiceKey; label: string; href: string; brand: string }
+type App = { id: HubServiceKey; label: string; href: string; brand: string; state: AppState; connections?: string }
 type Props = {
   ar: boolean
   apps: App[]
+  filter: string | null
+  onFilter: (next: string | null) => void
   favorites: { id: HubServiceKey }[]
   counts: Partial<Record<HubServiceKey, number>>
 }
@@ -77,7 +80,19 @@ function FolderDialog({ title, trigger, dismiss, children }: {
   </dialog>
 }
 
-export function AppFolders({ ar, apps, favorites, counts }: Props) {
+const states = {
+  open: [CheckCircle2, 'جاهز للفتح', 'Ready to open'],
+  setup: [Settings, 'إعداد المتجر', 'Set up store'],
+  booking: [Settings, 'إدارة المواعيد', 'Manage appointments'],
+  select: [Settings, 'اختر متجرك', 'Select store'],
+  external: [Link2, 'ربط خارجي لبعض المزايا', 'Some features need a provider'],
+  connect: [Link2, 'عرض متطلبات الربط', 'View connection requirements'],
+  soon: [Clock3, 'قريبًا · عرض التفاصيل', 'Coming soon · Details'],
+  subscribe: [CreditCard, 'عرض الاشتراك', 'View membership'],
+  renew: [CreditCard, 'تجديد الاشتراك', 'Renew membership'],
+} as const satisfies Record<AppState, readonly [typeof Link2, string, string]>
+
+export function AppFolders({ ar, apps, favorites, counts, filter, onFilter }: Props) {
   const [opened, setOpened] = useState<{ id: string; trigger: HTMLButtonElement } | null>(null)
   const dismiss = () => setOpened(null)
   const Arrow = ar ? ArrowUpLeft : ArrowUpRight
@@ -87,23 +102,46 @@ export function AppFolders({ ar, apps, favorites, counts }: Props) {
     items: group.keys.map(key => byId.get(key)).filter((app): app is App => !!app),
   })).filter(group => group.items.length)
   const current = folders.find(group => group.id === opened?.id)
+  const selected = folders.find(group => group.id === filter)
+  const grouped = filter === null
+  const results = selected?.items ?? folders.flatMap(group => group.items)
   if (!folders.length) return null
+  const resultCount = <bdi role="status" aria-atomic="true" dir="ltr">{results.length}</bdi>
 
   function tile(app: App, expanded = false) {
     const favorite = favorites.some(item => item.id === app.id)
     const status = favorite ? (ar ? 'في المفضلة' : 'Favorite') : (ar ? 'خارج المفضلة' : 'Not a favorite')
     const count = counts[app.id]
     const name = app.label.split(' (')[0]
+    const star = <span role="img" aria-label={status} title={status} className={s.star} data-on={favorite}>
+      <Star size={16} aria-hidden fill={favorite ? 'currentColor' : 'none'}/>
+    </span>
+    const icon = <span className={s.tile}>
+      <HubAppIcon app={app.id}/>
+      {count != null && count > 0 && <bdi dir="ltr" className={s.badge}>{count}</bdi>}
+    </span>
+    if (!grouped) {
+      const [StateIcon, arabic, english] = states[app.state]
+      return <article key={app.id} className={ui.panel + ' ' + s.entry} data-directory-app={app.id} data-state={app.state}>
+        <a href={app.href} className={s.launch}>
+          {icon}
+          <span className={s.name}>
+            <strong className={ui.heading}>{ar ? shortNames[app.id] ?? name : name}</strong>
+            {ar && <bdi dir="ltr">{app.brand}</bdi>}
+          </span>
+          {star}
+          <span className={s.state}><StateIcon size={15} aria-hidden/>{ar ? arabic : english}</span>
+        </a>
+        {app.connections && <a className={s.connect} href={app.connections}>
+          {ar ? 'مركز الحسابات' : 'Accounts Center'}<Arrow size={14} aria-hidden/>
+        </a>}
+      </article>
+    }
     return <a key={app.id} href={app.href} data-folder-app={app.id}
       className={expanded ? ui.panel + ' ' + s.card : s.shortcut}
       onClick={expanded ? event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey) dismiss() } : undefined}>
-      {expanded && <span role="img" aria-label={status} title={status} className={s.star} data-on={favorite}>
-        <Star size={16} aria-hidden fill={favorite ? 'currentColor' : 'none'}/>
-      </span>}
-      <span className={s.tile}>
-        <HubAppIcon app={app.id}/>
-        {count != null && count > 0 && <bdi dir="ltr" className={s.badge}>{count}</bdi>}
-      </span>
+      {expanded && star}
+      {icon}
       <strong className={ui.heading}>{ar && !expanded ? shortNames[app.id] ?? name : name}</strong>
       {expanded && <>
         {ar && <bdi dir="ltr">{app.brand}</bdi>}
@@ -113,8 +151,22 @@ export function AppFolders({ ar, apps, favorites, counts }: Props) {
   }
 
   return <section className={s.area} aria-labelledby="hub-folders-title">
-    <h2 id="hub-folders-title">{ar ? 'مساحة تطبيقاتك' : 'Your apps'}</h2>
-    <div className={s.groups}>
+    <div className={s.toolbar}>
+      <h2 id="hub-folders-title">
+        {grouped ? (ar ? 'مساحة تطبيقاتك' : 'Your apps') : (ar ? 'كل تطبيقاتك' : 'All your apps')}
+      </h2>
+      <HubViewToggle ar={ar} grouped={grouped} onChange={value => onFilter(value ? null : 'all')}/>
+    </div>
+    {!grouped ? <>
+      <div className={s.filters} role="group" aria-label={ar ? 'تصفية التطبيقات' : 'Filter apps'}>
+        <button type="button" aria-pressed={!selected} onClick={() => onFilter('all')}>
+          {ar ? 'الكل' : 'All'} {!selected && resultCount}
+        </button>
+        {folders.map(group => <button type="button" key={group.id} data-filter={group.id}
+          aria-pressed={selected?.id === group.id} onClick={() => onFilter(group.id)}>{group.title} {selected?.id === group.id && resultCount}</button>)}
+      </div>
+      <div className={s.directory}>{results.map(app => tile(app))}</div>
+    </> : <div className={s.groups}>
       {folders.map(group => <div key={group.id} className={ui.panel + ' ' + s.folder} data-folder={group.id}>
         <h3><button type="button" aria-haspopup="dialog" aria-expanded={current?.id === group.id}
           onClick={event => setOpened({ id: group.id, trigger: event.currentTarget })}>
@@ -122,8 +174,8 @@ export function AppFolders({ ar, apps, favorites, counts }: Props) {
         </button></h3>
         <div className={s.apps}>{group.items.map(app => tile(app))}</div>
       </div>)}
-    </div>
-    {current && opened && <FolderDialog title={current.title} trigger={opened.trigger} dismiss={dismiss}>
+    </div>}
+    {grouped && current && opened && <FolderDialog title={current.title} trigger={opened.trigger} dismiss={dismiss}>
       <div className={s.top}>
         <h3>{current.title}</h3>
         <button type="button" aria-label={ar ? 'إغلاق المجلد' : 'Close folder'} onClick={dismiss}><X size={18} aria-hidden/></button>

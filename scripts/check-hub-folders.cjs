@@ -20,6 +20,20 @@ module.exports = async function checkFolders(page, site, {hub,eco,api}) {
     growth: ['d_marketing','d_social','d_ads','d_analytics'],
     tools: ['d_tools','d_academy','d_ai','d_community'],
   }
+  const directory = page.locator('[aria-labelledby=hub-folders-title]')
+  const card = key => directory.locator('[data-directory-app="'+key+'"]')
+  const entries = directory.locator('[data-directory-app]')
+  const appsView = directory.getByRole('button',{name:/^(التطبيقات|Apps)$/})
+  const groupsView = directory.getByRole('button',{name:/^(المجموعات|Groups)$/})
+  async function verify(expected){
+    const actual = await entries.evaluateAll(els=>els.map(el=>el.dataset.directoryApp))
+    assert.deepEqual(actual,expected)
+    assert.equal(await directory.locator('[role=status]').innerText(),String(expected.length))
+    assert.equal(await page.locator('[data-folder]').count(),0)
+    assert.equal(await page.locator('[data-included-service]').count(),0)
+    assert.ok(await directory.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+  }
+  const all = Object.values(groups).flat()
   const fits = el => el.scrollWidth <= el.clientWidth + 1
   for(const [lang,width] of [['ar',1366],['en',390],['ar',390],['en',1366],['ar',320]]){
     const mobile = width < 600
@@ -60,6 +74,40 @@ module.exports = async function checkFolders(page, site, {hub,eco,api}) {
       assert.notEqual(await main.evaluate(el=>getComputedStyle(el).overflowY),'hidden')
     }
     console.log('PASS folders, counts, keyboard, focus and dismiss',lang,width)
+    if(mobile)await appsView.tap()
+    else await appsView.press('Enter')
+    await verify(all)
+    await directory.evaluate(el=>el.scrollIntoView({block:'start'}))
+    await shot('directory')
+    for(const [key,expected] of Object.entries(groups)){
+      const control=directory.locator('[data-filter='+key+']')
+      if(mobile)await control.tap()
+      else await control.click()
+      await verify(expected)
+      assert.equal(await control.getAttribute('aria-pressed'),'true')
+    }
+    await directory.getByRole('button',{name:/^(الكل|All)/}).click()
+    await verify(all)
+    assert.equal(await directory.locator('a[href*="subscriptions"]').count(),0)
+    assert.match(await card('d_booking').locator('a').getAttribute('href'),/tab=booking/)
+    assert.match(await card('d_crm').locator('a').getAttribute('href'),/tab=crm/)
+    assert.equal(await card('d_social').getAttribute('data-state'),'external')
+    if(lang==='ar' && width===1366){
+      await directory.locator('[data-filter=growth]').click()
+      await card('d_social').locator('a').first().click()
+      await page.locator('[data-social-start]').waitFor()
+      await page.goBack()
+      await card('d_social').waitFor()
+      await verify(groups.growth)
+      await card('d_social').locator('a').last().click()
+      await page.locator('#connections').waitFor()
+      await page.goBack()
+      await card('d_social').waitFor()
+    }
+    await groupsView.click()
+    await title('commerce').waitFor()
+    assert.equal(await entries.count(),0)
+    console.log('PASS directory, filters, states, layout and view switch',lang,width)
     if(lang!=='ar' || width===320)continue
     for(const key of ['d_store','d_flow']){
       const expanded = (key==='d_store')!==mobile
@@ -77,15 +125,58 @@ module.exports = async function checkFolders(page, site, {hub,eco,api}) {
     }
   }
   await api('partners/journey')
-  for(const approved of [true,false]){
-    await hub.prepare("UPDATE partners SET status='active',approval_status=? WHERE global_user_id='test'").bind(approved?'approved':'pending_verification').run()
+  for(const status of ['approved','pending_verification','suspended']){
+    const approved=status==='approved'
+    await hub.prepare("UPDATE partners SET status=?,approval_status=? WHERE global_user_id='test'").bind(status==='suspended'?'suspended':'active',status==='pending_verification'?status:'approved').run()
+    const decision=await api('ecosystem/services/d_partners/access',null,approved?200:403)
+    assert.equal(decision.visible,approved)
+    assert.equal(JSON.stringify(await api('ecosystem/catalog')).includes('d_partners'),approved)
     await page.goto(site+'/ar/hub',{waitUntil:'domcontentloaded'})
     await title('tools').waitFor()
     assert.equal(await title('tools').locator('bdi').innerText(),approved?'5':'4')
     await title('tools').tap()
     await modal.waitFor()
     assert.equal((await keys(modal)).includes('d_partners'),approved)
+    await page.keyboard.press('Escape')
+    await appsView.tap()
+    await verify(approved?[...all,'d_partners']:all)
+    assert.equal(await page.locator('a[href*="/hub/partners"]').count()>0,approved)
+    await page.setViewportSize({width:1366,height:850})
+    await page.locator('header input[type=search]').fill('Partners')
+    assert.equal(await page.locator('header a[href*="/hub/partners"]').count()>0,approved)
+    await page.keyboard.press('Escape')
   }
+  await eco.prepare("DELETE FROM ec_links WHERE system='store' AND user_id='test'").run()
+  async function reloadApps(){
+    await page.goto(site+'/ar/hub',{waitUntil:'domcontentloaded'})
+    await appsView.click()
+    await entries.first().waitFor()
+  }
+  await reloadApps()
+  assert.equal(await card('d_crm').getAttribute('data-state'),'open')
+  assert.equal(await card('d_booking').getAttribute('data-state'),'setup')
+  assert.equal(await card('d_ship').getAttribute('data-state'),'setup')
+  assert.equal(await card('d_store').getAttribute('data-state'),'setup')
+  assert.equal(await directory.locator('a[href*="subscriptions"]').count(),0)
+  const loaded = ['contacts','followups','deals'].map(key=>page.waitForResponse(res=>
+    new URL(res.url()).pathname==='/api/ecosystem/stores/workspace/crm/'+key))
+  await card('d_crm').locator('a').click()
+  await page.locator('[data-access-state=workspace-crm]').waitFor()
+  for(const res of await Promise.all(loaded))assert.ok(res.ok(),res.url()+' '+res.status())
+  await page.goBack()
+  await card('d_crm').waitFor()
+  await hub.prepare("UPDATE hub_subscriptions SET expires_at=2 WHERE id='grant-test'").run()
+  await eco.prepare("UPDATE ec_entitlements SET expires_at=2 WHERE system='d_hub'").run()
+  await reloadApps()
+  assert.equal(await card('d_social').getAttribute('data-state'),'renew')
+  assert.equal(await card('d_tools').getAttribute('data-state'),'open')
+  await card('d_social').locator('a').click()
+  await page.waitForURL(site+'/ar/hub/subscriptions')
+  await eco.prepare("DELETE FROM ec_entitlements WHERE system='d_hub'").run()
+  await hub.prepare("DELETE FROM hub_subscriptions WHERE id='grant-test'").run()
+  await reloadApps()
+  assert.equal(await card('d_social').getAttribute('data-state'),'subscribe')
+  console.log('PASS standalone CRM, setup, expired and unsubscribed accounts')
   assert.deepEqual(errors,[])
-  console.log('PASS approved and pending partner visibility')
+  console.log('PASS approved, pending and suspended partner visibility')
 }

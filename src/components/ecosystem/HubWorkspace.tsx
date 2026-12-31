@@ -6,6 +6,7 @@ import {useHubNavigation} from './useHubNavigation'
 import type {DaidarAppShellProps} from '../../../shared/DaidarAppShell'
 import WebPOS from '../hub/WebPOS'
 import Membership from '../hub/Membership'
+import { appAccess } from './hub-ui/appAccess'
 import { AppFolders } from './hub-ui/AppFolders'
 import { Welcome, membershipSummary } from './hub-ui/Welcome'
 import { useEffect, useState } from 'react';
@@ -30,7 +31,7 @@ import {
   Store,
 } from 'lucide-react';
 import { type HubSection } from '../../../shared/hub-navigation';
-import { getHubServiceBySlug,subscribedHubKeys,HUB_SERVICE_REGISTRY,resolveSmartServiceAction } from '../../../shared/hub-service-registry';
+import { getHubServiceBySlug,canAccessHubService,subscribedHubKeys,HUB_SERVICE_REGISTRY,resolveSmartServiceAction } from '../../../shared/hub-service-registry';
 import {
   type AppShellNotification,
   type AppShellNavGroup,
@@ -148,6 +149,7 @@ function Workspace({
     logout: authLogout,
   } = useHubAuth();
 
+  const [appFilter, setAppFilter] = useState<string | null>(null)
   const [hubSearch, setHubSearch] = useState('');
   const [flowApproval, setFlowApproval] = useState(false);
   const [requestNotice, setRequestNotice] = useState('');
@@ -242,13 +244,13 @@ function Workspace({
   const userStoreCount = (account?.services || []).filter(
     (s) => s.system === 'store' && ['active', 'trial'].includes(s.status)
   ).length;
-  const subscribedKeys=subscribedHubKeys({
+  const accessContext = {
+    nowMs: Date.now(),
     partner,authenticated:isAuthenticated,platformAdmin:!!account?.user.platform_admin,hasStore:userStoreCount>0,
     entitlements:[...(account?.entitlements||[]),...(account?.services||[]).filter(s=>['store','flow'].includes(s.system)).map(s=>({system:s.system,resource_id:s.id,status:s.status,starts_at:s.start,expires_at:s.end}))]
-  });
-
-
-  const included=new Set(subscribedKeys)
+  }
+  const subscribedKeys = subscribedHubKeys(accessContext)
+  const included = new Set(subscribedKeys)
   const membership = account && membershipSummary(account, Date.now())
   const linked=(account?.services || []).map(service =>
     membership?.status === 'active' && service.status === 'expired' && ['store','flow'].includes(service.system)
@@ -393,13 +395,17 @@ function Workspace({
   const centerLabel = text('مركز الحسابات','Accounts Center')
   const billing = text('الاشتراكات والفواتير','Subscriptions & billing')
   const flow = section === 'systems'
-  const apps = HUB_SERVICE_REGISTRY.filter(def => def.key !== 'd_partners' || partner).map(def => {
-    const action = resolveSmartServiceAction(def, {authenticated:isAuthenticated, storeCount:userStoreCount, subscribedKeys:included}, locale)
-    const url = def.key === 'd_store' && owned ? storeAccess : def.key === 'd_flow' ? href('systems') : action.href
-    return {
-      id: def.key, brand: def.labelEn.split(' (')[0], icon: customerAppIcon(def.key), href: url, label: text(def.labelAr,def.labelEn),
-      active: !inStore && section === def.slug,
-    }
+  const apps = HUB_SERVICE_REGISTRY.flatMap(def => {
+    const access = canAccessHubService(def.key, accessContext)
+    const target = appAccess(def, access, {
+      locale, storeCount: userStoreCount, storeHref: owned ? storeAccess : undefined, subscribedKeys: included,
+      platformAdmin: accessContext.platformAdmin, expired: membership?.status === 'expired',
+    })
+    if (!target) return []
+    return [{
+      ...target, id: def.key, brand: def.labelEn.split(' (')[0], icon: customerAppIcon(def.key),
+      label: text(def.labelAr,def.labelEn), active: !inStore && section === def.slug,
+    }]
   })
   const favorites = ['d_store','d_flow','d_analytics','d_crm']
     .map(key => apps.find(app => app.id === key))
@@ -516,10 +522,10 @@ function Workspace({
 
         {/* ── ROUTE CONTENT ── */}
         {section === 'home' && account && <Welcome account={account} ar={ar} billingHref={href('subscriptions')}/>}
-        {section === 'home' && account && <AppFolders ar={ar} apps={apps} favorites={favorites}
+        {section === 'home' && account && <AppFolders ar={ar} apps={apps} favorites={favorites} filter={appFilter} onFilter={setAppFilter}
           counts={{ d_store: storeShell?.unreadCount }}/>}
         {(section === 'home' || section === 'account') && <ResumeSetup lang={locale}/>}
-        {section === 'home' && account && (
+        {section === 'home' && account && appFilter === null && (
             <HubAuthHome
               locale={locale}
               services={displayedServices}
