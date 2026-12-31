@@ -1,3 +1,4 @@
+import { selectedVariant } from './flow-products';
 import type { EcoDB } from '../../shared/ecosystem';
 import type { Actor } from './auth';
 
@@ -7,6 +8,7 @@ export const ATTRIBUTION_WINDOW_DAYS = 7;
 
 export interface AbandonedCartItemSnapshot {
   product_id: string;
+  variant_id?: string;
   name: string;
   price: number;
   quantity: number;
@@ -14,6 +16,7 @@ export interface AbandonedCartItemSnapshot {
 
 export interface RecoveredCartItemCheck {
   product_id: string;
+  variant_id?: string;
   name: string;
   snapshot_price: number;
   current_price: number;
@@ -228,7 +231,14 @@ export async function abandonedCartRoutes(
         .bind(pid, storeId)
         .first()) as { id: string; name: string; price: number } | null;
       if (!prod) continue;
-      snapshots.push({ product_id: prod.id, name: prod.name, price: Number(prod.price), quantity: qty });
+      const vid = item.variant_id ?? item.product?.variant_id;
+      if (vid != null) {
+        const variant = await selectedVariant(db,storeId,prod.id,vid);
+        if (!variant) continue;
+        if (variant.sale_price_minor !== null) prod.price = variant.sale_price_minor/100;
+        if (variant.name) prod.name += ' · ' + variant.name;
+      }
+      snapshots.push({ product_id: prod.id, variant_id:vid, name: prod.name, price: Number(prod.price), quantity: qty });
       snapshotCents += Math.round(Number(prod.price) * 100) * qty;
     }
 
@@ -338,6 +348,14 @@ export async function abandonedCartRoutes(
         .bind(item.product_id, storeId)
         .first()) as { id: string; name: string; price: number; is_available: number } | null;
 
+      if (liveProd && item.variant_id) {
+        const variant = await selectedVariant(db,storeId,item.product_id,item.variant_id);
+        if (!variant) liveProd.is_available = 0;
+        else {
+          if (variant.sale_price_minor !== null) liveProd.price = variant.sale_price_minor/100;
+          if (variant.name) liveProd.name += ' · ' + variant.name;
+        }
+      }
       const available = Boolean(liveProd && Number(liveProd.is_available) === 1);
       const currentPrice = liveProd ? Number(liveProd.price) : item.price;
       const priceChanged = available && Math.abs(currentPrice - Number(item.price)) > 0.001;
@@ -347,7 +365,7 @@ export async function abandonedCartRoutes(
       if (available) liveCents += Math.round(currentPrice * 100) * item.quantity;
 
       checkedItems.push({
-        product_id: item.product_id,
+        product_id: item.product_id, variant_id:item.variant_id,
         name: liveProd?.name || item.name,
         snapshot_price: Number(item.price),
         current_price: currentPrice,

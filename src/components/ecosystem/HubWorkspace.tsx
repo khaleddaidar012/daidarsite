@@ -456,7 +456,7 @@ function Workspace({
 
   const handleToggleLanguage = () => {
     const targetLocale = ar ? 'en' : 'ar';
-    if(flow && nav.tab!=='overview'){router.push('/'+targetLocale+'/hub/systems?tab='+(nav.tab==='store-stock'?'inventory&from=store':nav.tab));return}
+    if(flow && nav.tab!=='overview'){router.push('/'+targetLocale+'/hub/systems?tab='+(nav.tab==='store-stock'?'inventory&from=store':nav.tab==='store-products'?'products&from=store':nav.tab));return}
     if(inStore){router.push('/'+targetLocale+'/hub/dashboard?workspace=store&tab='+nav.tab);return}
     const qs = typeof window !== 'undefined' ? window.location.search + window.location.hash : '';
     const target = `/${targetLocale}/hub${section === 'home' ? '' : '/' + section}${qs}`;

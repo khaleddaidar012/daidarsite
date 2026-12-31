@@ -1,3 +1,4 @@
+import { cartKey } from '../types';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
@@ -84,7 +85,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const submitLockRef = useRef(false);
   const clientRequestIdRef = useRef<string>(makeOrderRequestKey());
 
-  const cartSignature = cart.map((i) => `${i.product.id}:${i.quantity}`).join('|');
+  const cartSignature = cart.map((i) => `${cartKey(i.product)}:${i.quantity}`).join('|');
   useEffect(() => {
     clientRequestIdRef.current = makeOrderRequestKey();
   }, [cartSignature, isOwnerTestMode]);
@@ -115,7 +116,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           customer_name: customerName.trim(),
           customer_phone: customerPhone.trim(),
           consent_contact: true,
-          items: cart.map((item) => ({ product_id: item.product.id, quantity: item.quantity })),
+          items: cart.map((item) => ({ product_id: item.product.id, variant_id:item.product.variant_id, quantity: item.quantity })),
         })
         .catch(() => {});
     }, 1500);
@@ -133,7 +134,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       const res = await api.validateCoupon(
         store.id,
         clean,
-        cart.map((item) => ({ product_id: item.product.id, quantity: item.quantity }))
+        cart.map((item) => ({ product_id: item.product.id, variant_id:item.product.variant_id, quantity: item.quantity }))
       );
       if (!res.valid) {
         setAppliedCoupon(null);
@@ -532,7 +533,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                   {cart.map((item) => (
                     <div
-                      key={item.product.id}
+                      key={cartKey(item.product)}
                       className="flex items-center gap-3 p-3 rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-800/80 shadow-sm"
                     >
                       <img
@@ -555,7 +556,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             <button
                               type="button"
                               aria-label={isArabic ? 'تقليل الكمية' : 'Decrease'}
-                              onClick={() => onUpdateQuantity(item.product.id, -1)}
+                              onClick={() => onUpdateQuantity(cartKey(item.product), -1)}
                               className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shadow-sm active:scale-95 cursor-pointer"
                             >
                               <Minus className="w-3.5 h-3.5" />
@@ -566,7 +567,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             <button
                               type="button"
                               aria-label={isArabic ? 'زيادة الكمية' : 'Increase'}
-                              onClick={() => onUpdateQuantity(item.product.id, 1)}
+                              onClick={() => onUpdateQuantity(cartKey(item.product), 1)}
                               className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shadow-sm active:scale-95 cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
@@ -575,7 +576,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => onRemoveItem(item.product.id)}
+                            onClick={() => onRemoveItem(cartKey(item.product))}
                             className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
                             aria-label={t('delete')}
                           >

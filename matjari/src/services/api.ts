@@ -780,7 +780,7 @@ export function createStoreApi(API_BASE = '/api/store') {
     async validateCoupon(
       storeId: string,
       code: string,
-      items: Array<{ product_id: string; quantity: number }>
+      items: Array<{ product_id: string; variant_id?:string; quantity: number }>
     ): Promise<import('../types').CouponValidationResponse> {
       const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/coupons/validate`, {
         method: 'POST',
@@ -927,7 +927,7 @@ export function createStoreApi(API_BASE = '/api/store') {
         customer_name?: string;
         customer_phone: string;
         consent_contact: boolean;
-        items: Array<{ product_id: string; quantity: number }>;
+        items: Array<{ product_id: string; variant_id?:string; quantity: number }>;
       }
     ): Promise<{ cart_id?: string; recovery_token?: string } | null> {
       const res = await fetch(`${API_BASE}/stores/${encodeURIComponent(storeId)}/abandoned-carts`, {

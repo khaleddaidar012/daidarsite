@@ -883,6 +883,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <h3 className="font-black text-slate-900 dark:text-white text-sm sm:text-base leading-snug line-clamp-2">
                     {p.name}
                   </h3>
+                  {!!p.variants?.length && (p.variants.length>1 || p.variants[0].name) && (
+                    <details className="mt-2 text-sm">
+                      <summary className="cursor-pointer py-2 font-bold text-cyan-800 dark:text-cyan-300">{isArabic?'الأسعار والمتغيرات':'Prices and variants'} ({p.variants.length})</summary>
+                      {p.variants.map(v=><div key={v.id} className="flex flex-wrap justify-between gap-2 py-1">
+                        <span className="break-words">{v.name || (isArabic?'الأساسي':'Standard')}</span>
+                        <bdi>{v.price} {currency}</bdi>
+                      </div>)}
+                    </details>
+                  )}
                   {p.description && (
                     <p className="hidden sm:line-clamp-2 text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
                       {p.description}

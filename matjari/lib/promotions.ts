@@ -1,3 +1,4 @@
+import { selectedVariant } from './flow-products';
 import type { EcoDB } from '../../shared/ecosystem';
 import type { Actor } from './auth';
 
@@ -332,6 +333,12 @@ export async function promotionRoutes(
         .first()) as { id: string; price: number } | null;
       if (!prod) {
         return json({ valid: false, error: 'أحد المنتجات في السلة غير متاح حاليًا' }, 400);
+      }
+      const vid = item.variant_id ?? item.product?.variant_id;
+      if (vid != null) {
+        const variant = await selectedVariant(db,storeId,prod.id,vid);
+        if (!variant) return json({valid:false,error:'اختيار غير متاح'},409);
+        if (variant.sale_price_minor !== null) prod.price = variant.sale_price_minor/100;
       }
       verifiedItems.push({ product_id: prod.id, price: Number(prod.price), quantity: qty });
     }

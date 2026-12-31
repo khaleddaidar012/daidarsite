@@ -60,9 +60,11 @@ export function useHubNavigation(
           (tab === 'overview' ? '' : '&tab=' + tab),
       }
     }
+    if (key === 'systems' && url.search === '?tab=products&from=store')
+      return { section: 'systems' as const, tab: 'store-products', href: path + url.search }
     if (key === 'systems' && url.search === '?tab=inventory&from=store')
       return { section: 'systems' as const, tab: 'store-stock', href: path + url.search }
-    if (key === 'systems' && /^\?tab=(inventory|pos|settings)$/.test(url.search))
+    if (key === 'systems' && /^\?tab=(inventory|pos|settings|products)$/.test(url.search))
       return { section: 'systems' as const, tab: params.get('tab')!, href: path + url.search }
     if (key === 'account' && url.search === '?tab=connections')
       return { section: 'account' as const, tab: 'connections', href: path + url.search }

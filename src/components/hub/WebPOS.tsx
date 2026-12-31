@@ -18,6 +18,7 @@ import {
   PackagePlus,
 } from 'lucide-react'
 import Accounts from './Accounts'
+import FlowProducts from './FlowProducts'
 import FlowConnections from './FlowConnections'
 
 type Link = {
@@ -96,7 +97,8 @@ export default function WebPOS({
   store?: string
 }) {
   const base = '/' + (ar ? 'ar' : 'en') + '/hub/systems'
-  const screen = tab === 'store-stock' ? 'inventory' : tab || 'overview'
+  const fromStore = tab === 'store-stock' || tab === 'store-products'
+  const screen = tab === 'store-stock' ? 'inventory' : tab === 'store-products' ? 'products' : tab || 'overview'
   const t = (a: string, b: string) => (ar ? a : b)
   const money = (x: number) => (x / 100).toFixed(2) + t(' ج.م', ' EGP')
   const [links, setLinks] = useState<Link[]>([]),
@@ -284,7 +286,7 @@ export default function WebPOS({
     if (tab)
       void run(() =>
         load(
-          tab === 'store-stock' &&
+          fromStore &&
             store &&
             branch?.store_id !== store &&
             !cart.length &&
@@ -502,6 +504,7 @@ export default function WebPOS({
   const pos = screen === 'pos' || !!pending
   const inventory = screen === 'inventory' && !pending
   const home = screen === 'overview' && !pending
+  const catalog = screen === 'products' && !pending
   return (
     <div
       className="space-y-4 text-sm max-sm:[&_input]:text-base max-sm:[&_select]:text-base"
@@ -533,7 +536,7 @@ export default function WebPOS({
                 ? t('إدارة المخزون', 'Manage inventory')
                 : home
                   ? t('الحسابات', 'Accounts')
-                  : t('الإعدادات', 'Settings')}
+                  : catalog ? t('المنتجات والأسعار','Products & pricing') : t('الإعدادات', 'Settings')}
           </h1>
         </div>
         <div className="flex items-center flex-wrap gap-2 max-sm:w-full max-sm:gap-1 max-sm:[&>a]:flex-1 max-sm:[&>a]:whitespace-nowrap max-sm:[&>a]:px-2 max-sm:[&>a]:text-center max-sm:[&>a]:text-[13px]">
@@ -551,6 +554,7 @@ export default function WebPOS({
               {t('المخزون', 'Inventory')}
             </a>
           )}
+          {home && <a href={base+'?tab=products'} className="rounded-xl border p-3 font-bold">{t('المنتجات','Products')}</a>}
           {screen !== 'settings' && !pending && (
             <a href={base + '?tab=settings'} className="rounded-xl border p-3">
               {t('الإعدادات', 'Settings')}
@@ -582,7 +586,10 @@ export default function WebPOS({
           )}
           <button
             disabled={busy}
-            onClick={() => void run(() => load())}
+            onClick={() => {
+              if (catalog) window.dispatchEvent(new Event('daidar-refresh-products'))
+              void run(() => load())
+            }}
             aria-label={t('تحديث', 'Refresh')}
             className="p-3"
           >
@@ -650,6 +657,7 @@ export default function WebPOS({
       )}
       {branch?.warehouse_id && till && (
         <>
+
           {home && (
             <Accounts
               key={id}
@@ -662,7 +670,7 @@ export default function WebPOS({
               reload={load}
             />
           )}
-          {tab === 'store-stock' && store && branch.store_id !== store ? (
+          {fromStore && store && branch.store_id !== store ? (
             <p role="alert">
               {t(
                 'اختار فرعًا مرتبطًا بمتجرك أو اربط المتجر من الإعدادات.',
@@ -670,7 +678,7 @@ export default function WebPOS({
               )}
             </p>
           ) : (
-            inventory && (
+            catalog ? <FlowProducts key={id} link={id} store={branch.store_id} t={t} base={base} updated={()=>{void run(()=>load(id))}}/> : inventory && (
               <>
                 <div className="flex flex-wrap gap-3 items-center justify-between">
                   <div>
@@ -695,7 +703,7 @@ export default function WebPOS({
                         ? t('إغلاق الإضافة', 'Cancel')
                         : t('إضافة صنف', 'Add product')}
                     </button>
-                    <a href={productsUrl} className="rounded-xl border p-3">
+                    <a href={base+'?tab=products'} className="rounded-xl border p-3">
                       {t('تعديل المنتجات والأسعار', 'Edit products & prices')}
                     </a>
                   </div>

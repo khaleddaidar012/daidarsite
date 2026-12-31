@@ -1,3 +1,4 @@
+import {attachVariants,productBranch,saveCatalog,selectedVariant} from '../../lib/flow-products';
 import { storeFunnelAnalytics } from '../../lib/funnel-analytics';
 import { currentActor, publicUser, newSession, passwordHash, passwordMatches, digest, token, cookie, rateLimit, type Actor } from '../../lib/auth';
 import { CRO_PREVIEW_ORIGIN } from '../../../shared/cro-preview';
@@ -1996,7 +1997,11 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
           ? await db.prepare(`SELECT * FROM products WHERE store_id = ? ${isOwnerOrAdmin ? '' : 'AND is_available=1'} ORDER BY created_at DESC`).bind(storeId).all()
           : await db.prepare(`SELECT p.* FROM products p JOIN stores s ON s.id=p.store_id JOIN subscriptions b ON b.id=(SELECT x.id FROM subscriptions x WHERE x.store_id=s.id ORDER BY x.created_at DESC LIMIT 1) WHERE s.is_active=1 AND NOT EXISTS(SELECT 1 FROM deleted_stores d WHERE d.store_id=s.id AND d.restored_at IS NULL) AND p.is_available=1 AND b.status IN ('active','trial') AND datetime(b.start_date)<=datetime('now') AND datetime(b.end_date)>datetime('now') AND NOT EXISTS(SELECT 1 FROM users u WHERE u.store_id=s.id AND u.role='merchant' AND u.is_active=0) ORDER BY p.created_at DESC`).all();
         const serialized = (products.results || []).map((row: any) => serializeProductRow(row, isOwnerOrAdmin, todayCairo));
-        return new Response(JSON.stringify({ success: true, products: serialized }), { headers });
+        const link = url.searchParams.get('flow');
+        const branch = storeId && link ? await productBranch(env,actor,storeId,link) : null;
+        if (link && !branch) return fail('flow_access',403);
+        const catalog = storeId ? await attachVariants(db,storeId,serialized,branch) : serialized;
+        return new Response(JSON.stringify({ success: true, products: catalog }), { headers });
       }
 
       if (method === 'POST') {
@@ -2018,7 +2023,7 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         if (!parsedBadge.valid) return fail('شارة المنتج المختارة غير صالحة', 400);
         const badgeDate = parsedBadge.badge === 'available_today' ? todayCairo : null;
 
-        if (dedupe) {
+        if (dedupe && !body.flow) {
           const recentDup = await db.prepare("SELECT * FROM products WHERE store_id = ? AND name = ? AND price = ? AND created_at >= datetime('now', '-15 seconds') ORDER BY created_at DESC LIMIT 1").bind(store_id, String(name).trim(), Number(price)).first();
           if (recentDup) {
             return new Response(JSON.stringify({ success: true, deduplicated: true, product: serializeProductRow(recentDup, true, todayCairo) }), { headers });
@@ -2027,11 +2032,14 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
 
         const active = is_available ? 1 : 0;
         const activeProductLimit = plan?.activeProductLimit ?? null;
-        const insert = await db.prepare(`
+        const statement = db.prepare(`
           INSERT INTO products (id, store_id, name, description, price, category, image_data, images_json, is_available, badge, badge_date)
           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
           WHERE ?=0 OR ? IS NULL OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?
-        `).bind(id, store_id, String(name).trim(), description, Number(price), category, parsedImages.primaryImage, parsedImages.imagesJson, active, parsedBadge.badge, badgeDate, active, activeProductLimit, store_id, activeProductLimit).run();
+        `).bind(id, store_id, String(name).trim(), description, Number(price), category, parsedImages.primaryImage, parsedImages.imagesJson, active, parsedBadge.badge, badgeDate, active, activeProductLimit, store_id, activeProductLimit);
+        const sync = body.flow ? await saveCatalog(env,actor,store_id,id,true,body,statement,activeProductLimit) : null;
+        if (sync?.error) return fail(sync.error,sync.status);
+        const insert = sync ? sync.result : await statement.run();
         if (!Number(insert.meta?.changes ?? insert.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${activeProductLimit} منتج نشط).`, 409);
 
         const created = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
@@ -2069,11 +2077,14 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
         const activeProductLimit = plan?.activeProductLimit ?? null;
         const nextImageData = parsedImages.provided ? parsedImages.primaryImage : current.image_data;
         const nextImagesJson = parsedImages.provided ? parsedImages.imagesJson : current.images_json;
-        const update = await db.prepare(`
+        const statement = db.prepare(`
           UPDATE products
           SET name=?,description=?,price=?,category=?,image_data=?,images_json=?,is_available=?,badge=?,badge_date=?,updated_at=datetime('now')
           WHERE id=? AND (?=0 OR is_available=1 OR ? IS NULL OR (SELECT COUNT(*) FROM products WHERE store_id=? AND is_available=1) < ?)
-        `).bind(name, description, Number(price), category, nextImageData, nextImagesJson, active, nextBadge, nextBadgeDate, id, active, activeProductLimit, current.store_id, activeProductLimit).run();
+        `).bind(name, description, Number(price), category, nextImageData, nextImagesJson, active, nextBadge, nextBadgeDate, id, active, activeProductLimit, current.store_id, activeProductLimit);
+        const sync = body.flow ? await saveCatalog(env,actor,current.store_id,id,false,body,statement,activeProductLimit) : null;
+        if (sync?.error) return fail(sync.error,sync.status);
+        const update = sync ? sync.result : await statement.run();
         if (!Number(update.meta?.changes ?? update.changes ?? 0)) return fail(`وصلت إلى حد الباقة (${activeProductLimit} منتج نشط).`, 409);
 
         const updated = await db.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
@@ -2175,10 +2186,11 @@ function renderGenericStoreIconSvg(storeName: string, accentColor: string, bgCol
           const variantId = item.product.variant_id ?? null;
           if (variantId !== null) {
             if (typeof variantId !== 'string' || !variantId) return fail('اختيار غير صالح',400);
-            const variant = await db.prepare('SELECT sale_price_minor FROM inventory_variants WHERE store_id=? AND product_id=? AND id=? AND archived_at IS NULL')
-              .bind(store_id,product.id,variantId).first() as {sale_price_minor:number|null}|null;
+            const variant = await selectedVariant(db,store_id,product.id,variantId);
             if (!variant) return fail('اختيار غير متاح',409);
             if (variant.sale_price_minor !== null) product.price = variant.sale_price_minor/100;
+            if (variant.name) product.name += ' · ' + variant.name;
+            if (item.product.price != null && Number(item.product.price)!==Number(product.price)) return fail('تغيّر السعر. حدّث السلة ثم أعد المحاولة',409);
           }
           calculatedTotal += Math.round(Number(product.price)*100)*item.quantity;
           verifiedItems.push({product:{id:product.id,variant_id:variantId,name:product.name,price:product.price,category:product.category},quantity:item.quantity});

@@ -34,8 +34,8 @@ async function migrate(binding,dir){
  return db
 }
 const token=randomUUID()+randomUUID()
-async function api(path,body,expected=200,session=token){
- const r=await mf.dispatchFetch(origin+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',Cookie:'__Host-daidar_ecosystem='+session},body:body?JSON.stringify(body):undefined})
+async function api(path,body,expected=200,session=token,method=body?'POST':'GET'){
+ const r=await mf.dispatchFetch(origin+'/api/'+path,{method,headers:{Origin:origin,'Content-Type':'application/json',Cookie:'__Host-daidar_ecosystem='+session},body:body?JSON.stringify(body):undefined})
  const text=await r.text()
  assert.equal(r.status,expected,path+' '+r.status+' '+text.slice(0,150))
  return JSON.parse(text)
@@ -72,7 +72,7 @@ async function run(){
    return browserTest(process.env.HUB_FOLDERS_ONLY==='1'?'folders':'welcome',{hub,eco,store,api})
  }
  if(process.env.FLOW_PREVIEW_URL && process.env.HUB_SHELL_ONLY==='1')return browserTest('shell')
- if(process.env.FLOW_PREVIEW_URL && process.env.HUB_METRICS_ONLY!=='1' && !process.env.FLOW_BOOKS_ONLY)await browserTest()
+ if(!process.env.FLOW_PRODUCTS_ONLY && process.env.FLOW_PREVIEW_URL && process.env.HUB_METRICS_ONLY!=='1' && !process.env.FLOW_BOOKS_ONLY)await browserTest()
  await api('hub/flow-profile',{})
  await api('hub/flow-profile',{})
  assert.equal((await hub.prepare('SELECT count(*) n FROM hub_users').first()).n,1)
@@ -83,6 +83,13 @@ async function run(){
  const id=(await api(link)).history[0].id
  assert.equal((await api('hub/flow-catalog?id='+id)).rows[0].barcode,'0001')
  const pos=(action,data={},status=200)=>api('hub/flow-pos',{action,id,...data},status)
+ if(process.env.FLOW_PRODUCTS_ONLY){
+   const products=require('./check-flow-products.cjs')
+   await require('./hub-test-membership.cjs')(hub,eco)
+   await products({store,api,id,pos})
+   if(process.env.FLOW_PREVIEW_URL)await browserTest('products',{store,api,id,pos})
+   return
+ }
  const stockSnapshot=(await pos('state')).items[0]
  assert.equal(stockSnapshot.onHand,5000)
  const count={variant:'v',revision:stockSnapshot.revision,qty:3000,reason:'Verified count'}
@@ -285,11 +292,11 @@ run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>mf.dispose())
 async function browserTest(active=false,fixture){
  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright')
  const site=new URL(process.env.FLOW_PREVIEW_URL)
- if(!['welcome','folders','favorites','metrics','books'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
+ if(!['products','welcome','folders','favorites','metrics','books'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
  const browser=await chromium.launch({channel:'msedge',headless:true})
  try{
    async function isolatedPage(session=token){
-     const page=await browser.newPage({serviceWorkers:'block',hasTouch:['folders','favorites','metrics','books'].includes(active)})
+     const page=await browser.newPage({serviceWorkers:'block',hasTouch:['products','folders','favorites','metrics','books'].includes(active)})
      page.setDefaultTimeout(13000)
      await page.route('**/*',async route=>{
        const req=route.request(),url=new URL(req.url())
@@ -306,6 +313,7 @@ async function browserTest(active=false,fixture){
    }
    if(active==='favorites')return await require('./check-hub-favorites.cjs')(isolatedPage,site.origin,fixture)
    const page=await isolatedPage()
+   if(active==='products')return await require('./check-flow-products.cjs').browser(page,site.origin,fixture)
    if(active==='books')return await require('./check-flow-books.cjs').browser(page,site.origin,fixture)
    if(active==='metrics')return await require('./check-hub-metrics.cjs').browser(page,site.origin,fixture)
    if(active==='folders')return await require('./check-hub-folders.cjs')(page,site.origin,fixture)

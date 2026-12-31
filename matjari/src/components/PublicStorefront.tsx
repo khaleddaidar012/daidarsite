@@ -422,6 +422,12 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
 
   const handleAdd = (p: Product, qty = 1) => {
     if (!canOrder || p.is_available === 0) return;
+    if (p.variants?.length) {
+      if (!p.variant_id && (p.variants.length>1 || !p.variants[0].inStock)) { setSelectedProduct(p); return; }
+      const v = p.variants.find(x=>x.id===p.variant_id) ?? p.variants[0];
+      if (!v.inStock) return;
+      p = {...p, variants:undefined, variant_id:v.id, name:v.name ? p.name+' · '+v.name : p.name, price:v.price};
+    }
     onAddToCart(p, qty);
     setAddedAnimationId(p.id);
     setCartPopKey((k) => k + 1);
@@ -522,7 +528,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         : 'aspect-square';
 
   const renderCardAction = (p: Product, fullWidth = false, storefrontCard = false) => {
-    const qtyInCart = cartQtyById[p.id] || 0;
+    const qtyInCart = p.variants?.length ? 0 : cartQtyById[p.id] || 0;
     const isAdded = addedAnimationId === p.id;
 
     if (storefrontCard && p.is_available === 0) return <p className="rounded-xl bg-slate-100 px-3 py-2 text-center text-sm font-bold text-slate-700">{isArabic ? 'غير متاح' : 'Unavailable'}</p>;
@@ -579,7 +585,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
     return (
       <button
         type="button"
-        disabled={!canOrder}
+        disabled={!canOrder || (p.variants?.length ? !p.variants.some(v=>v.inStock) : false)}
         onClick={() => handleAdd(p)}
         className={`px-3.5 py-2.5 text-xs font-black transition-all inline-flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${fullWidth ? 'w-full' : ''
           } ${addBtnClass}`}
@@ -592,7 +598,7 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
         ) : (
           <>
             <Plus className="w-3.5 h-3.5" />
-            <span>{t('add_to_cart')}</span>
+            <span>{p.variants?.length && !p.variants.some(v=>v.inStock) ? (isArabic?'نفد المخزون':'Sold out') : (p.variants?.length??0)>1 ? (isArabic?'اختار النوع':'Choose option') : t('add_to_cart')}</span>
           </>
         )}
       </button>
@@ -2195,6 +2201,22 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
                 </p>
 
                 {/* Quantity Picker */}
+                {!!selectedProduct.variants?.length && (
+                  <fieldset className="my-4 min-w-0">
+                    <legend className="mb-2 font-bold">{isArabic?'اختار النوع أو المقاس':'Choose an option'}</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {selectedProduct.variants.map(variant => (
+                        <button type="button" key={variant.id} disabled={!variant.inStock}
+                          aria-pressed={(selectedProduct.variant_id ?? selectedProduct.variants?.[0].id)===variant.id}
+                          className="min-h-11 max-w-full break-words rounded-xl border px-3 py-2 text-sm aria-pressed:border-cyan-600 aria-pressed:bg-cyan-50 aria-pressed:text-slate-900 disabled:opacity-50"
+                          onClick={()=>{setDetailQty(1);setSelectedProduct({...selectedProduct,variant_id:variant.id,price:variant.price})}}>
+                          {variant.name || (isArabic?'الأساسي':'Standard')} · {formatPrice(variant.price)} {currency}
+                          {!variant.inStock && (isArabic?' · نفد':' · Sold out')}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
                 {canOrder && selectedProduct.is_available !== 0 && (
                   <div className={`flex items-center justify-between rounded-2xl border p-3.5 ${isTech ? 'border-slate-800 bg-slate-900/70' : 'border-slate-200 bg-slate-50'}`}>
                     <span className="text-xs sm:text-sm font-extrabold">
@@ -2278,9 +2300,9 @@ export const PublicStorefront: React.FC<PublicStorefrontProps> = ({
             >
               <button
                 type="button"
-                disabled={!canOrder || selectedProduct.is_available === 0}
+                disabled={!canOrder || selectedProduct.is_available === 0 || selectedProduct.variants?.find(v=>v.id===(selectedProduct.variant_id ?? selectedProduct.variants?.[0].id))?.inStock===false}
                 onClick={() => {
-                  handleAdd(selectedProduct, detailQty);
+                  handleAdd({...selectedProduct,variant_id:selectedProduct.variant_id ?? selectedProduct.variants?.[0].id}, detailQty);
                   setSelectedProduct(null);
                 }}
                 className={`flex-1 min-h-[48px] px-4 text-sm font-black inline-flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 ${cartButtonClass}`}

@@ -107,7 +107,10 @@ export interface MerchantDetail {
   effective_status?: string;
 }
 
+export const cartKey = (p:Product) => p.variant_id ? JSON.stringify([p.id,p.variant_id]) : p.id;
 export interface Product {
+  variant_id?: string;
+  variants?: {id:string;name:string;price:number;inStock:boolean}[];
   id: string;
   store_id: string;
   name: string;

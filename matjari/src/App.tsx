@@ -1,3 +1,4 @@
+import { cartKey } from './types';
 import React, { useState, useEffect, useRef } from 'react';
 import { Store, Product, CartItem, User, Subscription } from './types';
 import { api } from './services/api';
@@ -599,10 +600,10 @@ export const App: React.FC = () => {
   const handleAddToCart = (product: Product, quantityToAdd = 1) => {
     const qty = Math.max(1, Math.floor(quantityToAdd));
     setCart((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id);
+      const existing = prev.find((item) => cartKey(item.product) === cartKey(product));
       if (existing) {
         return prev.map((item) =>
-          item.product.id === product.id ? { ...item, quantity: item.quantity + qty } : item
+          cartKey(item.product) === cartKey(product) ? { ...item, quantity: item.quantity + qty } : item
         );
       }
       return [...prev, { product, quantity: qty }];
@@ -613,7 +614,7 @@ export const App: React.FC = () => {
     setCart((prev) =>
       prev
         .map((item) => {
-          if (item.product.id === productId) {
+          if (cartKey(item.product) === productId) {
             const newQty = item.quantity + delta;
             return newQty > 0 ? { ...item, quantity: newQty } : null;
           }
@@ -624,7 +625,7 @@ export const App: React.FC = () => {
   };
 
   const handleRemoveFromCart = (productId: string) => {
-    setCart((prev) => prev.filter((item) => item.product.id !== productId));
+    setCart((prev) => prev.filter((item) => cartKey(item.product) !== productId));
   };
 
   const handleClearCart = () => {

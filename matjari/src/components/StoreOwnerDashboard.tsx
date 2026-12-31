@@ -333,6 +333,18 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
     }
   }, [initialTab]);
 
+  useEffect(() => {
+    if (!store?.id) return;
+    let live = true;
+    const syncProducts = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail !== store.id) return;
+      void api.getProducts(store.id).then(rows => {if(live)setProducts(rows)}).catch(()=>{});
+    };
+    window.addEventListener('daidar-products-changed',syncProducts);
+    if(tab==='products') window.addEventListener('focus',syncProducts);
+    return ()=>{live=false;window.removeEventListener('daidar-products-changed',syncProducts);window.removeEventListener('focus',syncProducts)};
+  }, [store?.id,tab]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -1782,6 +1794,8 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
             {/* ── TAB 2: PRODUCTS (Available in both active and M09 draft-prep state) ── */}
             {tab === 'products' &&
               (canManageCatalog ? (
+                <>
+                {user.role==='merchant' && <a href={hubHome+'/systems?tab=products&from=store'} className="mb-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#071B33] px-4 py-3 text-sm font-bold text-white hover:bg-sky-900"><Boxes size={17}/>{text('الأسعار والمتغيرات والباركود','Prices, variants & barcodes')}</a>}
                 <ProductsView
                   products={products}
                   store={store}
@@ -1794,6 +1808,7 @@ export const StoreOwnerDashboard: React.FC<Props> = ({
                   onPreviewStore={() => handleOwnerPreview(store.id)}
                   onCopyStoreLink={() => void copy()}
                 />
+                </>
               ) : (
                 <div className="rounded-3xl border border-slate-200 bg-white p-6 text-sm font-bold text-slate-700">
                   {text('تعديل المنتجات متاح بعد تجديد الاشتراك، بينما يمكنك مراجعة الطلبات السابقة في أي وقت.', 'Product editing requires an active subscription; past orders remain viewable.')}

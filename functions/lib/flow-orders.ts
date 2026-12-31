@@ -48,7 +48,7 @@ export async function flowOrders(env:Env,user:string,link:Link,b:Record<string,u
    }
    return bad('not_found',404)
  }
- const lines:Line[]=JSON.parse(doc.lines).map((x:any)=>isWeb?{name:x.product.name,label:x.product.variant_id||'',qty:x.quantity*1000,total:Math.round(x.product.price*100)*x.quantity}:x)
+ const lines:Line[]=JSON.parse(doc.lines).map((x:any)=>isWeb?{name:x.product.name,label:x.product.variant_label||'',qty:x.quantity*1000,total:Math.round(x.product.price*100)*x.quantity}:x)
  const previous=await db.prepare(`SELECT line_no,sum(qty) AS qty,sum(restock) AS good,sum(amount) AS amount FROM flow_return_items
    WHERE store_id=? AND reference=? AND channel=? GROUP BY line_no`).bind(store,reference,channel).all<{line_no:number;qty:number;good:number;amount:number}>()
  const events=await db.prepare(`SELECT e.line_no,e.qty,-m.value_delta_minor AS cost FROM flow_stock_events e JOIN inventory_movements m
