@@ -9,6 +9,9 @@ import { Inventory, type InventoryItem, type Adjustment } from './FlowInventory'
 import { useState, useEffect } from 'react'
 import {
   ShoppingCart,
+  Boxes,
+  Package,
+  Settings2,
   Barcode,
   Plus,
   Minus,
@@ -509,6 +512,11 @@ export default function WebPOS({
   const home = screen === 'overview' && !pending
   const labels = screen === 'labels' && !pending
   const catalog = screen === 'products' && !pending
+  const shortcuts = [
+    { key: 'pos', label: t('الكاشير', 'Cashier'), icon: Barcode },
+    { key: 'inventory', label: t('المخزون', 'Inventory'), icon: Boxes },
+    { key: 'products', label: t('المنتجات', 'Products'), icon: Package },
+  ]
   return (
     <div
       className="space-y-4 text-sm max-sm:[&_input]:text-base max-sm:[&_select]:text-base"
@@ -543,25 +551,47 @@ export default function WebPOS({
                   : labels ? t('ملصقات الباركود','Barcode labels') : catalog ? t('المنتجات والأسعار','Products & pricing') : t('الإعدادات', 'Settings')}
           </h1>
         </div>
-        <div className="flex items-center flex-wrap gap-2 max-sm:w-full max-sm:gap-1 max-sm:[&>a]:flex-1 max-sm:[&>a]:whitespace-nowrap max-sm:[&>a]:px-2 max-sm:[&>a]:text-center max-sm:[&>a]:text-[13px]">
-          {!pos && (
-            <a href={base + '?tab=pos'} className={primary}>
-              <Barcode size={17} className={labels ? 'max-[380px]:hidden' : undefined} />
-              {t('الكاشير', 'Cashier')} {cart.length || ''}
-            </a>
-          )}
-          {!inventory && !pending && (
-            <a
-              href={base + '?tab=inventory'}
-              className="rounded-xl border p-3 font-bold"
-            >
-              {t('المخزون', 'Inventory')}
-            </a>
-          )}
-          {(home || labels) && <a href={base+'?tab=products'} className="rounded-xl border p-3 font-bold">{t('المنتجات','Products')}</a>}
+        <nav
+          aria-label={t('أقسام الحسابات', 'Account sections')}
+          className="order-last grid w-full grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900 lg:order-none lg:ms-auto lg:w-auto"
+        >
+          {shortcuts.map(({ key, label, icon: Icon }) => {
+            const active = key === (pending ? 'pos' : screen)
+            const locked = !!pending && !active
+            return (
+              <a
+                key={key}
+                href={locked ? undefined : base + '?tab=' + key}
+                aria-current={active ? 'page' : undefined}
+                aria-disabled={locked || undefined}
+                className={
+                  'inline-flex min-h-11 items-center justify-center gap-1 rounded-xl px-1 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 sm:gap-2 sm:px-4 sm:text-sm ' +
+                  (active
+                    ? 'bg-cyan-400 text-slate-950'
+                    : locked
+                      ? 'cursor-not-allowed opacity-50'
+                      : 'hover:bg-cyan-50 dark:hover:bg-slate-800')
+                }
+              >
+                <Icon size={17} aria-hidden className="max-[360px]:hidden" />
+                {label}
+                {key === 'pos' && cart.length > 0 && (
+                  <span className="rounded-full bg-slate-900 px-1.5 text-xs text-white">
+                    {cart.length}
+                  </span>
+                )}
+              </a>
+            )
+          })}
+        </nav>
+        <div className="flex max-w-full flex-wrap items-center gap-1 sm:gap-2">
           {screen !== 'settings' && !labels && !pending && (
-            <a href={base + '?tab=settings'} className="rounded-xl border p-3">
-              {t('الإعدادات', 'Settings')}
+            <a
+              href={base + '?tab=settings'}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-3"
+            >
+              <Settings2 size={17} aria-hidden />
+              <span className="sr-only sm:not-sr-only">{t('الإعدادات', 'Settings')}</span>
             </a>
           )}
           {links.length > 1 && (
@@ -581,7 +611,7 @@ export default function WebPOS({
           )}
           {pos && open && (
             <button
-              className="rounded-xl border px-4 py-3"
+              className="min-h-11 rounded-xl border px-2 text-xs sm:px-4 sm:text-sm"
               disabled={busy || !!pending || !!cart.length}
               onClick={() => setClosing(!closing)}
             >
