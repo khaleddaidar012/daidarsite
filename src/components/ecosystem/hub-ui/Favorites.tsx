@@ -2,14 +2,14 @@
 
 import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, GripVertical, Minus, Plus, SlidersHorizontal, Star, X } from 'lucide-react'
-import type { HubServiceKey } from '../../../../shared/hub-service-registry'
+import type { FavoriteKey } from '../../../../shared/hub-favorites'
 import { HubAppIcon } from './HubControls'
 import type { FavoritesController } from './useFavorites'
 import { FolderDialog } from './FolderDialog'
 import s from './favorites.module.css'
 import ui from './hub.module.css'
 
-type App = { id: HubServiceKey; label: string; href: string }
+type App = { id: FavoriteKey; label: string; href: string }
 
 export function FavoriteNotice({ model, ar }: { model: FavoritesController; ar: boolean }) {
   const t = (a:string,e:string) => ar ? a : e
@@ -38,12 +38,12 @@ export function FavoriteStar({ app, ar, model, pinned, onToggle }: {
 
 export function Favorites({ ar, apps, pinned, model, toggle, counts }: {
   ar: boolean; apps: App[]; pinned: App[]; model: FavoritesController
-  toggle: (key: HubServiceKey) => void; counts: Partial<Record<HubServiceKey,number>>
+  toggle: (key: FavoriteKey) => void; counts: Partial<Record<FavoriteKey,number>>
 }) {
   const t = (a:string,e:string) => ar ? a : e
   const [editing,setEditing] = useState(false)
   const [picker,setPicker] = useState<HTMLButtonElement | null>(null)
-  const [target,setTarget] = useState<HubServiceKey>()
+  const [target,setTarget] = useState<FavoriteKey>()
   const list = useRef<HTMLDivElement>(null)
   const ids = pinned.map(app => app.id)
   const Prev = ar ? ArrowRight : ArrowLeft
@@ -58,7 +58,7 @@ export function Favorites({ ar, apps, pinned, model, toggle, counts }: {
   }
   function destination(event: React.PointerEvent) {
     const tile = document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLElement>('[data-favorite-id]')
-    return tile && list.current?.contains(tile) ? tile.dataset.favoriteId as HubServiceKey : undefined
+    return tile && list.current?.contains(tile) ? tile.dataset.favoriteId as FavoriteKey : undefined
   }
   return <section aria-labelledby="hub-pins-title" className={s.favorites} data-favorites=""
     data-ready={model.ready} aria-busy={model.busy}>

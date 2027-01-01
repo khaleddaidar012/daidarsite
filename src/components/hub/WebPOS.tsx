@@ -152,9 +152,10 @@ export default function WebPOS({
       'Count is below reservations',
     ),
     inventory_changed: t(
-      'الرصيد اتغير. حدّث بيانات الفرع وراجع الجرد.',
-      'Stock changed. Refresh and recount.',
+      'بيانات الصنف اتغيّرت. حدّث الفرع وراجع القيم.',
+      'Item changed. Refresh and review the values.',
     ),
+    pricing_invalid: t('راجع سعر البيع والربح المستهدف.', 'Check the price and profit target.'),
     inventory_invalid: t(
       'راجع الكمية ووحدة الصنف والسبب',
       'Check quantity, unit and reason',
@@ -768,7 +769,9 @@ export default function WebPOS({
                       setInfo(
                         payload.action === 'count'
                           ? t('تم تسجيل فرق الجرد', 'Count recorded')
-                          : t('تم حفظ حد التنبيه', 'Alert saved'),
+                          : payload.action === 'pricing'
+                            ? t('تم حفظ السعر والربح المستهدف', 'Price and target saved')
+                            : t('تم حفظ حد التنبيه', 'Alert saved'),
                       )
                     })
                   }

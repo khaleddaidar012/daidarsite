@@ -1,3 +1,4 @@
+import { pricingJoin } from './flow-inventory'
 import { hash, json, type Env } from './store'
 import { flowConnections } from './flow-connections'
 
@@ -10,6 +11,7 @@ export async function flowSale(env:Env,user:string,body:Record<string,unknown>) 
     const link=history.find(h=>h.id===id && h.closed_at===null)
     if(!link?.warehouse_id) return json({error:'warehouse_required'},403)
     const rows=await env.ECOSYSTEM_STORE_DB!.prepare(`SELECT v.product_id AS product,v.id AS variant,p.name,v.name AS label,
+        v.is_default AS isDefault,pr.id AS pricingId,json_extract(pr.result_json,'$.profit') AS profit,
         coalesce(v.sale_price_minor,round(p.price*100)) AS price,v.barcode,ip.unit,i.stock_value_minor AS stockValue,i.revision,i.on_hand_milli AS onHand,i.reserved_milli AS reserved,v.low_stock_milli AS threshold,ip.quantity_step_milli AS step,i.on_hand_milli-i.reserved_milli AS available,w.name AS warehouse
       FROM inventory_items i
       JOIN inventory_settings s ON s.store_id=i.store_id AND s.basic_enabled=1
@@ -17,6 +19,7 @@ export async function flowSale(env:Env,user:string,body:Record<string,unknown>) 
       JOIN inventory_variants v ON v.store_id=i.store_id AND v.id=i.variant_id AND v.archived_at IS NULL
       JOIN inventory_product_settings ip ON ip.store_id=v.store_id AND ip.product_id=v.product_id AND ip.tracking_enabled=1 AND ip.archived_at IS NULL
       JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id
+      ${pricingJoin}
       WHERE i.store_id=? AND i.warehouse_id=? ORDER BY p.name,v.name LIMIT 5001`).bind(link.store_id,link.warehouse_id).all()
     return rows.results.length>5000 ? json({error:'limit'},413) : json({items:rows.results})
   }

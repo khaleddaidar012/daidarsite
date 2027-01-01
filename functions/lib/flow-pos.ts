@@ -30,7 +30,7 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   const scope=[store,link.id,user]
   const where='store_id=? AND link=? AND actor=?'
   const expected="opening+coalesce((SELECT SUM(subtotal-discount) FROM flow_receipts WHERE shift=flow_shifts.id AND method='cash'),0)-coalesce((SELECT SUM(amount) FROM flow_returns WHERE shift=flow_shifts.id),0)"
-  if(b.action==='count'||b.action==='threshold')return manageStock(db,user,store,link.warehouse_id,b)
+  if(b.action==='pricing'||b.action==='count'||b.action==='threshold')return manageStock(db,user,store,link.warehouse_id,b)
   const config=await schedule(db,scope)
   if(b.action==='schedule')return config.save(b)
   if(b.action==='state'){

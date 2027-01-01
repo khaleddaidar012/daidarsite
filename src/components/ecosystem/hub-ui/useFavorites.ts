@@ -1,8 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FavoriteSettings } from '../../../../shared/hub-favorites'
-import type { HubServiceKey } from '../../../../shared/hub-service-registry'
+import type { FavoriteSettings, FavoriteKey } from '../../../../shared/hub-favorites'
 
 type Failure = 'load' | 'save' | 'conflict' | 'access'
 
@@ -11,7 +10,7 @@ export function useFavorites(viewer: string | undefined, storeId: string | undef
   const workspace = storeId ? 'store:' + storeId : 'personal'
   const url = viewer && '/api/hub/preferences?' + new URLSearchParams({ viewer, workspace })
   const [saved, setSaved] = useState<FavoriteSettings>()
-  const [pending, setPending] = useState<HubServiceKey[]>()
+  const [pending, setPending] = useState<FavoriteKey[]>()
   const [failure, setFailure] = useState<Failure>()
   const writing = useRef(false)
   const generation = useRef(0)
@@ -71,7 +70,7 @@ export function useFavorites(viewer: string | undefined, storeId: string | undef
     return () => clearTimeout(timer)
   }, [expires,load])
 
-  async function save(favorites: HubServiceKey[]) {
+  async function save(favorites: FavoriteKey[]) {
     if (!url || !saved || writing.current) return
     writing.current = true
     generation.current++

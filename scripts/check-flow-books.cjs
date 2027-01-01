@@ -65,6 +65,51 @@ module.exports = async function ({ hub, eco, pos, store }) {
   assert.equal(old.due, 5000)
   assert.deepEqual((await history(customer)).invoices, [])
   if (!process.env.FLOW_PREVIEW_URL) {
+    const item = async () =>
+      (await pos('state')).items.find((x) => x.variant === 'v')
+    const original = await item()
+    const pricing = {
+      variant: 'v',
+      previous: original.price,
+      pricingId: null,
+      revision: original.revision,
+      price: 4050,
+      profit: 900,
+    }
+    await pos('pricing', { ...pricing, variant: 'other' }, 409)
+    await pos('pricing', { ...pricing, price: -1 }, 400)
+    await pos('pricing', { ...pricing, profit: 2.25 }, 400)
+    await pos('pricing', pricing)
+    const priced = await item()
+    assert.equal(priced.price, 4050)
+    assert.equal(priced.profit, 900)
+    assert.equal(priced.stockValue, original.stockValue)
+    assert.equal(priced.revision, original.revision)
+    assert.equal(
+      (await store.prepare("SELECT price FROM products WHERE id='p'").first())
+        .price,
+      40.5,
+    )
+    const edit = {
+      ...pricing,
+      previous: 4050,
+      pricingId: priced.pricingId,
+      profit: 0,
+    }
+    await pos('pricing', edit)
+    assert.equal((await item()).profit, 0)
+    await pos('pricing', { ...edit, price: 4200 }, 409)
+    await pos('pricing', {
+      ...edit,
+      pricingId: (await item()).pricingId,
+      profit: null,
+    })
+    assert.equal((await item()).profit, null)
+    assert.equal((await item()).price, 4050)
+    assert.equal((await read()).balance, end.balance)
+    console.log(
+      'PASS price sync, optional target, zero, clearing, stale pricing and unchanged inventory and ledger',
+    )
     await store
       .prepare(
         "INSERT INTO inventory_variants(store_id,id,product_id,name,barcode) VALUES('s','v2','p','Large','0002')",
@@ -75,6 +120,20 @@ module.exports = async function ({ hub, eco, pos, store }) {
         "INSERT INTO inventory_items(store_id,id,variant_id,warehouse_id) VALUES('s','i2','v2','w')",
       )
       .run()
+    const line2 = (await pos('state')).items.find((x) => x.variant === 'v2')
+    await pos('pricing', {
+      variant: 'v2',
+      previous: line2.price,
+      pricingId: null,
+      revision: line2.revision,
+      price: 3599,
+      profit: null,
+    })
+    assert.equal(
+      (await pos('state')).items.find((x) => x.variant === 'v2').price,
+      3599,
+    )
+    assert.equal((await item()).price, 4050)
     const lines = [
       { variant: 'v', qty: 2000, cost: 3010 },
       { variant: 'v2', qty: 3000, cost: 1005 },
@@ -201,6 +260,29 @@ module.exports.browser = async function (page, site, { pos }) {
       .first()
       .waitFor()
     assert.equal((await pos('state')).items[0].threshold, 7000)
+    const editPrice = screen.getByRole('button', { name: /تعديل الكمية/ })
+    await editPrice.click()
+    const price = screen.getByLabel(/سعر البيع/)
+    const target = screen.getByLabel(/الربح المستهدف/)
+    assert.equal(await price.inputValue(), '20')
+    assert.equal(await target.inputValue(), '')
+    await price.fill('25.50')
+    await target.fill('5.25')
+    await shot('inventory-pricing')
+    await screen.getByRole('button', { name: 'حفظ السعر والربح' }).click()
+    await screen.getByText('تم حفظ السعر والربح المستهدف').first().waitFor()
+    await screen.getByText('25.50 ج.م', { exact: true }).first().waitFor()
+    await screen.getByText('5.25 ج.م', { exact: true }).first().waitFor()
+    const revised = (await pos('state')).items[0]
+    assert.equal(revised.price, 2550)
+    assert.equal(revised.profit, 525)
+    assert.equal(revised.threshold, 7000)
+    await editPrice.click()
+    assert.equal(await target.inputValue(), '5.25')
+    await target.fill('')
+    await screen.getByRole('button', { name: 'حفظ السعر والربح' }).click()
+    await target.waitFor({ state: 'hidden' })
+    assert.equal((await pos('state')).items[0].profit, null)
     await screen.getByRole('button', { name: 'إضافة صنف' }).click()
     await screen.getByText(/الرصيد الافتتاحي للصنف/).waitFor()
     await page.setViewportSize({ width: 320, height: 720 })

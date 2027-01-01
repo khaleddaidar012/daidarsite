@@ -15,7 +15,7 @@ module.exports = async function checkFolders(page, site, {hub,eco,api}) {
   const apps = root => root.locator('[data-folder-app]')
   const keys = root => apps(root).evaluateAll(els => els.map(el => el.dataset.folderApp))
   const groups = {
-    commerce: ['d_store','d_flow','d_ship','d_pay'],
+    commerce: ['d_store','d_flow','inventory','d_ship','d_pay'],
     operations: ['d_crm','d_booking','d_inbox'],
     growth: ['d_marketing','d_social','d_ads','d_analytics'],
     tools: ['d_tools','d_academy','d_ai','d_community'],
@@ -110,14 +110,15 @@ module.exports = async function checkFolders(page, site, {hub,eco,api}) {
     assert.equal(await entries.count(),0)
     console.log('PASS directory, filters, states, layout and view switch',lang,width)
     if(lang!=='ar' || width===320)continue
-    for(const key of ['d_store','d_flow']){
+    for(const key of ['d_store','d_flow','inventory']){
       const expanded = (key==='d_store')!==mobile
       if(expanded)await title('commerce').click()
       const destination = (expanded?modal:page.locator('[data-folder=commerce]')).locator('[data-folder-app='+key+']')
       if(mobile)await destination.tap()
       else await destination.click()
-      await page.waitForURL(home+(key==='d_store'?'/dashboard?workspace=store':'/systems'))
+      await page.waitForURL(home+(key==='d_store'?'/dashboard?workspace=store':key==='inventory'?'/systems?tab=inventory&from=store':'/systems'))
       if(key==='d_store')await main.getByText('إجمالي الطلبات',{exact:true}).first().waitFor()
+      else if(key==='inventory')await page.locator('[data-flow-screen=inventory] h1').filter({hasText:'إدارة المخزون'}).waitFor()
       else await page.locator('[data-flow-screen=overview] h1').filter({hasText:'الحسابات'}).waitFor()
       console.log('PASS direct launch',key,width)
       await page.goBack()
@@ -158,6 +159,7 @@ module.exports = async function checkFolders(page, site, {hub,eco,api}) {
   assert.equal(await card('d_booking').getAttribute('data-state'),'setup')
   assert.equal(await card('d_ship').getAttribute('data-state'),'setup')
   assert.equal(await card('d_store').getAttribute('data-state'),'setup')
+  assert.equal(await card('inventory').count(),0)
   assert.equal(await directory.locator('a[href*="subscriptions"]').count(),0)
   const loaded = ['contacts','followups','deals'].map(key=>page.waitForResponse(res=>
     new URL(res.url()).pathname==='/api/ecosystem/stores/workspace/crm/'+key))

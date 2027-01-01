@@ -1,7 +1,7 @@
 import { accountEntitlements, approvedPartner, ecoUser } from '../../shared/ecosystem'
 import { customerOverview } from '../../shared/ecosystem-customer'
-import { defaultFavorites, eligibleFavorites } from '../../shared/hub-favorites'
-import type { HubServiceKey, UserEntitlementRecord } from '../../shared/hub-service-registry'
+import { defaultFavorites, eligibleFavorites, type FavoriteKey } from '../../shared/hub-favorites'
+import type { UserEntitlementRecord } from '../../shared/hub-service-registry'
 import { json, type Env } from './store'
 
 type Row = { settings: string; revision: number }
@@ -42,7 +42,7 @@ export async function hubPreferences(request: Request, env: Env, legacyId?: stri
   const read = async () => {
     const row = await db.prepare('SELECT settings, revision FROM hub_workspace_preferences WHERE owner_id=? AND workspace=?')
       .bind(owner,workspace).first<Row>()
-    const saved: HubServiceKey[] = row ? JSON.parse(row.settings).favorites ?? defaultFavorites : defaultFavorites
+    const saved: FavoriteKey[] = row ? JSON.parse(row.settings).favorites ?? defaultFavorites : defaultFavorites
     return { revision:row?.revision ?? 0, eligible, favorites:saved.filter(key => eligible.includes(key)) }
   }
   if (request.method === 'GET') return json(await read())

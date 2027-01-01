@@ -400,7 +400,7 @@ function Workspace({
   const centerLabel = text('مركز الحسابات','Accounts Center')
   const billing = text('الاشتراكات والفواتير','Subscriptions & billing')
   const flow = section === 'systems'
-  const apps = HUB_SERVICE_REGISTRY.flatMap(def => {
+  const services = HUB_SERVICE_REGISTRY.flatMap(def => {
     const access = canAccessHubService(def.key, accessContext)
     const target = appAccess(def, access, {
       locale, storeCount: userStoreCount, storeHref: owned ? storeAccess : undefined, subscribedKeys: included,
@@ -412,8 +412,17 @@ function Workspace({
       label: text(def.labelAr,def.labelEn), active: !inStore && section === def.slug,
     }]
   })
+  const inventoryTab = nav.tab === 'inventory' || nav.tab === 'store-stock'
+  const apps = services.flatMap(app => {
+    if (app.id !== 'd_flow' || !owned || app.state !== 'open') return [app]
+    return [{ ...app, active: app.active && !inventoryTab }, {
+      ...app, id: 'inventory' as const, label: text('المخزون','Inventory'), brand: 'Inventory',
+      icon: customerAppIcon('inventory'), href: href('systems')+'?tab=inventory&from=store',
+      active: flow && inventoryTab,
+    }]
+  })
   const pinnable = apps.filter(app => ['open','booking','external','select'].includes(app.state) &&
-    (pins.ready ? pins.eligible.includes(app.id) : (app.id === 'd_store' ? !!owned : included.has(app.id))))
+    (pins.ready ? pins.eligible.includes(app.id) : (app.id === 'd_store' ? !!owned : included.has(app.id === 'inventory' ? 'd_flow' : app.id))))
   const favorites = pins.ids.flatMap(key => pinnable.filter(app=>app.id === key))
     .map(app=>({...app,label:app.label.split(' (')[0]}))
   const notices: AppShellNotification[] = inStore ? storeShell?.notifications || [] : linked

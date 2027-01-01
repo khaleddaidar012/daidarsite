@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { ArrowUpLeft, ArrowUpRight, CheckCircle2, Clock3, CreditCard, Link2, Settings, X } from 'lucide-react'
-import type { HubServiceKey } from '../../../../shared/hub-service-registry'
+import type { FavoriteKey } from '../../../../shared/hub-favorites'
 import { FolderDialog } from './FolderDialog'
 import { Favorites, FavoriteStar, FavoriteNotice } from './Favorites'
 import type { FavoritesController } from './useFavorites'
@@ -11,7 +11,7 @@ import { HubAppIcon, HubCounter, HubViewToggle } from './HubControls'
 import ui from './hub.module.css'
 import s from './folders.module.css'
 
-type App = { id: HubServiceKey; label: string; href: string; brand: string; state: AppState; connections?: string }
+type App = { id: FavoriteKey; label: string; href: string; brand: string; state: AppState; connections?: string }
 type Props = {
   ar: boolean
   apps: App[]
@@ -20,24 +20,25 @@ type Props = {
   favorites: App[]
   pinnable: App[]
   pins: FavoritesController
-  counts: Partial<Record<HubServiceKey, number>>
+  counts: Partial<Record<FavoriteKey, number>>
 }
 
 // Presentation order only. Visibility and destinations come from the workspace.
 const groups = [
-  { id: 'commerce', ar: 'التجارة والمبيعات', en: 'Commerce & sales', keys: ['d_store','d_flow','d_ship','d_pay'] },
+  { id: 'commerce', ar: 'التجارة والمبيعات', en: 'Commerce & sales', keys: ['d_store','d_flow','inventory','d_ship','d_pay'] },
   { id: 'operations', ar: 'العملاء والتشغيل', en: 'Customers & operations', keys: ['d_crm','d_booking','d_inbox'] },
   { id: 'growth', ar: 'التسويق والنمو', en: 'Marketing & growth', keys: ['d_marketing','d_social','d_ads','d_analytics'] },
   { id: 'tools', ar: 'الأدوات والمعرفة', en: 'Tools & learning', keys: ['d_tools','d_academy','d_ai','d_community','d_partners'] },
-] as const satisfies readonly { id: string; ar: string; en: string; keys: readonly HubServiceKey[] }[]
+] as const satisfies readonly { id: string; ar: string; en: string; keys: readonly FavoriteKey[] }[]
 
-const shortNames: Partial<Record<HubServiceKey, string>> = {
+const shortNames: Partial<Record<FavoriteKey, string>> = {
   d_marketing: 'التسويق', d_social: 'المحتوى', d_inbox: 'المحادثات',
   d_academy: 'الأكاديمية', d_community: 'المجتمع',
 }
 
-const summaries: Record<HubServiceKey, [string, string]> = {
+const summaries: Record<FavoriteKey, [string, string]> = {
   d_store: ['إدارة المنتجات والطلبات وواجهة متجرك', 'Manage products, orders and your storefront'],
+  inventory: ['الأسعار والكميات والجرد وتنبيهات النواقص', 'Prices, counts and low-stock alerts'],
   d_flow: ['الكاشير والفواتير ومتابعة المخزون', 'Ring up sales and track inventory'],
   d_ship: ['تجهيز الشحنات ومتابعة التسليم', 'Prepare shipments and track deliveries'],
   d_pay: ['متابعة التحصيل ووسائل الدفع', 'Review payments and collections'],
@@ -83,7 +84,7 @@ export function AppFolders({ ar, apps, favorites, pinnable, pins, counts, filter
   if (!folders.length) return null
   const resultCount = <bdi role="status" aria-atomic="true" dir="ltr">{results.length}</bdi>
 
-  function toggle(key: HubServiceKey) {
+  function toggle(key: FavoriteKey) {
     const ids = favorites.map(app=>app.id)
     void pins.save(ids.includes(key) ? ids.filter(id=>id!==key) : [...ids,key])
   }

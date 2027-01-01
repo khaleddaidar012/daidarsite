@@ -2,6 +2,10 @@ import { useState, useEffect } from 'react'
 import { Warehouse, ChevronDown, AlertTriangle } from 'lucide-react'
 
 export type InventoryItem = {
+  price: number
+  profit: number | null
+  pricingId: string | null
+  isDefault: number
   stockValue: number
   variant: string
   name: string
@@ -59,6 +63,11 @@ export function Inventory({
   const [selected, pick] = useState<InventoryItem>()
   const [amount, setAmount] = useState(''),
     [threshold, setThreshold] = useState('')
+  const [salePrice, setSalePrice] = useState('')
+  const [target, setTarget] = useState('')
+  const price = Math.round(Number(salePrice) * 100)
+  const profit = target === '' ? null : Math.round(Number(target) * 100)
+  const money = (value: number) => (value / 100).toFixed(2) + t(' ج.م', ' EGP')
   const [reason, explain] = useState(''),
     [confirm, review] = useState(false)
   const labels = {
@@ -83,6 +92,8 @@ export function Inventory({
     delta = qty - (i?.onHand || 0)
   function edit(item?: InventoryItem) {
     pick(item)
+    setSalePrice(item ? String(item.price / 100) : '')
+    setTarget(item?.profit == null ? '' : String(item.profit / 100))
     setAmount('')
     setThreshold(item ? String(item.threshold / 1000) : '')
     explain('')
@@ -91,11 +102,15 @@ export function Inventory({
   const fresh = i && items.find((x) => x.variant === i.variant)
   const stale =
     i &&
-    (!fresh || fresh.revision !== i.revision || fresh.threshold !== i.threshold)
+    (!fresh ||
+      fresh.revision !== i.revision ||
+      fresh.threshold !== i.threshold ||
+      fresh.price !== i.price ||
+      fresh.pricingId !== i.pricingId)
   return (
     <details
       open
-      className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900"
+      className="group scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900"
     >
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 font-bold [&::-webkit-details-marker]:hidden">
         <Warehouse size={20} className="text-cyan-600" />
@@ -161,12 +176,87 @@ export function Inventory({
             {stale ? (
               <button className="underline" onClick={() => edit(fresh)}>
                 {t(
-                  'تغيّر الرصيد أو حد التنبيه. عرض البيانات الجديدة',
+                  'تغيّرت بيانات الصنف. عرض القيم الجديدة',
                   'Data changed. Show latest values',
                 )}
               </button>
             ) : (
               <>
+                <form
+                  className="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void save({
+                      action: 'pricing',
+                      variant: i.variant,
+                      revision: i.revision,
+                      previous: i.price,
+                      pricingId: i.pricingId,
+                      price,
+                      profit,
+                    })
+                  }}
+                >
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="min-w-0 font-bold">
+                      {t('سعر البيع (ج.م)', 'Selling price (EGP)')}
+                      <input
+                        className={field}
+                        type="number"
+                        required
+                        inputMode="decimal"
+                        min="0.01"
+                        step="0.01"
+                        max="10000000000"
+                        value={salePrice}
+                        onChange={(e) => setSalePrice(e.target.value)}
+                      />
+                    </label>
+                    <label className="min-w-0 font-bold">
+                      {t(
+                        'الربح المستهدف للوحدة (ج.م)',
+                        'Target profit per unit (EGP)',
+                      )}
+                      <input
+                        className={field}
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="0.01"
+                        max="10000000000"
+                        placeholder={t('اختياري', 'Optional')}
+                        value={target}
+                        onChange={(e) => setTarget(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <p className="min-w-0 text-xs leading-5 text-slate-600 sm:flex-1 dark:text-slate-300">
+                      {i.isDefault
+                        ? t(
+                            'السعر الأساسي يتحدّث في متجري والكاشير وكل متغير بدون سعر خاص.',
+                            'Updates the store, cashier and options using the base price.',
+                          )
+                        : t(
+                            'يتحدّث سعر المتغير ده في متجري والكاشير.',
+                            'Updates this option in the store and cashier.',
+                          )}{' '}
+                      {t(
+                        'الربح اختياري ولا يغيّر التكلفة أو الأرباح الفعلية.',
+                        'Optional target only. Costs and actual profits stay unchanged.',
+                      )}
+                    </p>
+                    <button
+                      className="min-h-11 w-full rounded-xl bg-cyan-400 px-4 py-2 font-bold text-slate-950 disabled:opacity-50 sm:w-auto"
+                      disabled={
+                        busy ||
+                        (price === i.price && profit === (i.profit ?? null))
+                      }
+                    >
+                      {t('حفظ السعر والربح', 'Save price and target')}
+                    </button>
+                  </div>
+                </form>
                 <form
                   className="flex flex-wrap items-end gap-2"
                   onSubmit={(e) => {
@@ -307,6 +397,20 @@ export function Inventory({
               <small className="block">
                 {item.barcode} · {item.unit}
               </small>
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                <span>
+                  {t('سعر البيع', 'Selling price')}{' '}
+                  <strong className="text-sm text-cyan-800 dark:text-cyan-300">
+                    <bdi>{money(item.price)}</bdi>
+                  </strong>
+                </span>
+                {item.profit != null && (
+                  <span>
+                    {t('الربح المستهدف', 'Target profit')}{' '}
+                    <bdi className="font-bold">{money(item.profit)}</bdi>
+                  </span>
+                )}
+              </div>
             </div>
             {[
               [t('الموجود', 'On hand'), item.onHand],
@@ -344,7 +448,7 @@ export function Inventory({
                   ?.scrollIntoView({ block: 'start' })
               }}
             >
-              {t('تعديل الكمية والتنبيه', 'Edit stock & alert')}
+              {t('تعديل الكمية والسعر', 'Edit stock & price')}
             </button>
           </div>
         ))}
