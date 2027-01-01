@@ -67,6 +67,10 @@ async function run(){
    await api('hub/flow-profile',{})
    return browserTest('favorites',{hub,eco,store,api})
  }
+ if(process.env.FLOW_PREVIEW_URL && process.env.HUB_PLANS_ONLY==='1'){
+   await api('hub/flow-profile',{})
+   return browserTest('plans',{hub,eco,store,api})
+ }
  if(process.env.FLOW_PREVIEW_URL && (process.env.HUB_WELCOME_ONLY==='1' || process.env.HUB_FOLDERS_ONLY==='1')){
    await api('hub/flow-profile',{})
    return browserTest(process.env.HUB_FOLDERS_ONLY==='1'?'folders':'welcome',{hub,eco,store,api})
@@ -331,7 +335,7 @@ run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>mf.dispose())
 async function browserTest(active=false,fixture){
  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright')
  const site=new URL(process.env.FLOW_PREVIEW_URL)
- if(!['warehouses','products','welcome','folders','favorites','metrics','books'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
+ if(!['plans','warehouses','products','welcome','folders','favorites','metrics','books'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
  const browser=await chromium.launch({channel:'msedge',headless:true})
  try{
    async function isolatedPage(session=token){
@@ -356,6 +360,7 @@ async function browserTest(active=false,fixture){
    if(active==='products')return await require('./check-flow-products.cjs').browser(page,site.origin,fixture)
    if(active==='books')return await require('./check-flow-books.cjs').browser(page,site.origin,fixture)
    if(active==='metrics')return await require('./check-hub-metrics.cjs').browser(page,site.origin,fixture)
+   if(active==='plans')return await require('./check-hub-plans.cjs')(page,site.origin,fixture)
    if(active==='folders')return await require('./check-hub-folders.cjs')(page,site.origin,fixture)
    if(active==='welcome')return await require('./check-hub-welcome.cjs')(page,site.origin,fixture)
    if(active==='shell'){

@@ -5,6 +5,7 @@ import { CustomerShell } from './hub-ui/CustomerShell'
 import {useHubNavigation} from './useHubNavigation'
 import type {DaidarAppShellProps} from '../../../shared/DaidarAppShell'
 import WebPOS from '../hub/WebPOS'
+import { PlanComparison } from './hub-ui/PlanComparison'
 import Membership from '../hub/Membership'
 import { appAccess } from './hub-ui/appAccess'
 import { useFavorites } from './hub-ui/useFavorites'
@@ -528,6 +529,7 @@ function Workspace({
       <div className="space-y-6 pb-8" onClickCapture={nav.capture}>
         {owned&&(inStore||visited.store)&&<div hidden={!inStore}><StorePanel key={owned.id} locale={locale} storeId={owned.id} tab={inStore?nav.tab:'overview'} publish={publish} fallback={storeLogin}/></div>}
         {isAuthenticated && (section==='subscriptions'||(section==='account'&&!connections)||section==='my-services'||section==='dashboard') && <Membership ar={ar} offer={account?.hubOffer} verifiedUntil={membership?.status === 'active' ? membership.end : null} />}
+        {process.env.NODE_ENV === 'development' && isAuthenticated && section === 'subscriptions' && <PlanComparison ar={ar} partner={partner} />}
         {/* Non-blocking Error Banner */}
         {error && (
           <ErrorStateCard
