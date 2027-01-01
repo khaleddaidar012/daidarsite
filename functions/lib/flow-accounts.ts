@@ -5,7 +5,8 @@ const amount = (v: unknown): v is number =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 1e12
 const fail = (error = 'invalid', status = 400) => json({ error }, status)
 const scope = 'store_id=? AND warehouse=?'
-const supplierKinds = "('pay','payable','purchase')"
+export const supplierKinds =
+  "('pay','payable','purchase','warehouse_supplier','supplier_credit')"
 
 export async function accounts(
   env: Env,
@@ -142,6 +143,7 @@ export async function accounts(
       'expense',
       'receive',
       'pay',
+      'supplier_credit',
       'receivable',
       'payable',
       'purchase',
@@ -150,7 +152,7 @@ export async function accounts(
   )
     return fail()
   const purchase = kind === 'purchase',
-    supplier = ['payable', 'pay', 'purchase'].includes(kind)
+    supplier = ['payable', 'pay', 'purchase', 'supplier_credit'].includes(kind)
   const person = !['deposit', 'expense'].includes(kind)
   let memo = note
   if (person) {
@@ -168,14 +170,16 @@ export async function accounts(
   if (!purchase && !paid) return fail()
   const cash = ['pay', 'purchase', 'expense'].includes(kind)
     ? -paid
-    : ['receive', 'deposit'].includes(kind)
+    : ['receive', 'deposit', 'supplier_credit'].includes(kind)
       ? paid
       : 0
   let due = ['pay', 'receive'].includes(kind)
     ? -paid
     : ['receivable', 'payable'].includes(kind)
       ? paid
-      : 0
+      : kind === 'supplier_credit'
+        ? paid
+        : 0
   const multi = purchase && b.lines !== undefined
   const number = typeof b.number === 'string' ? b.number.trim() : ''
   if (
@@ -356,7 +360,7 @@ export async function accounts(
         `INSERT INTO flow_book(store_id,warehouse,ref,kind,cash,due,party,memo,actor,digest)
    VALUES(?,?,?,?,
    CASE WHEN ?>=0 OR (SELECT coalesce(sum(cash),0) FROM flow_book WHERE ${scope})+?>=0 THEN ? END,
-   CASE WHEN ?>=0 OR (SELECT coalesce(sum(due),0) FROM flow_book WHERE ${scope} AND party=? AND kind ${supplier ? '' : 'NOT'} IN ${supplierKinds})+?>=0 THEN ? END,
+   CASE WHEN ${kind === 'supplier_credit' ? '?<0' : '?>=0'} OR (SELECT coalesce(sum(due),0) FROM flow_book WHERE ${scope} AND party=? AND kind ${supplier ? '' : 'NOT'} IN ${supplierKinds})+? ${kind === 'supplier_credit' ? '<=0' : '>=0'} THEN ? END,
    ?,?,?,?)`,
       )
       .bind(

@@ -72,7 +72,7 @@ async function run(){
    return browserTest(process.env.HUB_FOLDERS_ONLY==='1'?'folders':'welcome',{hub,eco,store,api})
  }
  if(process.env.FLOW_PREVIEW_URL && process.env.HUB_SHELL_ONLY==='1')return browserTest('shell')
- if(!process.env.FLOW_PRODUCTS_ONLY && process.env.FLOW_PREVIEW_URL && process.env.HUB_METRICS_ONLY!=='1' && !process.env.FLOW_BOOKS_ONLY)await browserTest()
+ if(!process.env.FLOW_WAREHOUSE_ONLY && !process.env.FLOW_PRODUCTS_ONLY && process.env.FLOW_PREVIEW_URL && process.env.HUB_METRICS_ONLY!=='1' && !process.env.FLOW_BOOKS_ONLY)await browserTest()
  await api('hub/flow-profile',{})
  await api('hub/flow-profile',{})
  assert.equal((await hub.prepare('SELECT count(*) n FROM hub_users').first()).n,1)
@@ -83,6 +83,12 @@ async function run(){
  const id=(await api(link)).history[0].id
  assert.equal((await api('hub/flow-catalog?id='+id)).rows[0].barcode,'0001')
  const pos=(action,data={},status=200)=>api('hub/flow-pos',{action,id,...data},status)
+ if(process.env.FLOW_WAREHOUSE_ONLY){
+   const fixture={pos,hub,eco,store}
+   await require('./check-flow-warehouses.cjs')(fixture)
+   if(process.env.FLOW_PREVIEW_URL)await browserTest('warehouses',fixture)
+   return
+ }
  if(process.env.FLOW_DIRECT_ONLY){
    const first=(await pos('state')).items[0]
    const sale={shift:'',lines:[{variant:first.variant,qty:1000,price:first.price}],paid:first.price,discount:0,method:'cash',reference:'pos-'+randomUUID()}
@@ -325,7 +331,7 @@ run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>mf.dispose())
 async function browserTest(active=false,fixture){
  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright')
  const site=new URL(process.env.FLOW_PREVIEW_URL)
- if(!['products','welcome','folders','favorites','metrics','books'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
+ if(!['warehouses','products','welcome','folders','favorites','metrics','books'].includes(active) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin))assert.match(site.origin,/^https:\/\/[a-z0-9-]+\.daidarsite2\.pages\.dev$/)
  const browser=await chromium.launch({channel:'msedge',headless:true})
  try{
    async function isolatedPage(session=token){
@@ -346,6 +352,7 @@ async function browserTest(active=false,fixture){
    }
    if(active==='favorites')return await require('./check-hub-favorites.cjs')(isolatedPage,site.origin,fixture)
    const page=await isolatedPage()
+   if(active==='warehouses')return await require('./check-flow-warehouses.cjs').browser(page,site.origin,fixture)
    if(active==='products')return await require('./check-flow-products.cjs').browser(page,site.origin,fixture)
    if(active==='books')return await require('./check-flow-books.cjs').browser(page,site.origin,fixture)
    if(active==='metrics')return await require('./check-hub-metrics.cjs').browser(page,site.origin,fixture)

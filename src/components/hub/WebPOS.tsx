@@ -5,7 +5,8 @@ import {
   Ticket,
   type Settings,
 } from './FlowSettings'
-import { Inventory, type InventoryItem, type Adjustment } from './FlowInventory'
+import { type InventoryItem, type Adjustment } from './FlowInventory'
+import { Warehouses } from './Warehouses'
 import { useState, useEffect, useRef } from 'react'
 import SaleHistory from './SaleHistory'
 import {
@@ -878,82 +879,68 @@ export default function WebPOS({
             />
           ) : (
             inventory && (
-              <>
-                <div className="flex flex-wrap gap-3 items-center justify-between">
-                  <div>
-                    <strong>
-                      {t('إجمالي المخزون', 'Total inventory')} ·{' '}
-                      <bdi>
-                        {money(
-                          till.items.reduce((n, i) => n + i.stockValue, 0),
-                        )}
-                      </bdi>
-                    </strong>{' '}
-                    {t('بالتكلفة', 'at cost')}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:grow max-sm:[&>*]:px-2 max-sm:[&>*]:text-center max-sm:[&>*]:text-xs">
-                    <button
-                      className={primary}
-                      disabled={busy}
-                      onClick={() => {
-                        setBarcode('')
-                        setAdding(!adding)
-                      }}
-                    >
-                      <PackagePlus size={17} />
-                      {adding
-                        ? t('إغلاق الإضافة', 'Cancel')
-                        : t('إضافة صنف', 'Add product')}
-                    </button>
-                    <a
-                      href={base + '?tab=products'}
-                      className="rounded-xl border p-3"
-                    >
-                      {t('تعديل المنتجات والأسعار', 'Edit products & prices')}
-                    </a>
-                    <a
-                      href={base + '?tab=labels'}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border p-3 font-bold"
-                    >
-                      <Barcode size={18} />
-                      {t('ملصقات الباركود', 'Barcode labels')}
-                    </a>
-                  </div>
+              <Warehouses
+                key={id}
+                id={id}
+                branch={branch.branch}
+                ledger={branch.warehouse_id}
+                source={till.items}
+                version={stockVersion}
+                api={api}
+                reload={() => load()}
+                t={t}
+                busy={busy || !!pending}
+                error={panel === 'stock' ? error : ''}
+                notice={panel === 'stock' ? info : ''}
+                save={(payload) =>
+                  run(async () => {
+                    setPanel('stock')
+                    await api('hub/flow-pos', { id, ...payload })
+                    await load()
+                    updateStock((v) => v + 1)
+                    setInfo(
+                      payload.action === 'count'
+                        ? t('تم تسجيل فرق الجرد', 'Count recorded')
+                        : payload.action === 'pricing'
+                          ? t(
+                              'تم حفظ السعر والربح المستهدف',
+                              'Price and target saved',
+                            )
+                          : t('تم حفظ حد التنبيه', 'Alert saved'),
+                    )
+                  })
+                }
+              >
+                <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:grow max-sm:[&>*]:px-2 max-sm:[&>*]:text-center max-sm:[&>*]:text-xs">
+                  <button
+                    className={primary}
+                    disabled={busy}
+                    onClick={() => {
+                      setBarcode('')
+                      setAdding(!adding)
+                    }}
+                  >
+                    <PackagePlus size={17} />
+                    {adding
+                      ? t('إغلاق الإضافة', 'Cancel')
+                      : t('إضافة صنف', 'Add product')}
+                  </button>
+                  <a
+                    href={base + '?tab=products'}
+                    className="rounded-xl border p-3"
+                  >
+                    {t('تعديل المنتجات والأسعار', 'Edit products & prices')}
+                  </a>
+                  <a
+                    href={base + '?tab=labels'}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border p-3 font-bold"
+                  >
+                    <Barcode size={18} />
+                    {t('ملصقات الباركود', 'Barcode labels')}
+                  </a>
                 </div>
                 {adding && openingForm}
-                <Inventory
-                  key={id}
-                  version={stockVersion}
-                  items={till.items}
-                  history={till.adjustments}
-                  warehouse={
-                    warehouses.find((w) => w.id === branch.warehouse_id)
-                      ?.name || branch.branch
-                  }
-                  t={t}
-                  busy={busy || !!pending}
-                  error={panel === 'stock' ? error : ''}
-                  notice={panel === 'stock' ? info : ''}
-                  save={(payload) =>
-                    run(async () => {
-                      setPanel('stock')
-                      await api('hub/flow-pos', { id, ...payload })
-                      await load()
-                      updateStock((v) => v + 1)
-                      setInfo(
-                        payload.action === 'count'
-                          ? t('تم تسجيل فرق الجرد', 'Count recorded')
-                          : payload.action === 'pricing'
-                            ? t(
-                                'تم حفظ السعر والربح المستهدف',
-                                'Price and target saved',
-                              )
-                            : t('تم حفظ حد التنبيه', 'Alert saved'),
-                      )
-                    })
-                  }
-                />
-              </>
+              </Warehouses>
             )
           )}
           {(pos || screen === 'settings') && (

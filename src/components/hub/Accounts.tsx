@@ -198,6 +198,9 @@ export default function Accounts({
     customer: t('إضافة عميل', 'New customer'),
     pay: t('سداد', 'Pay'),
     receive: t('تحصيل', 'Collect'),
+    warehouse_customer: t('توريد لعميل من المخزن', 'Warehouse delivery'),
+    warehouse_supplier: t('مرتجع لمورد من المخزن', 'Supplier return'),
+    supplier_credit: t('تحصيل رصيد من المورد', 'Collect supplier credit'),
     payable: t('تسجيل دين علينا', 'New payable'),
     receivable: t('تسجيل دين لينا', 'New receivable'),
     purchase: t('فاتورة شراء', 'Purchase invoice'),
@@ -218,14 +221,16 @@ export default function Accounts({
     {
       label: t('ديون لينا', 'Receivables'),
       action: t('حسابات العملاء', 'Customers'),
-      amount: book && sum(book.customers),
+      amount:
+        book &&
+        sum(book.customers) - sum(book.suppliers.filter((p) => p.balance < 0)),
       icon: ArrowDownLeft,
       key: 'customers',
     },
     {
       label: t('ديون علينا', 'Payables'),
       action: t('حسابات الموردين', 'Suppliers'),
-      amount: book && -sum(book.suppliers),
+      amount: book && -sum(book.suppliers.filter((p) => p.balance > 0)),
       icon: ArrowUpRight,
       key: 'suppliers',
     },
@@ -246,6 +251,7 @@ export default function Accounts({
     supplier: [t('الموردون', 'Suppliers'), Truck],
     deposit: [cash, Wallet],
     expense: [t('المصروفات', 'Expenses'), Wallet],
+    warehouse: [t('المخزون', 'Inventory'), Box],
     purchase: [t('المشتريات', 'Purchases'), PackagePlus],
   }
   const buttons = (kinds: string[], who = '') =>
@@ -363,7 +369,15 @@ export default function Accounts({
                         [
                           ...(vendor ? ['purchase', 'purchases'] : []),
                           vendor ? 'payable' : 'receivable',
-                          ...(p.balance ? [vendor ? 'pay' : 'receive'] : []),
+                          ...(p.balance
+                            ? [
+                                vendor
+                                  ? p.balance < 0
+                                    ? 'supplier_credit'
+                                    : 'pay'
+                                  : 'receive',
+                              ]
+                            : []),
                         ],
                         p.id,
                       )}

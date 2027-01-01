@@ -12,6 +12,7 @@ export type InventoryItem = {
   label: string
   barcode: string
   warehouse: string
+  warehouseId?: string
   unit: string
   revision: number
   step: number
@@ -42,7 +43,9 @@ export function Inventory({
   error,
   notice,
   warehouse,
+  move,
 }: {
+  move?: (item: InventoryItem) => void
   version: number
   items: InventoryItem[]
   history: Adjustment[]
@@ -81,7 +84,7 @@ export function Inventory({
   const visible = items.filter(
     (i) =>
       (filter === 'all' || filter === status(i)) &&
-      [i.name, i.label, i.barcode]
+      [i.name, i.label, i.barcode, i.warehouse]
         .join(' ')
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -99,7 +102,11 @@ export function Inventory({
     explain('')
     review(false)
   }
-  const fresh = i && items.find((x) => x.variant === i.variant)
+  const fresh =
+    i &&
+    items.find(
+      (x) => x.variant === i.variant && x.warehouseId === i.warehouseId,
+    )
   const stale =
     i &&
     (!fresh ||
@@ -188,6 +195,7 @@ export function Inventory({
                     e.preventDefault()
                     void save({
                       action: 'pricing',
+                      warehouseId: i.warehouseId,
                       variant: i.variant,
                       revision: i.revision,
                       previous: i.price,
@@ -263,6 +271,7 @@ export function Inventory({
                     e.preventDefault()
                     void save({
                       action: 'threshold',
+                      warehouseId: i.warehouseId,
                       variant: i.variant,
                       revision: i.revision,
                       previous: i.threshold,
@@ -300,6 +309,7 @@ export function Inventory({
                     if (!confirm) return review(true)
                     void save({
                       action: 'count',
+                      warehouseId: i.warehouseId,
                       variant: i.variant,
                       revision: i.revision,
                       qty,
@@ -388,11 +398,15 @@ export function Inventory({
         {visible.slice(0, limit).map((item) => (
           <div
             className="grid grid-cols-4 items-center gap-2 rounded-xl border p-3 sm:flex sm:flex-wrap sm:gap-3 dark:border-slate-700"
-            key={item.variant}
+            key={JSON.stringify([item.warehouseId, item.variant])}
           >
             <div className="col-span-4 min-w-0 flex-1 break-words sm:min-w-36">
               <strong>
                 {item.name} {item.label}
+                <span className="ms-2 inline-flex items-center gap-1 rounded-lg bg-cyan-50 px-2 py-1 text-xs font-medium text-cyan-900">
+                  <Warehouse size={13} />
+                  {item.warehouse}
+                </span>
               </strong>
               <small className="block">
                 {item.barcode} · {item.unit}
@@ -438,6 +452,15 @@ export function Inventory({
             >
               {labels[status(item)]}
             </span>
+            {move && (
+              <button
+                className="col-span-2 min-h-11 rounded-xl border px-3 text-sm"
+                disabled={busy}
+                onClick={() => move(item)}
+              >
+                {t('حركة', 'Move')}
+              </button>
+            )}
             <button
               disabled={busy}
               className="col-span-2 min-h-11 rounded-xl border border-cyan-200 bg-cyan-50 px-2 py-2 text-xs font-bold text-cyan-950 sm:px-3 sm:text-sm"
@@ -457,32 +480,35 @@ export function Inventory({
             {t('عرض المزيد', 'Load more')}
           </button>
         )}
-        <h3 className="font-bold">
-          {t('آخر تسويات الجرد', 'Recent adjustments')}
-        </h3>
-        {!history.length && (
-          <small>{t('لم تُسجّل تسويات بعد', 'No adjustments yet')}</small>
+        {!move && (
+          <>
+            <h3 className="font-bold">
+              {t('آخر تسويات الجرد', 'Recent adjustments')}
+            </h3>
+            {!history.length && (
+              <small>{t('لم تُسجّل تسويات بعد', 'No adjustments yet')}</small>
+            )}
+            {history.map((r, k) => (
+              <div
+                key={k}
+                className="flex flex-wrap justify-between gap-2 border-t py-2 text-sm"
+              >
+                <b>
+                  {r.name} {r.label}
+                </b>
+                <bdi dir="ltr">
+                  {r.before_milli / 1000} → {r.after_milli / 1000}
+                </bdi>
+                <span className="break-all">{r.reason}</span>
+                <bdi>
+                  {new Date(
+                    r.created_at.replace(' ', 'T') + 'Z',
+                  ).toLocaleString('en-GB', { timeZone: 'Africa/Cairo' })}
+                </bdi>
+              </div>
+            ))}
+          </>
         )}
-        {history.map((r, k) => (
-          <div
-            key={k}
-            className="flex flex-wrap justify-between gap-2 border-t py-2 text-sm"
-          >
-            <b>
-              {r.name} {r.label}
-            </b>
-            <bdi dir="ltr">
-              {r.before_milli / 1000} → {r.after_milli / 1000}
-            </bdi>
-            <span className="break-all">{r.reason}</span>
-            <bdi>
-              {new Date(r.created_at.replace(' ', 'T') + 'Z').toLocaleString(
-                'en-GB',
-                { timeZone: 'Africa/Cairo' },
-              )}
-            </bdi>
-          </div>
-        ))}
       </div>
     </details>
   )

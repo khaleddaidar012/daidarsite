@@ -1,3 +1,4 @@
+import { warehouses } from './flow-warehouses'
 import {accounts} from './flow-accounts'
 import {manageStock} from './flow-inventory'
 import {schedule,windowDay} from './flow-schedule'
@@ -25,12 +26,14 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   if(b.action==='report')return flowReport(env,link,b)
   if(['inbox','invoice','collect','progress','refund'].includes(String(b.action)))return flowOrders(env,user,link,b)
   const db=env.ECOSYSTEM_STORE_DB!,store=link.store_id
+  if(['warehouses','createWarehouse','moveStock'].includes(String(b.action)))
+    return warehouses(env,user,store,link.warehouse_id,b)
   if(b.action==='accounts')return accounts(env,user,store,link.warehouse_id,b)
   const bad=(error='invalid',status=400)=>json({error},status)
   const scope=[store,link.id,user]
   const where='store_id=? AND link=? AND actor=?'
   const expected="opening+coalesce((SELECT SUM(subtotal-discount) FROM flow_receipts WHERE shift=flow_shifts.id AND method='cash'),0)-coalesce((SELECT SUM(amount) FROM flow_returns WHERE shift=flow_shifts.id),0)"
-  if(b.action==='pricing'||b.action==='count'||b.action==='threshold')return manageStock(db,user,store,link.warehouse_id,b)
+  if(b.action==='pricing'||b.action==='count'||b.action==='threshold')return manageStock(db,user,store,typeof b.warehouseId==='string'?b.warehouseId:link.warehouse_id,b)
   if(b.action==='history'){
     const days=b.days,before=b.before??Number.MAX_SAFE_INTEGER
     if(typeof days!=='number'||![1,7,30].includes(days)||typeof before!=='number'||!Number.isSafeInteger(before)||before<=0)return bad()
