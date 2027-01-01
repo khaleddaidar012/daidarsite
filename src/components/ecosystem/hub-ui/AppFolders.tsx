@@ -25,7 +25,7 @@ type Props = {
 
 // Presentation order only. Visibility and destinations come from the workspace.
 const groups = [
-  { id: 'commerce', ar: 'التجارة والمبيعات', en: 'Commerce & sales', keys: ['d_store','d_flow','inventory','d_ship','d_pay'] },
+  { id: 'commerce', ar: 'التجارة والمبيعات', en: 'Commerce & sales', keys: ['d_store','d_flow','inventory','cashier','d_ship','d_pay'] },
   { id: 'operations', ar: 'العملاء والتشغيل', en: 'Customers & operations', keys: ['d_crm','d_booking','d_inbox'] },
   { id: 'growth', ar: 'التسويق والنمو', en: 'Marketing & growth', keys: ['d_marketing','d_social','d_ads','d_analytics'] },
   { id: 'tools', ar: 'الأدوات والمعرفة', en: 'Tools & learning', keys: ['d_tools','d_academy','d_ai','d_community','d_partners'] },
@@ -38,6 +38,7 @@ const shortNames: Partial<Record<FavoriteKey, string>> = {
 
 const summaries: Record<FavoriteKey, [string, string]> = {
   d_store: ['إدارة المنتجات والطلبات وواجهة متجرك', 'Manage products, orders and your storefront'],
+  cashier: ['البيع بالباركود وطباعة الفواتير وإدارة الورديات', 'Scan products, print receipts and manage shifts'],
   inventory: ['الأسعار والكميات والجرد وتنبيهات النواقص', 'Prices, counts and low-stock alerts'],
   d_flow: ['الكاشير والفواتير ومتابعة المخزون', 'Ring up sales and track inventory'],
   d_ship: ['تجهيز الشحنات ومتابعة التسليم', 'Prepare shipments and track deliveries'],

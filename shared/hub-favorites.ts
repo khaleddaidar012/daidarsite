@@ -1,7 +1,7 @@
 import { canAccessHubService, HUB_SERVICE_REGISTRY, type HubAccessContext, type HubServiceKey } from './hub-service-registry'
 
-// Inventory is a shortcut within Flow, never a separate subscription.
-export type FavoriteKey = HubServiceKey | 'inventory'
+// Inventory and cashier inherit Flow access.
+export type FavoriteKey = HubServiceKey | 'inventory' | 'cashier'
 
 export type FavoriteSettings = {
   revision: number
@@ -15,7 +15,7 @@ export function eligibleFavorites(ctx: HubAccessContext): FavoriteKey[] {
     if (def.availabilityStatus === 'coming_soon' || def.availabilityStatus === 'integration_pending') return false
     return canAccessHubService(def.key, ctx).allowed
   }).map(def => def.key)
-  if (ctx.hasStore && eligible.includes('d_flow')) eligible.push('inventory')
+  if (ctx.hasStore && eligible.includes('d_flow')) eligible.push('inventory', 'cashier')
   return eligible
 }
 

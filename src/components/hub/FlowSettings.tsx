@@ -356,6 +356,7 @@ export function Ticket({
   t,
   width,
   receipt: r,
+  onPrinted,
   shop,
   branch,
   ar,
@@ -363,15 +364,22 @@ export function Ticket({
   t: T
   width: number
   receipt: Receipt
+  onPrinted?: (success: boolean) => void
   shop: Settings['shop']
   branch: string
   ar: boolean
 }) {
   const ref = useRef<HTMLElement>(null)
   const [failed, fail] = useState(false)
+  const started = useRef(false)
   useEffect(() => {
-    ref.current?.scrollIntoView({ block: 'nearest' })
-  }, [r.reference])
+    if (!onPrinted) {
+      ref.current?.scrollIntoView({ block: 'nearest' })
+    } else if (!started.current) {
+      started.current = true
+      void print()
+    }
+  }, [r.reference, onPrinted])
   async function print() {
     const frame = document.createElement('iframe')
     frame.style.cssText =
@@ -388,10 +396,12 @@ export function Ticket({
       win.onafterprint = () => setTimeout(() => frame.remove(), 1000)
       win.focus()
       win.print()
+      onPrinted?.(true)
       setTimeout(() => frame.remove(), 120000)
     } catch {
       frame.remove()
       fail(true)
+      onPrinted?.(false)
     }
   }
   const amount = (n: number) => (n / 100).toFixed(2)

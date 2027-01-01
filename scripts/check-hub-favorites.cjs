@@ -9,6 +9,9 @@ module.exports = async function checkFavorites(isolatedPage,site,{hub,eco,api}) 
   const store=base+'store:s', personal=base+'personal'
   const initial=['d_store','d_flow','d_analytics','d_crm']
   assert.deepEqual((await api(store)).favorites,initial)
+  const eligible = (await api(store)).eligible
+  assert.ok(eligible.includes('cashier') && eligible.includes('inventory'))
+  await api(personal,{revision:0,favorites:['cashier']},403)
   await api(store,null,401,'')
   await api(base+'store:other',null,403)
   await api(store,{revision:0,favorites:['d_tools','d_tools']},400)

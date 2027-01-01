@@ -20,7 +20,7 @@ export function dayStart(day:string){
 export const flowDocuments = `WITH scope AS (SELECT ? store,? branch,? since,? until,? web,? pos,? selected),
   docs AS (
     SELECT 'pos' source,r.reference,r.reference invoice,'sale' kind,r.method,r.created_at at,r.subtotal-r.discount amount,
-      r.shift,json_array_length(r.lines) n
+      CASE WHEN r.shift NOT LIKE 'direct-%' THEN r.shift END shift,json_array_length(r.lines) n
     FROM flow_receipts r JOIN flow_shifts s ON s.id=r.shift JOIN scope f
     WHERE f.pos AND r.store_id=f.store AND s.link=f.branch AND r.created_at>=f.since AND r.created_at<f.until
     UNION ALL
@@ -54,7 +54,7 @@ export async function flowReport(env:Env,link:Link,b:Record<string,unknown>){
   if(!warehouse)return json({error:'forbidden'},403)
   const web=warehouse.is_default===1&&channel!=='pos'&&!shift
   const shifts=channel==='web'?[]:(await db.prepare(`SELECT id,opened_at,closed_at,opening,counted,expected FROM flow_shifts
-    WHERE store_id=? AND link=? AND opened_at<? AND (closed_at IS NULL OR closed_at>=?) ORDER BY opened_at DESC,rowid DESC`).bind(store,link.id,end,start).all()).results
+    WHERE store_id=? AND link=? AND id NOT LIKE 'direct-%' AND opened_at<? AND (closed_at IS NULL OR closed_at>=?) ORDER BY opened_at DESC,rowid DESC`).bind(store,link.id,end,start).all()).results
   if(shift&&!shifts.some(s=>s.id===shift))return json({error:'invalid_shift'},400)
   // Costs are based on original stock movements, never on today's purchase price.
   const rows=(await db.prepare(`${flowDocuments}

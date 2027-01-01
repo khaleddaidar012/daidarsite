@@ -194,6 +194,64 @@ module.exports.browser = async (page, site, { pos, api }) => {
     }
     await shortcuts.waitFor()
     await switchTo('pos', /الكاشير/)
+    if (process.env.FLOW_SCANNER_ONLY) {
+      await page.evaluate(() => {
+        window.prints=[]
+        const append=document.body.appendChild.bind(document.body)
+        document.body.appendChild=function(el){
+          const result=append(el)
+          if(el.tagName==='IFRAME')el.contentWindow.print=()=>window.prints.push(el.contentDocument.body.innerText)
+          return result
+        }
+      })
+      const search=main.getByPlaceholder('ابحث بالاسم أو امسح الباركود')
+      const scan=async code=>{
+        await search.focus()
+        await page.keyboard.type(code)
+        await page.keyboard.press('Enter')
+      }
+      await main.getByText('البيع بدون وردية متاح').waitFor()
+      await scan('000301')
+      const form=main.locator('form').filter({has:page.locator('[name=barcode]')})
+      assert.equal(await form.locator('[name=barcode]').inputValue(),'000301')
+      for(const [key,value] of Object.entries({name:'Scanner example',price:'21',qty:'8',cost:'12'})){
+        await form.locator('[name='+key+']').fill(value)
+      }
+      await form.getByRole('button',{name:'نشر المنتج وحفظ الرصيد'}).click()
+      await main.getByRole('button',{name:/Scanner example/}).waitFor()
+      await scan('000301')
+      await scan('000301')
+      const history=()=>pos('history',{days:1}).then(h=>h.receipts)
+      assert.equal((await history()).length,0)
+      await check('scanner-cart',320)
+      await search.press('Enter')
+      await page.waitForFunction(()=>window.prints.length===1)
+      assert.ok(await page.evaluate(()=>window.prints[0].includes('Scanner example')))
+      assert.equal(JSON.parse((await history())[0].lines)[0].qty,2000)
+      const noPrint=main.getByRole('button',{name:'تأكيد البيع بدون طباعة'})
+      await noPrint.waitFor()
+      await main.locator('summary').filter({hasText:'سجل المبيعات'}).click()
+      const list=main.locator('details').filter({hasText:'سجل المبيعات'})
+      for(const name of ['آخر ٧ أيام','آخر ٣٠ يوم','اليوم']){
+        await list.getByRole('button',{name}).click()
+        await list.getByText('بدون وردية',{exact:true}).waitFor()
+      }
+      await list.getByRole('button',{name:'معاينة'}).click()
+      await main.getByText('Powered by Daidar Hub',{exact:false}).first().waitFor()
+      await list.getByRole('button',{name:'طباعة'}).click()
+      await page.waitForFunction(()=>window.prints.length===2)
+      await check('scanner-history',390)
+      await scan('000301')
+      await noPrint.click()
+      await noPrint.waitFor()
+      await page.waitForFunction(()=>document.body.innerText.includes('آخر فاتورة'))
+      assert.equal((await history()).length,2)
+      assert.equal(await page.evaluate(()=>window.prints.length),2)
+      assert.equal((await pos('state')).items.find(i=>i.barcode==='000301').available,5000)
+      await check('scanner-wide',1366)
+      console.log('PASS scanner product, repeated scans, Enter sale, preview, reprint and no print')
+      return
+    }
     await main.getByRole('button', { name: 'فتح الوردية', exact: true }).click()
     await main.getByRole('button', { name: /Coffee/ }).first().click()
     const decrease = main.getByRole('button', { name: 'تقليل', exact: true })

@@ -83,6 +83,38 @@ async function run(){
  const id=(await api(link)).history[0].id
  assert.equal((await api('hub/flow-catalog?id='+id)).rows[0].barcode,'0001')
  const pos=(action,data={},status=200)=>api('hub/flow-pos',{action,id,...data},status)
+ if(process.env.FLOW_DIRECT_ONLY){
+   const first=(await pos('state')).items[0]
+   const sale={shift:'',lines:[{variant:first.variant,qty:1000,price:first.price}],paid:first.price,discount:0,method:'cash',reference:'pos-'+randomUUID()}
+   const receipt=(await pos('checkout',sale)).receipt
+   assert.equal(receipt.reference,sale.reference)
+   assert.deepEqual((await pos('checkout',sale)).receipt,receipt)
+   assert.equal((await pos('state')).items[0].available,4000)
+   assert.equal((await store.prepare("SELECT sum(cash) total FROM flow_book WHERE kind='pos'").first()).total,first.price)
+   const report=await pos('report',{channel:'pos'})
+   assert.equal(report.shifts.length,0)
+   assert.equal(report.net,first.price)
+   assert.equal(report.rows[0].shift,null)
+   assert.equal((await pos('state')).recent.length,0)
+   for(const days of [1,7,30]){
+     const h=await pos('history',{days})
+     assert.equal(h.receipts.length,1)
+     assert.equal(h.receipts[0].shift_name,null)
+     assert.equal((await pos('history',{days,before:h.receipts[0].cursor})).receipts.length,0)
+   }
+   await pos('history',{days:0},400)
+   await pos('checkout',{...sale,reference:'pos-'+randomUUID(),lines:[{...sale.lines[0],qty:5000}],paid:first.price*5},409)
+   assert.equal((await store.prepare('SELECT count(*) n FROM flow_shifts').first()).n,1)
+   await pos('open',{amount:0})
+   await pos('checkout',{...sale,reference:'pos-'+randomUUID()},409)
+   const shift=(await pos('state')).shift.id
+   await pos('checkout',{...sale,shift,reference:'pos-'+randomUUID()})
+   assert.ok((await pos('history',{days:7})).receipts[0].shift_name)
+   assert.equal((await pos('state')).shift.balance,first.price)
+   assert.equal((await pos('state')).items[0].available,3000)
+   console.log('PASS direct checkout, replay, rollback, periods and real shift isolation')
+   return
+ }
  if(process.env.FLOW_PRODUCTS_ONLY){
    const products=require('./check-flow-products.cjs')
    await require('./hub-test-membership.cjs')(hub,eco)
@@ -112,6 +144,7 @@ async function run(){
  const clock=offset=>String((hh+offset+24)%24).padStart(2,'0')+':00'
  const schedule={revision:'',name:'Day',start:clock(-2),end:clock(2),lockOpen:true,lockClose:true,newPassword:password}
  await pos('schedule',schedule)
+ assert.equal((await pos('checkout',{shift:'',lines:[{}],paid:0,discount:0,method:'cash',reference:'pos-'+randomUUID()},409)).error,'shift_select')
  const configured=await pos('state'),plan=configured.plans[0].id
  assert.ok(!JSON.stringify(configured).includes(password)&&!('secret' in configured.plans[0]))
  assert.equal((await pos('schedule',{...schedule,revision:configured.revision,name:'Overlap'},409)).error,'shift_overlap')
@@ -454,7 +487,7 @@ async function browserTest(active=false,fixture){
      await scan.press('Enter')
      const rebate=page.locator('#invoice-discount')
      await rebate.fill('3')
-     assert.ok(await page.getByRole('button',{name:'تأكيد البيع النقدي'}).isDisabled())
+     assert.ok(await page.getByRole('button',{name:'تأكيد البيع وطباعة الفاتورة'}).isDisabled())
      await page.getByLabel('نوع الخصم').selectOption('percent')
      await rebate.fill('10')
      await page.getByText(/قيمة الخصم.*2.00/).waitFor()
@@ -471,7 +504,7 @@ async function browserTest(active=false,fixture){
      await spaces.click()
      await sidebar.locator('[data-hub-popup=spaces] a[href$="/systems"]').click()
      await page.locator('[data-flow-screen=overview]').getByRole('link',{name:/الكاشير/}).click()
-     await page.getByRole('button',{name:'تأكيد البيع النقدي'}).waitFor()
+     await page.getByRole('button',{name:'تأكيد البيع وطباعة الفاتورة'}).waitFor()
      assert.equal(await page.evaluate(()=>window.navMarker),'persist')
      await page.goBack()
      await page.waitForURL(/systems$/)
@@ -483,8 +516,8 @@ async function browserTest(active=false,fixture){
      await page.waitForURL(/tab=pos/)
      assert.equal(await page.evaluate(()=>window.navMarker),'persist')
      console.log('PASS single shell and history without document reload')
-     await page.getByRole('button',{name:'تأكيد البيع النقدي'}).click()
-     await page.getByText(/تم حفظ الفاتورة/).waitFor()
+     await page.getByRole('button',{name:'تأكيد البيع بدون طباعة'}).click();await page.getByRole('button',{name:'آخر فاتورة'}).click()
+     await page.getByText(/معاينة الفاتورة/).waitFor()
      await page.locator('summary').filter({hasText:'إعدادات الطباعة'}).click()
      const ticket=page.locator('article.ticket')
      await ticket.getByText('Powered by Daidar Hub').waitFor()
@@ -502,7 +535,7 @@ async function browserTest(active=false,fixture){
          return node
        }
      })
-     await page.getByRole('button',{name:/طباعة الفاتورة/}).click()
+     await page.getByRole('button',{name:/^طباعة الفاتورة/}).click()
      await page.waitForFunction(()=>window.printed?.includes('Powered by Daidar Hub'))
      assert.doesNotMatch(await page.evaluate(()=>window.printed),/إدارة الورديات/)
      await page.getByRole('button',{name:'إقفال الوردية'}).click()

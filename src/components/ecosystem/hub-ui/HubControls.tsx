@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { Warehouse, Grid3X3, LayoutGrid, MessageCircle, MessagesSquare, Search } from 'lucide-react'
+import { ScanBarcode, Warehouse, Grid3X3, LayoutGrid, MessageCircle, MessagesSquare, Search } from 'lucide-react'
 import type { FavoriteKey } from '../../../../shared/hub-favorites'
 import { HUB_SERVICE_UI_META } from '../HubServiceIcons'
 import ui from './hub.module.css'
 
 export function customerAppIcon(app: FavoriteKey) {
+  if (app === 'cashier') return ScanBarcode
   if (app === 'inventory') return Warehouse
   return app === 'd_inbox' ? MessagesSquare : app === 'd_community' ? MessageCircle : HUB_SERVICE_UI_META[app].icon
 }

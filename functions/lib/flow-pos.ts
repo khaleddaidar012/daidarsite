@@ -1,7 +1,7 @@
 import {accounts} from './flow-accounts'
 import {manageStock} from './flow-inventory'
 import {schedule,windowDay} from './flow-schedule'
-import { flowReport } from './flow-report'
+import { cairoDay, dayStart, flowReport } from './flow-report'
 import { flowOrders } from './flow-orders'
 import { hash, json, type Env } from './store'
 import { flowConnections } from './flow-connections'
@@ -31,16 +31,28 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   const where='store_id=? AND link=? AND actor=?'
   const expected="opening+coalesce((SELECT SUM(subtotal-discount) FROM flow_receipts WHERE shift=flow_shifts.id AND method='cash'),0)-coalesce((SELECT SUM(amount) FROM flow_returns WHERE shift=flow_shifts.id),0)"
   if(b.action==='pricing'||b.action==='count'||b.action==='threshold')return manageStock(db,user,store,link.warehouse_id,b)
+  if(b.action==='history'){
+    const days=b.days,before=b.before??Number.MAX_SAFE_INTEGER
+    if(typeof days!=='number'||![1,7,30].includes(days)||typeof before!=='number'||!Number.isSafeInteger(before)||before<=0)return bad()
+    const today=Date.parse(cairoDay(Date.now()))
+    const boundary=(offset:number)=>dayStart(new Date(today+offset*86400000).toISOString().slice(0,10))
+    const receipts=(await db.prepare(`SELECT r.rowid AS cursor,r.reference,r.lines,r.subtotal,r.discount,r.paid,r.method,r.created_at,
+      CASE WHEN s.id NOT LIKE 'direct-%' THEN coalesce(s.plan_name,s.opened_at) END AS shift_name
+      FROM flow_receipts r JOIN flow_shifts s ON r.shift=s.id AND s.store_id=r.store_id
+      WHERE s.store_id=? AND s.link=? AND s.actor=? AND r.created_at>=? AND r.created_at<? AND r.rowid<?
+      ORDER BY r.rowid DESC LIMIT 31`).bind(...scope,boundary(1-days),boundary(1),before).all()).results
+    return json({receipts:receipts.slice(0,30),next:receipts.length>30?receipts[29].cursor:null})
+  }
   const config=await schedule(db,scope)
   if(b.action==='schedule')return config.save(b)
   if(b.action==='state'){
     const stock=await flowSale(env,user,{action:'stock',id:b.id})
     if(!stock.ok)return stock
-    const shift=await db.prepare(`SELECT *,${expected} AS balance FROM flow_shifts WHERE ${where} ORDER BY rowid DESC LIMIT 1`).bind(...scope).first()
+    const shift=await db.prepare(`SELECT *,${expected} AS balance FROM flow_shifts WHERE ${where} AND id NOT LIKE 'direct-%' ORDER BY rowid DESC LIMIT 1`).bind(...scope).first()
     const grant=await db.prepare('SELECT max_percent FROM flow_discount_grants WHERE store_id=? AND actor=?').bind(store,user).first()
-    const last=shift?await db.prepare('SELECT * FROM flow_receipts WHERE shift=? ORDER BY rowid DESC LIMIT 1').bind(shift.id).first():null
+    const last=await db.prepare('SELECT r.* FROM flow_receipts r JOIN flow_shifts s ON r.shift=s.id WHERE r.store_id=? AND s.link=? AND s.actor=? ORDER BY r.rowid DESC LIMIT 1').bind(...scope).first()
     const shop=await db.prepare('SELECT name,logo_data FROM stores WHERE id=?').bind(store).first()
-    const recent=(await db.prepare(`SELECT plan_name,opened_at,closed_at,opening,counted,expected FROM flow_shifts WHERE ${where} ORDER BY rowid DESC LIMIT 12`).bind(...scope).all()).results
+    const recent=(await db.prepare(`SELECT plan_name,opened_at,closed_at,opening,counted,expected FROM flow_shifts WHERE ${where} AND id NOT LIKE 'direct-%' ORDER BY rowid DESC LIMIT 12`).bind(...scope).all()).results
     const adjustments=(await db.prepare(`SELECT m.created_at,m.before_milli,m.after_milli,m.reason,p.name,v.name AS label FROM inventory_movements m JOIN inventory_items i ON i.store_id=m.store_id AND i.id=m.item_id JOIN inventory_variants v ON v.store_id=i.store_id AND v.id=i.variant_id JOIN products p ON p.store_id=v.store_id AND p.id=v.product_id WHERE i.store_id=? AND i.warehouse_id=? AND m.kind='adjustment' ORDER BY m.rowid DESC LIMIT 20`).bind(store,link.warehouse_id).all()).results
     return json({...await stock.json() as object,shop,recent,adjustments,plans:config.publicPlans,revision:config.revision,shift,last,max:grant?.max_percent||0})
   }
@@ -55,7 +67,8 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
     return opened?json({ok:true}):bad('already_open',409)
   }
   if(typeof b.shift!=='string')return bad()
-  const current=await db.prepare(`SELECT plan_id,opened_at FROM flow_shifts WHERE ${where} AND id=?`).bind(...scope,b.shift).first<{plan_id:string|null;opened_at:string}>()
+  const direct=b.shift===''&&b.action==='checkout'
+  const current=direct?{plan_id:null,opened_at:''}:await db.prepare(`SELECT plan_id,opened_at FROM flow_shifts WHERE ${where} AND id=?`).bind(...scope,b.shift).first<{plan_id:string|null;opened_at:string}>()
   if(!current)return bad('forbidden',403)
   const plan=config.plans.find(p=>p.id===current.plan_id)
   if(b.action==='close'&&money(b.amount)){
@@ -69,12 +82,13 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   if(b.action!=='checkout'||!Array.isArray(lines)||!lines.length||lines.length>100||!money(discount)||!money(paid)||
     !['cash','card'].includes(String(method))||typeof reference!=='string'||!/^pos-[a-f0-9-]{36}$/.test(reference))return bad()
 
-  const digest=await hash(JSON.stringify([b.shift,lines,method,paid,discount]))
+  const digest=await hash(JSON.stringify([direct?[link.id,user]:b.shift,lines,method,paid,discount]))
   const prior=()=>db.prepare('SELECT * FROM flow_receipts WHERE store_id=? AND reference=?').bind(store,reference).first<Receipt>()
   const replay=(r:Receipt)=>r.digest===digest?json({ok:true,receipt:r}):bad('reference_conflict',409)
   const previous=await prior()
   if(previous)return replay(previous)
   if(b.verifyOnly)return bad('not_recorded',409)
+  if(direct&&config.plans.length)return bad('shift_select',409)
   if(current.plan_id){
     const day=plan&&windowDay(plan,Date.now())
     if(!day||!plan||day!==windowDay(plan,Date.parse(current.opened_at.replace(' ','T')+'Z')))return bad('shift_hours',409)
@@ -96,10 +110,25 @@ export async function flowPos(env:Env,user:string,b:Record<string,unknown>){
   }
   if(!money(subtotal)||discount>subtotal||paid<subtotal-discount||(method==='card'&&paid!==subtotal-discount))return bad()
   try{
-    const receipt=await db.prepare(`INSERT INTO flow_receipts(store_id,reference,shift,digest,lines,subtotal,discount,method,paid)
+    // A direct sale uses a zero-opening settlement inside the same atomic batch.
+    // This preserves the receipt and inventory triggers without opening a user shift.
+    const settlement='direct-'+crypto.randomUUID()
+    const insert=db.prepare(`INSERT INTO flow_receipts(store_id,reference,shift,digest,lines,subtotal,discount,method,paid)
       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(store_id,reference) DO NOTHING RETURNING *`)
-      .bind(store,reference,b.shift,digest,JSON.stringify(items),subtotal,discount,method,paid).first<Receipt>()
-    return replay(receipt||(await prior())!)
+      .bind(store,reference,direct?settlement:b.shift,digest,JSON.stringify(items),subtotal,discount,method,paid)
+    if(direct){
+      const cash=method==='cash'?subtotal-discount:0
+      await db.batch([
+        db.prepare(`INSERT INTO flow_shifts(id,store_id,link,actor,warehouse,opening)
+          SELECT ?,?,?,?,?,0 WHERE coalesce((SELECT revision FROM flow_schedule WHERE ${where}),'')=?
+          AND NOT EXISTS(SELECT 1 FROM flow_receipts WHERE store_id=? AND reference=?)
+          ON CONFLICT DO NOTHING`).bind(settlement,...scope,link.warehouse_id,...scope,config.revision,store,reference),
+        insert,
+        db.prepare('UPDATE flow_shifts SET closed_at=CURRENT_TIMESTAMP,counted=?,expected=? WHERE id=?').bind(cash,cash,settlement)
+      ])
+      return replay((await prior())!)
+    }
+    return replay((await insert.first<Receipt>())||(await prior())!)
   }catch(e){
     const code=String(e).match(/discount_denied|shift_closed|price_changed|reference_conflict|flow_stock_unavailable/)
     if(code)return bad(code[0],409)

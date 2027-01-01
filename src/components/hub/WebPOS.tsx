@@ -6,7 +6,8 @@ import {
   type Settings,
 } from './FlowSettings'
 import { Inventory, type InventoryItem, type Adjustment } from './FlowInventory'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import SaleHistory from './SaleHistory'
 import {
   ShoppingCart,
   Boxes,
@@ -68,6 +69,7 @@ type Till = Settings & {
 }
 type Sale = {
   action: 'checkout'
+  print?: boolean
   id: string
   shift: string
   lines: Line[]
@@ -87,6 +89,7 @@ async function api(path: string, body?: object) {
   if (!r.ok) throw Error(data.error || 'failed')
   return data
 }
+const fetchHistory = (body: object) => api('hub/flow-pos', body)
 const field =
   'min-w-0 w-full rounded-xl border border-slate-300 bg-transparent px-3 py-3 dark:border-slate-600'
 const card =
@@ -104,7 +107,12 @@ export default function WebPOS({
 }) {
   const base = '/' + (ar ? 'ar' : 'en') + '/hub/systems'
   const fromStore = tab === 'store-stock' || tab === 'store-products'
-  const screen = tab === 'store-stock' ? 'inventory' : tab === 'store-products' ? 'products' : tab || 'overview'
+  const screen =
+    tab === 'store-stock'
+      ? 'inventory'
+      : tab === 'store-products'
+        ? 'products'
+        : tab || 'overview'
   const t = (a: string, b: string) => (ar ? a : b)
   const money = (x: number) => (x / 100).toFixed(2) + t(' ج.م', ' EGP')
   const [links, setLinks] = useState<Link[]>([]),
@@ -128,6 +136,12 @@ export default function WebPOS({
     [adding, setAdding] = useState(false),
     [closing, setClosing] = useState(false)
   const [newItem, setNewItem] = useState(false)
+  const [barcode, setBarcode] = useState('')
+  const [printJob, setPrintJob] = useState<Receipt>()
+  const [historyVersion, refreshHistory] = useState(0)
+  const scanner = useRef<HTMLInputElement>(null)
+  const selling = useRef(false)
+  const cashKeys = useRef({ last: 0, count: 0 })
   const [choice, choose] = useState('')
   const [width, setWidth] = useState(58)
   const printKey = 'flow-paper-' + id
@@ -143,6 +157,7 @@ export default function WebPOS({
   const [stockVersion, updateStock] = useState(0)
   const branch = links.find((l) => l.id === id)
   const open = till?.shift && !till.shift.closed_at
+  const canSell = !!open || till?.plans.length === 0
   const plan = till?.plans.find(
     (p) => p.id === (open ? till?.shift?.plan_id : choice),
   )
@@ -155,7 +170,10 @@ export default function WebPOS({
       'بيانات الصنف اتغيّرت. حدّث الفرع وراجع القيم.',
       'Item changed. Refresh and review the values.',
     ),
-    pricing_invalid: t('راجع سعر البيع والربح المستهدف.', 'Check the price and profit target.'),
+    pricing_invalid: t(
+      'راجع سعر البيع والربح المستهدف.',
+      'Check the price and profit target.',
+    ),
     inventory_invalid: t(
       'راجع الكمية ووحدة الصنف والسبب',
       'Check quantity, unit and reason',
@@ -269,6 +287,7 @@ export default function WebPOS({
       setClosing(false)
       setAdding(false)
       search('')
+      setBarcode('')
       setTill(undefined)
     }
     if (!link?.warehouse_id) return
@@ -318,11 +337,12 @@ export default function WebPOS({
       ...(qty > 0 ? [{ variant: item.variant, qty, price: item.price }] : []),
     ])
   }
-  async function sell() {
+  async function sell(print = true) {
     const op: Sale = pending || {
       action: 'checkout',
       id,
-      shift: till!.shift!.id,
+      shift: open ? till!.shift!.id : '',
+      print,
       lines: cart,
       method: 'cash',
       paid,
@@ -334,7 +354,10 @@ export default function WebPOS({
     setPending(op)
     try {
       const result = await api('hub/flow-pos', op)
-      setReceipt(result.receipt)
+      setReceipt(undefined)
+      if (op.print !== false) setPrintJob(result.receipt)
+      setInfo(t('تم تسجيل البيع', 'Sale recorded'))
+      refreshHistory((v) => v + 1)
       setRebate('')
       setCash('')
       setCart([])
@@ -349,6 +372,7 @@ export default function WebPOS({
           'flow_stock_unavailable',
           'shift_closed',
           'shift_hours',
+          'shift_select',
           'forbidden',
         ].includes(e.message)
       )
@@ -364,6 +388,54 @@ export default function WebPOS({
     sessionStorage.removeItem(key)
     setPending(undefined)
     await load()
+  }
+  const blocked =
+    busy ||
+    !!pending ||
+    !cart.length ||
+    !canSell ||
+    closing ||
+    invalidDiscount ||
+    !Number.isSafeInteger(paid) ||
+    paid < total ||
+    !!printJob
+  function checkout(print: boolean) {
+    if (blocked || selling.current) return
+    selling.current = true
+    void run(() => sell(print)).finally(() => {
+      selling.current = false
+      scanner.current?.focus({ preventScroll: true })
+    })
+  }
+  function scan(raw: string, creating = false) {
+    const code = raw.trim()
+    if (!code || busy || closing || pending) return
+    const item = till?.items.find((i) => i.barcode === code)
+    if (item) {
+      if (creating || !canSell) {
+        setInfo(t('الصنف موجود بالفعل · ', 'Already in stock · ') + item.name)
+        search(code)
+      } else {
+        adjust(item, item.step)
+        search('')
+      }
+      return
+    }
+    if (creating) return
+    if (code.length > 100) {
+      setError(t('الباركود أطول من المسموح', 'Barcode too long'))
+      return
+    }
+    setBarcode(code)
+    setAdding(true)
+    setNewItem(true)
+    search('')
+    setInfo(
+      t(
+        'الباركود غير مسجل. أكمل بيانات الصنف لإضافته.',
+        'Unknown barcode. Complete the product details to add it.',
+      ),
+    )
   }
   const wh = warehouses.filter(
     (w) =>
@@ -385,6 +457,13 @@ export default function WebPOS({
       className="grid gap-3 rounded-xl bg-slate-100 p-4 dark:bg-slate-800"
       onSubmit={(e) => {
         e.preventDefault()
+        if (
+          barcode.trim() &&
+          till?.items.some((item) => item.barcode === barcode.trim())
+        ) {
+          setError(t('الباركود مسجل لصنف آخر', 'Barcode already in use'))
+          return
+        }
         const data = new FormData(e.currentTarget)
         void run(async () => {
           let product = data.get('product')
@@ -405,12 +484,15 @@ export default function WebPOS({
               product,
               qty: Number(data.get('qty')),
               cost: Math.round(Number(data.get('cost')) * 100),
-              barcode: data.get('barcode'),
+              barcode: barcode.trim(),
             })
           } finally {
             await load()
           }
           setAdding(false)
+          setBarcode('')
+          search('')
+          scanner.current?.focus()
         })
       }}
     >
@@ -494,6 +576,14 @@ export default function WebPOS({
       </div>
       <input
         name="barcode"
+        value={barcode}
+        onChange={(e) => setBarcode(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            scan(e.currentTarget.value, true)
+          }
+        }}
         maxLength={100}
         className={field}
         placeholder={t('باركود اختياري', 'Optional barcode')}
@@ -513,6 +603,53 @@ export default function WebPOS({
   const home = screen === 'overview' && !pending
   const labels = screen === 'labels' && !pending
   const catalog = screen === 'products' && !pending
+  useEffect(() => {
+    if (
+      !pos ||
+      !tab ||
+      busy ||
+      pending ||
+      adding ||
+      closing ||
+      !scanner.current
+    )
+      return
+    function enter(e: KeyboardEvent) {
+      if (
+        e.isComposing ||
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        !scanner.current?.getClientRects().length ||
+        document.querySelector('dialog[open], [aria-modal="true"]')
+      )
+        return
+      if (
+        e.target !== document.body &&
+        !(
+          e.target instanceof HTMLButtonElement &&
+          e.target.hasAttribute('data-pos-product')
+        )
+      )
+        return
+      if (e.key.length === 1 && e.key.trim()) {
+        e.preventDefault()
+        scanner.current.focus({ preventScroll: true })
+        search(e.key)
+      } else if (
+        e.key === 'Enter' &&
+        e.target === document.body &&
+        !e.repeat &&
+        !scanner.current.value
+      ) {
+        e.preventDefault()
+        checkout(true)
+      }
+    }
+    document.addEventListener('keydown', enter)
+    return () => document.removeEventListener('keydown', enter)
+  })
   const shortcuts = [
     { key: 'pos', label: t('الكاشير', 'Cashier'), icon: Barcode },
     { key: 'inventory', label: t('المخزون', 'Inventory'), icon: Boxes },
@@ -549,7 +686,11 @@ export default function WebPOS({
                 ? t('إدارة المخزون', 'Manage inventory')
                 : home
                   ? t('الحسابات', 'Accounts')
-                  : labels ? t('ملصقات الباركود','Barcode labels') : catalog ? t('المنتجات والأسعار','Products & pricing') : t('الإعدادات', 'Settings')}
+                  : labels
+                    ? t('ملصقات الباركود', 'Barcode labels')
+                    : catalog
+                      ? t('المنتجات والأسعار', 'Products & pricing')
+                      : t('الإعدادات', 'Settings')}
           </h1>
         </div>
         <nav
@@ -592,7 +733,9 @@ export default function WebPOS({
               className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-3"
             >
               <Settings2 size={17} aria-hidden />
-              <span className="sr-only sm:not-sr-only">{t('الإعدادات', 'Settings')}</span>
+              <span className="sr-only sm:not-sr-only">
+                {t('الإعدادات', 'Settings')}
+              </span>
             </a>
           )}
           {links.length > 1 && (
@@ -622,7 +765,8 @@ export default function WebPOS({
           <button
             disabled={busy}
             onClick={() => {
-              if (catalog) window.dispatchEvent(new Event('daidar-refresh-products'))
+              if (catalog)
+                window.dispatchEvent(new Event('daidar-refresh-products'))
               void run(() => load())
             }}
             aria-label={t('تحديث', 'Refresh')}
@@ -692,7 +836,6 @@ export default function WebPOS({
       )}
       {branch?.warehouse_id && till && (
         <>
-
           {home && (
             <Accounts
               key={id}
@@ -712,8 +855,29 @@ export default function WebPOS({
                 'Select a branch linked to this store or link it from settings.',
               )}
             </p>
+          ) : labels ? (
+            <BarcodeLabels
+              key={id}
+              branch={id}
+              shop={till.shop.name}
+              items={till.items}
+              t={t}
+              base={base}
+              busy={busy}
+            />
+          ) : catalog ? (
+            <FlowProducts
+              key={id}
+              link={id}
+              store={branch.store_id}
+              t={t}
+              base={base}
+              updated={() => {
+                void run(() => load(id))
+              }}
+            />
           ) : (
-            labels ? <BarcodeLabels key={id} branch={id} shop={till.shop.name} items={till.items} t={t} base={base} busy={busy}/> : catalog ? <FlowProducts key={id} link={id} store={branch.store_id} t={t} base={base} updated={()=>{void run(()=>load(id))}}/> : inventory && (
+            inventory && (
               <>
                 <div className="flex flex-wrap gap-3 items-center justify-between">
                   <div>
@@ -731,18 +895,28 @@ export default function WebPOS({
                     <button
                       className={primary}
                       disabled={busy}
-                      onClick={() => setAdding(!adding)}
+                      onClick={() => {
+                        setBarcode('')
+                        setAdding(!adding)
+                      }}
                     >
                       <PackagePlus size={17} />
                       {adding
                         ? t('إغلاق الإضافة', 'Cancel')
                         : t('إضافة صنف', 'Add product')}
                     </button>
-                    <a href={base+'?tab=products'} className="rounded-xl border p-3">
+                    <a
+                      href={base + '?tab=products'}
+                      className="rounded-xl border p-3"
+                    >
                       {t('تعديل المنتجات والأسعار', 'Edit products & prices')}
                     </a>
-                    <a href={base+'?tab=labels'} className="inline-flex items-center justify-center gap-2 rounded-xl border p-3 font-bold">
-                      <Barcode size={18}/>{t('ملصقات الباركود','Barcode labels')}
+                    <a
+                      href={base + '?tab=labels'}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border p-3 font-bold"
+                    >
+                      <Barcode size={18} />
+                      {t('ملصقات الباركود', 'Barcode labels')}
                     </a>
                   </div>
                 </div>
@@ -770,7 +944,10 @@ export default function WebPOS({
                         payload.action === 'count'
                           ? t('تم تسجيل فرق الجرد', 'Count recorded')
                           : payload.action === 'pricing'
-                            ? t('تم حفظ السعر والربح المستهدف', 'Price and target saved')
+                            ? t(
+                                'تم حفظ السعر والربح المستهدف',
+                                'Price and target saved',
+                              )
                             : t('تم حفظ حد التنبيه', 'Alert saved'),
                       )
                     })
@@ -868,16 +1045,26 @@ export default function WebPOS({
                     {!closing && (
                       <div className="w-full rounded-xl bg-cyan-50 p-3 text-sm text-cyan-950 dark:bg-cyan-950 dark:text-cyan-100">
                         <strong>
-                          {t(
-                            'ابدأ البيع بفتح الوردية',
-                            'Open a shift to start selling',
-                          )}
+                          {canSell
+                            ? t(
+                                'البيع بدون وردية متاح',
+                                'You can sell without a shift',
+                              )
+                            : t(
+                                'ابدأ البيع بفتح الوردية',
+                                'Open a shift to start selling',
+                              )}
                         </strong>
                         <p>
-                          {t(
-                            'اكتب النقدية الموجودة في الدرج فقط. لو الدرج فاضي سيبها صفر، وبعد الفتح اختار صنف أو امسح الباركود.',
-                            'Enter the cash already in the drawer, or leave zero. Then select a product or scan its barcode.',
-                          )}
+                          {canSell
+                            ? t(
+                                'كل عملية بتتسجل في سجل المبيعات. افتح وردية لو عايز تتابع رصيد الدرج.',
+                                'Every sale is recorded. Open a shift to reconcile drawer cash.',
+                              )
+                            : t(
+                                'اكتب النقدية الموجودة في الدرج فقط. لو الدرج فاضي سيبها صفر، وبعد الفتح اختار صنف أو امسح الباركود.',
+                                'Enter the cash already in the drawer, or leave zero. Then select a product or scan its barcode.',
+                              )}
                         </p>
                       </div>
                     )}
@@ -966,17 +1153,36 @@ export default function WebPOS({
                       </h2>
                       <button
                         className="flex items-center gap-2 font-bold text-sky-700 dark:text-cyan-300"
-                        onClick={() => setAdding(!adding)}
+                        onClick={() => {
+                          setBarcode('')
+                          setAdding(!adding)
+                        }}
                       >
                         <PackagePlus size={18} />
                         {t('إضافة صنف', 'Add product')}
                       </button>
                     </div>
                     {(adding || !till.items.length) && openingForm}
-                    <label className="flex items-center gap-2">
-                      <Barcode />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="rounded-lg p-2 text-cyan-700 focus:ring-2"
+                        aria-label={t(
+                          'تركيز قارئ الباركود',
+                          'Focus barcode scanner',
+                        )}
+                        onClick={() => scanner.current?.focus()}
+                      >
+                        <Barcode />
+                      </button>
                       <input
                         className={field}
+                        aria-label={t(
+                          'ابحث بالاسم أو امسح الباركود',
+                          'Search or scan barcode',
+                        )}
+                        ref={scanner}
+                        autoComplete="off"
                         value={q}
                         placeholder={t(
                           'ابحث بالاسم أو امسح الباركود',
@@ -984,22 +1190,17 @@ export default function WebPOS({
                         )}
                         onChange={(e) => search(e.target.value)}
                         onKeyDown={(e) => {
-                          const item = products.find(
-                            (i) => i.barcode && i.barcode === q.trim(),
-                          )
-                          if (
-                            open &&
-                            !closing &&
-                            !busy &&
-                            item &&
-                            e.key === 'Enter'
-                          ) {
-                            adjust(item, item.step)
-                            search('')
-                          }
+                          if (e.key !== 'Enter' || e.nativeEvent.isComposing)
+                            return
+                          e.preventDefault()
+                          // The scanner terminator only adds a line. A separate Enter pays.
+                          if (e.repeat) return
+                          if (e.currentTarget.value.trim())
+                            scan(e.currentTarget.value)
+                          else if (!adding) checkout(true)
                         }}
                       />
-                    </label>
+                    </div>
                     {!products.length && q && (
                       <p>{t('لا توجد أصناف مطابقة', 'No matching products')}</p>
                     )}
@@ -1007,13 +1208,18 @@ export default function WebPOS({
                       {products.map((item) => (
                         <button
                           key={item.variant}
+                          data-pos-product
                           disabled={
                             busy ||
-                            !open ||
+                            !canSell ||
                             closing ||
                             item.available < item.step
                           }
-                          onClick={() => adjust(item, item.step)}
+                          onClick={() => {
+                            adjust(item, item.step)
+                            if (window.matchMedia('(pointer:fine)').matches)
+                              scanner.current?.focus({ preventScroll: true })
+                          }}
                           className="space-y-3 rounded-xl border border-slate-200 p-4 text-start hover:border-cyan-500 disabled:opacity-60 dark:border-slate-600"
                         >
                           <strong className="block break-words">
@@ -1037,7 +1243,7 @@ export default function WebPOS({
                     </h2>
                     {!cart.length && (
                       <p className="py-4 text-center text-slate-500">
-                        {open
+                        {canSell
                           ? t('اختار صنف لإضافته', 'Select a product')
                           : t(
                               'افتح الوردية لبدء البيع',
@@ -1160,6 +1366,35 @@ export default function WebPOS({
                         min="0"
                         step="0.01"
                         value={cash}
+                        onFocus={() => {
+                          cashKeys.current.count = 0
+                        }}
+                        onKeyDown={(e) => {
+                          const keys = cashKeys.current
+                          if (/^[0-9]$/.test(e.key)) {
+                            keys.count =
+                              e.timeStamp - keys.last < 55 ? keys.count + 1 : 1
+                            keys.last = e.timeStamp
+                          } else if (e.key === 'Enter') {
+                            e.preventDefault()
+                            if (e.repeat || e.nativeEvent.isComposing) return
+                            if (
+                              keys.count >= 4 &&
+                              e.timeStamp - keys.last < 100
+                            ) {
+                              setCash('')
+                              scanner.current?.focus()
+                              setError(
+                                t(
+                                  'راجع المبلغ. لو بتستخدم القارئ امسح الصنف تاني في خانة الباركود.',
+                                  'Check cash received. Rescan in the barcode field.',
+                                ),
+                              )
+                              return
+                            }
+                            checkout(true)
+                          } else keys.count = 0
+                        }}
                         placeholder={(total / 100).toFixed(2)}
                         onChange={(e) => setCash(e.target.value)}
                       />
@@ -1180,18 +1415,26 @@ export default function WebPOS({
                     </p>
                     <button
                       className={primary + ' w-full'}
-                      disabled={
-                        busy ||
-                        !cart.length ||
-                        !open ||
-                        closing ||
-                        invalidDiscount ||
-                        !Number.isSafeInteger(paid) ||
-                        paid < total
-                      }
-                      onClick={() => void run(sell)}
+                      disabled={blocked}
+                      onClick={() => checkout(true)}
                     >
-                      {t('تأكيد البيع النقدي', 'Confirm cash sale')}
+                      {t(
+                        'تأكيد البيع وطباعة الفاتورة',
+                        'Confirm sale and print receipt',
+                      )}
+                      <kbd className="rounded border border-black/20 px-1 text-xs">
+                        Enter
+                      </kbd>
+                    </button>
+                    <button
+                      className="w-full rounded-xl border border-slate-300 px-3 py-3 font-bold disabled:opacity-50"
+                      disabled={blocked}
+                      onClick={() => checkout(false)}
+                    >
+                      {t(
+                        'تأكيد البيع بدون طباعة',
+                        'Confirm sale without printing',
+                      )}
                     </button>
                     {till.last && (
                       <button
@@ -1206,10 +1449,47 @@ export default function WebPOS({
                 </div>
               </>
             ))}
+          {pos && (
+            <SaleHistory
+              ar={ar}
+              id={id}
+              key={id}
+              version={historyVersion}
+              fetchPage={fetchHistory}
+              show={(r, print) => {
+                if (print) setPrintJob(r)
+                else setReceipt(r)
+              }}
+            />
+          )}
+          {printJob && (
+            <div hidden>
+              <Ticket
+                ar={ar}
+                t={t}
+                width={width}
+                receipt={printJob}
+                branch={branch.branch}
+                shop={till.shop}
+                onPrinted={(ok) => {
+                  if (!ok) {
+                    setReceipt(printJob)
+                    setError(
+                      t(
+                        'تعذرت الطباعة. الفاتورة محفوظة، أعد طباعتها من السجل.',
+                        'Printing failed. Reprint from history.',
+                      ),
+                    )
+                  }
+                  setPrintJob(undefined)
+                }}
+              />
+            </div>
+          )}
           {pos && receipt && (
             <section className={card + ' space-y-3'} role="status">
               <h2 className="font-black">
-                {t('تم حفظ الفاتورة', 'Receipt saved')} · {branch.branch}
+                {t('معاينة الفاتورة', 'Receipt preview')} · {branch.branch}
               </h2>
               <Ticket
                 ar={ar}
