@@ -1,5 +1,6 @@
 'use client';
 
+import { BusinessSettings } from './BusinessSettings'
 import dynamic from 'next/dynamic'
 import { CustomerShell } from './hub-ui/CustomerShell'
 import {useHubNavigation} from './useHubNavigation'
@@ -806,6 +807,7 @@ function Workspace({
                   </dd>
                 </div>
               </dl>
+              <BusinessSettings key={account.user.id} viewer={account.user.id} ar={ar}/>
               <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1E3A5F]">
                 <a
                   href={storeAccess}

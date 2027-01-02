@@ -6,7 +6,7 @@ const { onRequest } = load('functions/api/hub/[[path]].ts')
 const { safeHubReturn } = load('shared/hub-navigation.ts')
 const { hubState } = load('shared/hub-onboarding.ts')
 const sqlite = new DatabaseSync(':memory:')
-for(const name of ['0001_admin','0003_hub','0047_hub_onboarding','0047_hub_onboarding']) {
+for(const name of ['0001_admin','0003_hub','0047_hub_onboarding','0047_hub_onboarding','0050_hub_workspace_preferences']) {
   sqlite.exec(fs.readFileSync('migrations/'+name+'.sql','utf8'))
 }
 const DB = {
@@ -33,14 +33,43 @@ async function test() {
   for(const path of ['//outside.test','https://outside.test','/ar/hub/login','/ar/hub/account/../login',
     '/ar/hub/\\evil','/ar/hub/account?return_to=bad','/ar/hub?flow_code=BAD','/ar/hub/%2Flogin']) assert.equal(safeHubReturn(path),null)
   for(const path of ['/en/hub?flow_code=0123456789','/ar/hub/account','/ar/hub/ads?tab=drafts','/ar/hub/stores/?view=store_owner']) assert.equal(safeHubReturn(path),path)
-  const register=async (email,return_to)=>{
-    const request=await call('signup','',{name:'Demo',email,password:'Local test account 123',return_to})
+  const register=async (email,return_to,extra={})=>{
+    const request=await call('signup','',{name:'Demo',email,password:'Local test account 123',return_to,...extra})
     assert.equal(request.status,200)
     return request.headers.get('set-cookie').split(';')[0]
   }
   const read=async token=>(await (await call('session',token)).json()).onboarding
   const a=await register('a@example.test','/en/hub/ads?tab=drafts')
   const b=await register('b@example.test','//outside.test')
+  const viewer=async token=>(await (await call('session',token)).json()).user.id
+  const prefs='business?viewer='+await viewer(a), other='business?viewer='+await viewer(b)
+  const registration={email:'biz@example.test',name:'Owner',password:'Sample business 1234'}
+  assert.equal((await call('signup','',{...registration,companyName:'   '})).status,422)
+  const c=await register(registration.email,'',{companyName:'  نور   للتجارة  ',multiBranch:true})
+  const cPath='business?viewer='+await viewer(c)
+  const profile=async (path,token)=> (await call(path,token)).json()
+  assert.deepEqual(await profile(cPath,c),{companyName:'نور للتجارة',multiBranch:true,revision:1})
+  assert.equal((await call(cPath,a)).status,403)
+  assert.equal((await call(cPath)).status,401)
+  const defaults={companyName:'',multiBranch:false,revision:0}
+  assert.deepEqual(await profile(prefs,a),defaults)
+  const edit={companyName:'متجر ألف',multiBranch:true,revision:0}
+  assert.equal((await call(prefs,b,edit)).status,403)
+  assert.equal((await call(prefs,a,edit,'https://another.test')).status,403)
+  assert.equal((await call(prefs,a,{...edit,multiBranch:'yes'})).status,422)
+  assert.equal((await call(prefs,a,{...edit,companyName:'x'.repeat(121)})).status,422)
+  assert.equal((await call(prefs,a,edit)).status,200)
+  assert.equal((await call(prefs,a,edit)).status,409)
+  assert.equal((await call(prefs,a,{...edit,revision:1,multiBranch:false})).status,200)
+  assert.deepEqual(await profile(other,b),defaults)
+  const login=async multiBranch=>{
+    const res=await call('login','',{email:'a@example.test',password:'Local test account 123',companyName:'ignored',multiBranch})
+    assert.equal(res.status,200)
+    return profile(prefs,res.headers.get('set-cookie').split(';')[0])
+  }
+  for(const flag of [true,false,true])assert.deepEqual(await login(flag),{...edit,revision:3})
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM hub_subscriptions').get().n,0)
+  console.log('PASS company signup, saved branch choice, account isolation, stale writes and subscription neutrality')
   const first=await read(a)
   assert.equal(hubState('authenticated',first),'ONBOARDING_REQUIRED')
   assert.equal(first.destination,'/en/hub/ads?tab=drafts')

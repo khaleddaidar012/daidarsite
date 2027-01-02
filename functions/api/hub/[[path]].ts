@@ -1,3 +1,5 @@
+import { companyName } from '../../../shared/hub-business'
+import { businessSettings, saveBusinessAtEntry } from '../../lib/hub-business'
 import { hubMetric } from '../../lib/hub-metrics'
 import { hubPreferences } from '../../lib/hub-preferences'
 import {flowSetup} from '../../lib/flow-setup'
@@ -30,6 +32,10 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
     if(path==='membership/webhook' && request.method==='POST')return await membership(request,env,true)
     if (request.method !== 'GET' && !sameOrigin(request)) return json({ error: 'طلب غير مسموح' }, 403)
     if (path === 'metrics' && request.method === 'GET') return await hubMetric(request,env)
+    if (path === 'business') {
+      const user = env.ECOSYSTEM_DB ? await ecoUser(request, env) : await currentUser(request, env)
+      return await businessSettings(request, env, user?.id)
+    }
     if (path === 'preferences') {
       const legacyId = env.ECOSYSTEM_DB ? undefined : (await currentUser(request,env))?.id
       return await hubPreferences(request, env, legacyId)
@@ -117,6 +123,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
     if (path === 'signup' && request.method === 'POST') {
       const body = await readBody(request)
       const email = str(body.email, 254).toLowerCase()
+      if (body.companyName !== undefined && !companyName(body.companyName)) return json({error:'invalid company'},422)
       const name = str(body.name, 120)
       const password = str(body.password, 256, false)
       if (!/^\S+@\S+\.\S+$/.test(email) || name.length < 2 || password.length < 12) return json({ error: 'أدخل اسمًا وبريدًا صحيحين وكلمة مرور من 12 حرفًا على الأقل.' }, 422)
@@ -131,7 +138,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
         const meta = metaLandingEvent(env as MetaGrowthEnv,request,'registration_completed','registration_completed:'+userId)
         if (meta) await sendMetaGrowth(env as MetaGrowthEnv,request,meta)
       }
-      return signedIn
+      return await saveBusinessAtEntry(env, signedIn, 'hub', userId, body, true)
     }
     if (path === 'login' && request.method === 'POST') {
       const body = await readBody(request)
@@ -182,7 +189,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
         }
         const cookie=await newSession(env.ECOSYSTEM_STORE_DB!,merchant,env,request,body.link_identity===true)
         if(merchant.store_id)await syncStoreResource({...env,DB:env.ECOSYSTEM_STORE_DB!},merchant.store_id)
-        return json({success:true,loginSystem:'store'},200,{'Set-Cookie':cookie})
+        return await saveBusinessAtEntry(env, json({success:true,loginSystem:'store'},200,{'Set-Cookie':cookie}), 'store', merchant.id, body)
       }
       if(!hubMatch||!user?.active){
         if(ecoRead(request,'__Host-eco_pending')){
@@ -190,7 +197,7 @@ export async function onRequest({ request, env: bindings }: { request: Request; 
         }
         return json({error:'البريد الإلكتروني / اسم المستخدم أو كلمة المرور غير صحيحة.'},401)
       }
-      return await sessionResponse(request, env, user.id, now, body.link_identity===true)
+      return await saveBusinessAtEntry(env, await sessionResponse(request, env, user.id, now, body.link_identity===true), 'hub', user.id, body)
     }
     if (path === 'password-reset' && request.method === 'POST') {
       if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) return json({ error: 'استعادة كلمة المرور غير مفعلة بعد. يلزم إعداد بريد الإرسال في Cloudflare.' }, 503)

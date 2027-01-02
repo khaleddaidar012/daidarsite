@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
+import { companyName } from '../../../shared/hub-business'
+import { BranchChoice, CompanyField } from './BusinessFields'
 import { AtSign, Eye, EyeOff, KeyRound, UserRound, ShieldCheck } from 'lucide-react'
 import { clearHubAuthCache, useHubAuth } from '@/components/providers/HubAuthProvider'
 import { afterEntry, destination, translate, type Language } from './hubEntryRouting'
@@ -32,6 +34,7 @@ export function HubSignIn({lang}:{lang:Language}) {
   const [mode,setMode]=useState<Mode>(()=>query.has('token')?'reset':query.has('ecosystem_link')?'link':
     query.get('mode')==='signup'?'signup':query.get('mode')==='forgot'?'forgot':'login')
   const [handover,setHandover]=useState(false)
+  const [continueTo,setContinueTo]=useState('')
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState(0)
   const [notice,setNotice]=useState<'sent'|'changed'|'copied'|''>('')
@@ -64,12 +67,15 @@ export function HubSignIn({lang}:{lang:Language}) {
     if(busy)return
     setError(0);setOauth(null);setNotice('')
     const values=Object.fromEntries(new FormData(event.currentTarget))
+    const company=signup?companyName(values.companyName):undefined
+    if(signup&&!company){setError(2);return}
     if((reset||handover)&&values.confirm!==(reset?values.password:values.new_password)){setError(1);return}
     setBusy(true)
     try {
       const path=forgot?'password-reset':reset?'reset':signup?'signup':'login'
       const res=await fetch('/api/hub/'+path,{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({email:values.email,password:values.password,name:values.name,locale:lang,
+          companyName:company,multiBranch:values.multiBranch==='on',
           return_to:target,link_identity:linking,new_password:values.new_password,token:reset?query.get('token'):undefined})})
       const data=await res.json()
       if(!res.ok){setError(res.status);return}
@@ -81,10 +87,18 @@ export function HubSignIn({lang}:{lang:Language}) {
       if(query.get('ecosystem_resume')==='1')entry.searchParams.set('ecosystem_resume','1')
       if(target)entry.searchParams.set('return_to',target)
       const merchant=data.loginSystem==='store'
-      location.replace(merchant ? afterEntry(lang) : entry.href)
+      const next=merchant ? afterEntry(lang) : entry.href
+      if(res.headers.get('X-Hub-Business')==='retry'){setContinueTo(next);return}
+      location.replace(next)
     } catch {setError(500)} finally {setBusy(false)}
   }
-  const message=error===1?t('كلمتا المرور غير متطابقتين.','Passwords do not match.'):
+  if(continueTo)return <>
+    <h2>{t('تم تسجيل الدخول','Signed in')}</h2>
+    <p role="alert">{t('تعذّر حفظ بيانات النشاط. راجع هوية الشركة من إعدادات الحساب.','We could not save the business profile. Check your account settings.')}</p>
+    <button className="he-primary" onClick={()=>location.replace(continueTo)}>{t('متابعة','Continue')}</button>
+  </>
+  const message=error===2?t('أدخل اسمًا صحيحًا للشركة.','Enter a valid company name.'):
+    error===1?t('كلمتا المرور غير متطابقتين.','Passwords do not match.'):
     error===401?t('راجع اسم المستخدم أو البريد وكلمة المرور.','Check your email or username and password.'):
     error===409?(signup?t('البريد مسجّل بالفعل. جرّب تسجيل الدخول أو استعادة الحساب.','Email already registered. Sign in or recover your account.'):t('تعذّر ربط الحساب. راجع ملكية الحسابين.','Check ownership of both accounts before linking.')):
     error===410?t('الرابط منتهي أو مستخدم. اطلب رابطًا جديدًا.','This link expired or was used. Request another link.'):
@@ -111,12 +125,14 @@ export function HubSignIn({lang}:{lang:Language}) {
       notice==='copied'?t('تم نسخ الرابط. افتحه في المتصفح.','Open the copied link in your browser.'):t('تم تحديث كلمة المرور. سجّل دخولك.','Password updated. Sign in again.')}</div>}
     <form key={mode} className="he-form" onSubmit={submit}>
       {signup&&<Field lang={lang} name="name" min={2} label={t('الاسم','Name')}/>}
+      {signup&&<CompanyField ar={lang==='ar'}/>}
       {!reset&&<Field lang={lang} name="email" email={signup||forgot} label={signup||forgot?t('البريد الإلكتروني','Email'):t('البريد الإلكتروني أو اسم المستخدم','Email or username')}/>}
       {!forgot&&<Field lang={lang} password name="password" min={signup||reset?12:1}
         label={handover?t('كلمة المرور المؤقتة','Temporary password'):signup?t('كلمة المرور (١٢ حرفًا على الأقل)','Password (12+ characters)'):t('كلمة المرور','Password')}/>}
       {handover&&<Field lang={lang} password name="new_password" min={12} label={t('كلمة المرور الجديدة','New password')}/>}
       {(reset||handover)&&<Field lang={lang} password name="confirm" min={12} label={t('تأكيد كلمة المرور','Confirm password')}/>}
       {mode==='login'&&!handover&&<button type="button" className="he-link" onClick={()=>change('forgot')}>{t('نسيت كلمة المرور؟','Forgot password?')}</button>}
+      {(signup||mode==='login')&&<BranchChoice ar={lang==='ar'}/>}
       {!!error&&<div role="alert">{message}</div>}
       {error===410&&<button type="button" className="he-link" onClick={()=>change('forgot')}>{t('طلب رابط جديد','Request new link')}</button>}
       <button className="he-primary" type="submit" disabled={busy}>{busy?t('جارٍ المتابعة…','Working…'):forgot?t('إرسال رابط الاستعادة','Send recovery link'):handover?t('حفظ ومتابعة','Save and continue'):title}</button>
